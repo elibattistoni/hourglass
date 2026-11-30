@@ -38,28 +38,35 @@ def claude(now):
     return out
 
 
-def codex(now):
-    files = sorted(glob.glob(os.path.join(CODEX_HOME, "sessions", "**", "*.jsonl"), recursive=True),
-                   key=os.path.getmtime, reverse=True)
-    for path in files:
-        with open(path) as f:
-            lines = [l for l in f if '"rate_limits"' in l]
-        for line in reversed(lines):
-            try:
-                d = json.loads(line)
-            except ValueError:
-                continue
+def latest_quota_entry(path):
+    """Return (timestamp, rate_limits) of the last timestamped quota entry in one log, or None."""
+    with open(path) as f:
+        lines = [l for l in f if '"rate_limits"' in l]
+    for line in reversed(lines):
+        try:
+            d = json.loads(line)
             rl = (d.get("payload") or {}).get("rate_limits")
-            if not rl:
-                continue
             ts = d.get("timestamp")
-            as_of = int(datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()) if ts else None
-            out = {"as_of": as_of, "plan": rl.get("plan_type")}
-            for key, label in (("primary", "5h"), ("secondary", "week")):
-                w = rl.get(key) or {}
-                out[label] = window(w.get("used_percent"), w.get("resets_at"), now)
-            return out
-    return {"error": "no rate_limits found in Codex session logs"}
+            if rl and ts:
+                return int(datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()), rl
+        except (ValueError, AttributeError):
+            continue
+    return None
+
+
+def codex(now):
+    # Compare entry timestamps across all logs: the most recently modified file
+    # is not necessarily the one with the newest quota entry (e.g. two sessions).
+    files = glob.glob(os.path.join(CODEX_HOME, "sessions", "**", "*.jsonl"), recursive=True)
+    entries = [e for e in map(latest_quota_entry, files) if e]
+    if not entries:
+        return {"error": "no rate_limits found in Codex session logs"}
+    as_of, rl = max(entries, key=lambda e: e[0])
+    out = {"as_of": as_of, "plan": rl.get("plan_type")}
+    for key, label in (("primary", "5h"), ("secondary", "week")):
+        w = rl.get(key) or {}
+        out[label] = window(w.get("used_percent"), w.get("resets_at"), now)
+    return out
 
 
 def fmt_reset(ts):

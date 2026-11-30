@@ -1,9 +1,17 @@
-import { cp, mkdtemp, rm, symlink, utimes } from "node:fs/promises";
+import {
+	cp,
+	mkdir,
+	mkdtemp,
+	rename,
+	rm,
+	symlink,
+	utimes,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	CLOCK_SKEW_TOLERANCE_SECONDS,
 	codexHomeFrom,
 	type FileSource,
 	latestInLog,
@@ -286,14 +294,15 @@ describe("readLatestCodexQuota", () => {
 		});
 	});
 
-	it("ignores an entry dated beyond the clock-skew tolerance", async () => {
-		const tooLate = new Date(
-			(NOW + CLOCK_SKEW_TOLERANCE_SECONDS + 1) * 1000,
-		).toISOString();
+	/** ISO timestamp `seconds` after NOW. Fixed offsets pin the 5-minute tolerance. */
+	const ahead = (seconds: number) =>
+		new Date((NOW + seconds) * 1000).toISOString();
+
+	it("ignores an entry dated more than 300 s ahead of now", async () => {
 		const files = memoryFiles({
 			"/c/sessions/future.jsonl": line(
 				{ primary: { used_percent: 99, window_minutes: 300 } },
-				{ timestamp: tooLate },
+				{ timestamp: ahead(301) },
 			),
 			"/c/sessions/real.jsonl": line({
 				primary: { used_percent: 2, window_minutes: 300 },
@@ -305,16 +314,34 @@ describe("readLatestCodexQuota", () => {
 		).toBe(2);
 	});
 
-	it("accepts an entry slightly ahead of now, within the tolerance", async () => {
-		const slightlyAhead = new Date(
-			(NOW + CLOCK_SKEW_TOLERANCE_SECONDS) * 1000,
-		).toISOString();
+	it("accepts an entry exactly 300 s ahead of now", async () => {
 		const files = memoryFiles({
-			"/c/sessions/a.jsonl": line({}, { timestamp: slightlyAhead }),
+			"/c/sessions/a.jsonl": line({}, { timestamp: ahead(300) }),
 		});
 		expect(await readLatestCodexQuota(files, "/c", NOW)).toMatchObject({
-			capturedAt: NOW + CLOCK_SKEW_TOLERANCE_SECONDS,
+			capturedAt: NOW + 300,
 		});
+	});
+
+	it("reports no-quota-data when every entry is past the cutoff", async () => {
+		const files = memoryFiles({
+			"/c/sessions/a.jsonl": line({}, { timestamp: ahead(301) }),
+			"/c/archived_sessions/b.jsonl": line({}, { timestamp: ahead(3_600) }),
+		});
+		expect(await readLatestCodexQuota(files, "/c", NOW)).toBe("no-quota-data");
+	});
+
+	it("reads each path once even if a source lists it twice", async () => {
+		const reads: string[] = [];
+		const source: FileSource = {
+			listFiles: async () => ["/c/sessions/a.jsonl"],
+			readText: async (path) => {
+				reads.push(path);
+				return line();
+			},
+		};
+		await readLatestCodexQuota(source, "/c", NOW);
+		expect(reads).toEqual(["/c/sessions/a.jsonl"]);
 	});
 });
 
@@ -369,6 +396,37 @@ describe("Codex usage from synthetic session logs on disk", () => {
 				},
 			},
 		});
+	});
+
+	it("an active entry beats an older archived log modified later", async () => {
+		const archived = join(home, "archived_sessions", "2026", "11", "30");
+		await mkdir(archived, { recursive: true });
+		const archivedLog = join(archived, "rollout-a-older.jsonl");
+		await rename(join(home, LOG_DIR, "rollout-a-older.jsonl"), archivedLog);
+		await utimes(
+			archivedLog,
+			new Date("2026-11-30T20:00:00Z"),
+			new Date("2026-11-30T20:00:00Z"),
+		);
+
+		const usage = await readCodexUsage(nodeFiles, home, T_12_00 + 60);
+		expect(usage).toMatchObject({ capturedAt: T_12_00 });
+	});
+
+	it("does not follow a symlinked archived_sessions folder", async () => {
+		const outside = await mkdtemp(join(tmpdir(), "aum-outside-"));
+		try {
+			const log = line(
+				{ primary: { used_percent: 99, window_minutes: 300 } },
+				{ timestamp: "2026-11-30T12:30:00Z" },
+			);
+			await writeFile(join(outside, "x.jsonl"), log);
+			await symlink(outside, join(home, "archived_sessions"));
+			const usage = await readCodexUsage(nodeFiles, home, T_12_00 + 3_600);
+			expect(usage).toMatchObject({ capturedAt: T_12_00 });
+		} finally {
+			await rm(outside, { recursive: true, force: true });
+		}
 	});
 
 	it("never carries conversation text into the result", async () => {

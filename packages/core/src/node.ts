@@ -3,9 +3,11 @@
  * and the status-line script. Kept out of the main entry point so the rest of
  * core runs without Node (browser demo, Tauri).
  */
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { snapshotDirFrom } from "./claude.js";
 import { codexHomeFrom } from "./codex.js";
 import type { FileSource } from "./files.js";
 
@@ -33,12 +35,32 @@ export const nodeFiles: FileSource = {
 			throw error;
 		}
 	},
-	readText(path) {
-		return readFile(path, "utf8");
+	async readText(path) {
+		// O_NOFOLLOW: if the file was swapped for a symbolic link after
+		// listFiles, opening fails instead of reading the link's target.
+		// O_NONBLOCK: opening a FIFO swapped in would otherwise wait for a
+		// writer; it has no effect on reading a regular file.
+		const file = await open(
+			path,
+			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+		);
+		try {
+			if (!(await file.stat()).isFile()) {
+				throw new Error(`${path} is not a regular file`);
+			}
+			return await file.readFile("utf8");
+		} finally {
+			await file.close();
+		}
 	},
 };
 
 /** `$CODEX_HOME` if set, else `~/.codex`, for the current process. */
 export function defaultCodexHome(): string {
 	return codexHomeFrom(process.env, homedir());
+}
+
+/** `~/.cache/ai-usage-monitor`, where the Claude snapshot lives. */
+export function defaultSnapshotDir(): string {
+	return snapshotDirFrom(homedir());
 }

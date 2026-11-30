@@ -1,5 +1,14 @@
 export {
-	CLOCK_SKEW_TOLERANCE_SECONDS,
+	CLAUDE_SNAPSHOT_FILE,
+	mergeClaudeReadings,
+	parseClaudeSnapshot,
+	quotaFromStatusLine,
+	readClaudeQuota,
+	readClaudeUsage,
+	serializeClaudeSnapshot,
+	snapshotDirFrom,
+} from "./claude.js";
+export {
 	codexHomeFrom,
 	latestInLog,
 	parseCodexQuotaLine,
@@ -9,6 +18,7 @@ export {
 export type { FileSource } from "./files.js";
 export {
 	type AvailableUsage,
+	CLOCK_SKEW_TOLERANCE_SECONDS,
 	DEFAULT_STALE_AFTER_SECONDS,
 	type Glance,
 	glance,

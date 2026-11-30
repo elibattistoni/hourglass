@@ -5,8 +5,8 @@ limits is left, and when they reset. Simple by design: both limits per tool at a
 runs out first highlighted; details one click away.
 
 **Status:** R0.1. The R0.0 feasibility spike (Python scripts in `spike/`) is done. The TypeScript
-monorepo is being built: `packages/core` has the usage model and the Codex parser. Planning and
-decisions live in Notion.
+monorepo is being built: `packages/core` has the usage model and the Codex and Claude parsers;
+`packages/statusline` is the TypeScript status-line script. Planning and decisions live in Notion.
 
 ## Privacy by design
 
@@ -23,7 +23,7 @@ subscription elsewhere (claude.ai, ChatGPT, another computer). Chat apps are not
 
 | Tool | Quota source | Notes |
 |---|---|---|
-| Claude Code | Status-line JSON, `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at` in Unix seconds). [Docs](https://code.claude.com/docs/en/statusline) | Official. Pro/Max/Ultra only, present after the first reply in a session. Push-only, so `spike/claude_statusline.py` saves it to `~/.cache/ai-usage-monitor/claude-rate-limits.json`. Per-model weekly windows (e.g. Fable) shown by `/usage` are **not** included. |
+| Claude Code | Status-line JSON, `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at` in Unix seconds). [Docs](https://code.claude.com/docs/en/statusline) | Official. Pro/Max/Ultra only, present after the first reply in a session. Push-only, so the status-line script (`packages/statusline`, formerly `spike/claude_statusline.py`) saves it to `~/.cache/ai-usage-monitor/claude-rate-limits.json`. Per-model weekly windows (e.g. Fable) shown by `/usage` are **not** included. |
 | Codex | `~/.codex/sessions/**/*.jsonl`, `token_count` events, `rate_limits.primary` (300 min) / `secondary` (10080 min) with `used_percent`, `resets_at` | Undocumented format, may change with CLI updates. Honors `$CODEX_HOME`. |
 | Claude Code tokens by model | `~/.claude/projects/*/*.jsonl`, `message.model` and `message.usage` | Undocumented format. Not used by the spike yet. |
 
@@ -72,8 +72,9 @@ Dev tool versions are pinned exactly and were at least 12 days old when added.
 
 Pure functions: no Node APIs in the main entry point, and file access comes in as a `FileSource`
 (`listFiles`, `readText`). `@ai-usage-monitor/core/node` has the Node implementation (`nodeFiles`,
-which doesn't follow symbolic links, not even when the listed folder itself is one) for the server
-and the status line. Biome's
+which doesn't follow symbolic links, not even when the listed folder itself is one, and opens files
+with `O_NOFOLLOW` so a file swapped for a link after listing isn't read, and `O_NONBLOCK` so a FIFO
+can't hang the read) for the server and the status line. Biome's
 `noNodejsModules` rule enforces this for `packages/core/src`, except `src/node.ts`.
 
 - **Per tool** (`ToolUsage`): `ok`, `stale` or `unavailable` (`no-source`: no logs; `no-quota-data`:
@@ -100,6 +101,62 @@ Codex parser rules (the log format is undocumented, so every field is checked):
 - Entries with a `limit_id` other than `codex` are skipped, so a different quota is never mixed in.
 - Every log is read in full on each call (3.7 MB across 4 logs on the dev machine). Caching by file
   size and modification time can come later if the logs grow.
+
+Claude snapshot rules (the status-line JSON is documented, but still checked field by field):
+
+- From the status-line JSON only `five_hour` and `seven_day` (`used_percentage`, `resets_at`) are
+  saved. The rest stays out of the file: session id, paths, model, and the gateway `spend_limit`
+  (dollars).
+- The snapshot keeps the spike's format (`captured_at`, `rate_limits`), so the spike and the
+  TypeScript script can replace each other.
+- **Numbers never go backwards** (`mergeClaudeReadings`). Each Claude Code session reports the
+  numbers from its own last reply, so an idle session's status line (rerun at a reset time or a mode
+  change) would otherwise overwrite an active session's newer numbers. Per window: the later reset
+  time wins (a new window); for the same reset time, the higher usage wins (usage within a window
+  only grows); a window missing from the JSON keeps the saved one if it has a reset time.
+- That last rule also covers resets: Claude Code **drops a window from the JSON once its reset time
+  passes**, so the saved window is kept and shows as reset (100% left) instead of unavailable.
+- **Capture time:** the payload's time is saved only if at least one merged window came from it
+  (equal numbers count, since percentages arrive as whole numbers and an active session often
+  repeats them). Otherwise the saved time is kept, so an idle session replaying older numbers
+  doesn't make them look fresh and they can still turn stale.
+- **After a plan change** (e.g. Pro to Max), usage within the current window can drop, but "higher
+  usage wins" keeps the old, higher number until the window resets (up to a week for the weekly
+  one). The error is on the safe side (less left than real). To fix it at once, delete
+  `~/.cache/ai-usage-monitor/claude-rate-limits.json`; the next reply saves a new one.
+- The status line prints the merged numbers, so it matches the snapshot. When every window in the
+  JSON has expired (e.g. a session left open for over a week), it prints only the model; the
+  snapshot still shows the windows as reset.
+- Two runs within the same ~2 ms can still lose one update. There's no lock on purpose: a lock left
+  behind by a cancelled run would block saving. The active session's next update repairs it.
+- The reader finds the file through `listFiles` and opens it without following links. A snapshot
+  dated more than 5 minutes after now is ignored (same clock-skew rule as Codex).
+- The script writes atomically (temp file, then rename), creates the folder `0700` and the file
+  `0600`, and refuses a folder that is a symbolic link or belongs to another user (checked, and its
+  permissions set, through one handle opened without following links). Temp files older than 60 s
+  that a cancelled run left behind are removed on the next run.
+- It always prints a line and exits 0, even when reading stdin or saving fails, so the status line
+  is never blanked. Errors go to stderr.
+- Percentages left are rounded half up (76.5 → 77); the Python spike rounded half to even. The
+  product's rounding rule is decided in the UI design task.
+
+Tests import `@ai-usage-monitor/core` from source (a Vitest alias, and `paths` in
+`packages/statusline/tsconfig.json`), so they run without a build. `pnpm build` builds core first.
+
+## Status line
+
+Build once (`pnpm install` and `pnpm build`), then point Claude Code's status line at the built
+script in `~/.claude/settings.json` (adjust the path to this folder):
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "node /path/to/ai-usage-monitor/packages/statusline/dist/main.js"
+}
+```
+
+It shows e.g. `Opus · 5h 76% left · 7d 59% left` and takes about 30 ms per update. Rebuild after
+pulling changes.
 
 ## Try the spike
 

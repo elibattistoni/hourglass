@@ -151,7 +151,10 @@ export interface Glance {
 	window: WindowKind;
 }
 
-/** The one number shown per tool: whichever window has the least left. */
+/**
+ * The window that runs out first: the one with the least left. The UI shows
+ * both windows and highlights this one.
+ */
 export function glance(usage: ToolUsage): Glance | null {
 	if (usage.state === "unavailable") return null;
 	let best: Glance | null = null;

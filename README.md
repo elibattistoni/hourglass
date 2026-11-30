@@ -1,8 +1,8 @@
 # ai-usage-monitor
 
 Glanceable usage monitor for Claude Code and Codex: how much of each subscription's 5-hour and weekly
-limits is left, and when they reset. Simple by design: one number per tool at a glance, details one
-click away.
+limits is left, and when they reset. Simple by design: both limits per tool at a glance, the one that
+runs out first highlighted; details one click away.
 
 **Status:** R0.1. The R0.0 feasibility spike (Python scripts in `spike/`) is done. The TypeScript
 monorepo is being built: `packages/core` has the usage model and the Codex parser. Planning and
@@ -72,7 +72,8 @@ Dev tool versions are pinned exactly and were at least 12 days old when added.
 
 Pure functions: no Node APIs in the main entry point, and file access comes in as a `FileSource`
 (`listFiles`, `readText`). `@ai-usage-monitor/core/node` has the Node implementation (`nodeFiles`,
-which doesn't follow symbolic links) for the server and the status line. Biome's
+which doesn't follow symbolic links, not even when the listed folder itself is one) for the server
+and the status line. Biome's
 `noNodejsModules` rule enforces this for `packages/core/src`, except `src/node.ts`.
 
 - **Per tool** (`ToolUsage`): `ok`, `stale` or `unavailable` (`no-source`: no logs; `no-quota-data`:
@@ -80,7 +81,8 @@ which doesn't follow symbolic links) for the server and the status line. Biome's
 - **Per window** (`fiveHour`, `weekly`): `usedPercent`, `leftPercent`, `resetsAt` and a state:
   `ok`; `stale` (data older than `staleAfterSeconds`, default 1 hour); `reset` (reset time passed
   since the data was captured, so 100% left); `unavailable` (the source has no value).
-- **Glance**: the lowest `leftPercent` across the windows, and which window it is.
+- **Glance**: `glance()` returns the window with the lowest `leftPercent`. The UI shows both windows
+  and highlights that one.
 - All times are Unix seconds, percentages 0–100 and unrounded.
 
 Codex parser rules (the log format is undocumented, so every field is checked):

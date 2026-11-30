@@ -77,28 +77,43 @@ export function quotaFromStatusLine(
 }
 
 /**
- * Claude Code drops a window from the payload once its reset time passes. Then
- * the window is not unknown, it is fully available: keep the previous
- * snapshot's window, so it shows as reset (100% left) instead of unavailable.
- * Only windows whose reset time has passed by `next.capturedAt` are kept; a
- * window missing for any other reason stays missing.
+ * One window of the merged reading. `next` comes from the current payload,
+ * `previous` from the saved snapshot. A window is identified by its reset
+ * time, and usage within a window only grows.
  */
-export function carryOverResetWindows(
+function mergeWindow(
+	next: RawWindow | undefined,
+	previous: RawWindow | undefined,
+): RawWindow | undefined {
+	if (previous === undefined || previous.resetsAt === null) return next;
+	// Missing from the payload: Claude Code dropped it after its reset (then
+	// it shows as reset, 100% left), or this session's data is older than the
+	// snapshot's. Either way the saved window is the better answer.
+	if (next === undefined) return previous;
+	if (next.resetsAt === null) return next;
+	if (next.resetsAt > previous.resetsAt) return next; // a new window
+	if (next.resetsAt < previous.resetsAt) return previous; // an older window
+	return next.usedPercent >= previous.usedPercent ? next : previous;
+}
+
+/**
+ * Merges a status-line payload's reading into the saved snapshot so the
+ * numbers never go backwards. Each Claude Code session reports the numbers
+ * from its own last reply, so an idle session's status line (rerun at a reset
+ * time or a mode change) would otherwise overwrite newer numbers from an
+ * active session. Per window: the later reset time wins; for the same reset
+ * time, the higher usage wins; a window missing from the payload keeps the
+ * saved one if it has a reset time. The capture time is `next`'s.
+ */
+export function mergeClaudeReadings(
 	next: QuotaReading,
 	previous: QuotaReading | null,
 ): QuotaReading {
 	if (previous === null) return next;
-	const windows = { ...next.windows };
+	const windows: Partial<Record<WindowKind, RawWindow>> = {};
 	for (const [, kind] of WINDOW_KEYS) {
-		const old = previous.windows[kind];
-		if (
-			windows[kind] === undefined &&
-			old !== undefined &&
-			old.resetsAt !== null &&
-			old.resetsAt <= next.capturedAt
-		) {
-			windows[kind] = old;
-		}
+		const merged = mergeWindow(next.windows[kind], previous.windows[kind]);
+		if (merged !== undefined) windows[kind] = merged;
 	}
 	return { ...next, windows };
 }

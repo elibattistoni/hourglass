@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	carryOverResetWindows,
 	type FileSource,
+	mergeClaudeReadings,
 	parseClaudeSnapshot,
 	type QuotaReading,
 	quotaFromStatusLine,
@@ -122,80 +122,106 @@ describe("quotaFromStatusLine", () => {
 	});
 });
 
-describe("carryOverResetWindows", () => {
-	const fiveHourOnly = reading({
-		fiveHour: { usedPercent: 80, resetsAt: T_12_00 - 60 },
-	});
+describe("mergeClaudeReadings", () => {
+	const weekly41 = { weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET } };
 
-	it("keeps a previous window whose reset time has passed", () => {
-		const next = reading({
-			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+	it("keeps a saved window Claude Code dropped after its reset", () => {
+		const previous = reading({
+			fiveHour: { usedPercent: 80, resetsAt: T_12_00 - 60 },
 		});
-		expect(carryOverResetWindows(next, fiveHourOnly).windows).toEqual({
+		expect(mergeClaudeReadings(reading(weekly41), previous).windows).toEqual({
 			fiveHour: { usedPercent: 80, resetsAt: T_12_00 - 60 },
 			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
 		});
 	});
 
-	it("keeps a previous window that resets exactly at the capture time", () => {
-		const previous = reading({
-			fiveHour: { usedPercent: 80, resetsAt: T_12_00 },
-		});
-		const next = reading({
-			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
-		});
-		expect(carryOverResetWindows(next, previous).windows.fiveHour).toEqual({
-			usedPercent: 80,
-			resetsAt: T_12_00,
-		});
-	});
-
-	it("drops a previous window that has not reset yet", () => {
+	it("keeps a saved window that has not reset when the payload lacks it", () => {
+		// An idle session whose own 5-hour window expired doesn't report the
+		// active session's current one.
 		const previous = reading({
 			fiveHour: { usedPercent: 80, resetsAt: T_12_00 + 1 },
 		});
-		const next = reading({
-			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
-		});
-		expect(carryOverResetWindows(next, previous).windows).toEqual({
-			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
-		});
+		expect(
+			mergeClaudeReadings(reading(weekly41), previous).windows.fiveHour,
+		).toEqual({ usedPercent: 80, resetsAt: T_12_00 + 1 });
 	});
 
-	it("drops a previous window without a reset time", () => {
+	it("drops a saved window without a reset time when the payload lacks it", () => {
 		const previous = reading({ fiveHour: { usedPercent: 80, resetsAt: null } });
-		const next = reading({
-			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
-		});
 		expect(
-			carryOverResetWindows(next, previous).windows.fiveHour,
+			mergeClaudeReadings(reading(weekly41), previous).windows.fiveHour,
 		).toBeUndefined();
 	});
 
-	it("never replaces a window the new payload has", () => {
+	it("keeps the higher usage within the same window", () => {
+		// Idle session (30%) after an active one saved 41% of the same week.
+		const previous = reading(weekly41);
 		const next = reading({
-			fiveHour: { usedPercent: 3, resetsAt: T_12_00 + 18000 },
+			weekly: { usedPercent: 30, resetsAt: WEEKLY_RESET },
 		});
-		expect(carryOverResetWindows(next, fiveHourOnly).windows).toEqual({
-			fiveHour: { usedPercent: 3, resetsAt: T_12_00 + 18000 },
+		expect(mergeClaudeReadings(next, previous).windows.weekly).toEqual({
+			usedPercent: 41,
+			resetsAt: WEEKLY_RESET,
 		});
 	});
 
-	it("keeps the new capture time", () => {
-		const next = reading(
-			{ weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET } },
-			T_12_00 + 30,
-		);
-		expect(carryOverResetWindows(next, fiveHourOnly).capturedAt).toBe(
-			T_12_00 + 30,
+	it("takes the payload's higher usage within the same window", () => {
+		const next = reading({
+			weekly: { usedPercent: 45, resetsAt: WEEKLY_RESET },
+		});
+		expect(mergeClaudeReadings(next, reading(weekly41)).windows.weekly).toEqual(
+			{ usedPercent: 45, resetsAt: WEEKLY_RESET },
 		);
 	});
 
-	it("returns the new reading unchanged without a previous one", () => {
+	it("takes a new window even with lower usage", () => {
 		const next = reading({
-			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+			weekly: { usedPercent: 2, resetsAt: WEEKLY_RESET + 604800 },
 		});
-		expect(carryOverResetWindows(next, null)).toEqual(next);
+		expect(mergeClaudeReadings(next, reading(weekly41)).windows.weekly).toEqual(
+			{ usedPercent: 2, resetsAt: WEEKLY_RESET + 604800 },
+		);
+	});
+
+	it("keeps the saved window over an older one from the payload", () => {
+		const next = reading({
+			weekly: { usedPercent: 90, resetsAt: WEEKLY_RESET - 1 },
+		});
+		expect(mergeClaudeReadings(next, reading(weekly41)).windows.weekly).toEqual(
+			{ usedPercent: 41, resetsAt: WEEKLY_RESET },
+		);
+	});
+
+	it("takes the payload's window when either reset time is unknown", () => {
+		const unknownNext = reading({ weekly: { usedPercent: 5, resetsAt: null } });
+		expect(
+			mergeClaudeReadings(unknownNext, reading(weekly41)).windows.weekly,
+		).toEqual({ usedPercent: 5, resetsAt: null });
+		const unknownPrevious = reading({
+			weekly: { usedPercent: 90, resetsAt: null },
+		});
+		expect(
+			mergeClaudeReadings(reading(weekly41), unknownPrevious).windows.weekly,
+		).toEqual({ usedPercent: 41, resetsAt: WEEKLY_RESET });
+	});
+
+	it("keeps the payload's capture time and plan", () => {
+		const next = reading(weekly41, T_12_00 + 30);
+		const previous = reading(
+			{ weekly: { usedPercent: 50, resetsAt: WEEKLY_RESET } },
+			T_12_00 + 999,
+		);
+		expect(mergeClaudeReadings(next, previous)).toEqual({
+			capturedAt: T_12_00 + 30,
+			plan: null,
+			windows: { weekly: { usedPercent: 50, resetsAt: WEEKLY_RESET } },
+		});
+	});
+
+	it("returns the payload's reading unchanged without a saved one", () => {
+		expect(mergeClaudeReadings(reading(weekly41), null)).toEqual(
+			reading(weekly41),
+		);
 	});
 });
 

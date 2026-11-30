@@ -1,6 +1,6 @@
 export {
 	CLAUDE_SNAPSHOT_FILE,
-	carryOverResetWindows,
+	mergeClaudeReadings,
 	parseClaudeSnapshot,
 	quotaFromStatusLine,
 	readClaudeQuota,

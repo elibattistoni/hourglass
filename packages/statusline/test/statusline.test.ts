@@ -181,14 +181,31 @@ describe("runStatusLine", () => {
 		});
 	});
 
-	it("does not keep a dropped window that has not reset", async () => {
+	it("an idle session's older numbers don't overwrite an active session's", async () => {
+		// Active session B saves its latest numbers.
 		await runStatusLine(input(BOTH), dir, NOW);
-		await runStatusLine(input({ seven_day: BOTH.seven_day }), dir, NOW + 60);
+		// Idle session A reruns later with numbers from its own last reply:
+		// less weekly usage, and its own 5-hour window already dropped.
+		const idle = {
+			seven_day: { used_percentage: 30, resets_at: WEEKLY_RESET },
+		};
+		await runStatusLine(input(idle), dir, NOW + 60);
 		expect(await snapshot()).toEqual({
 			captured_at: NOW + 60,
 			rate_limits: {
+				five_hour: { used_percentage: 23.5, resets_at: FIVE_HOUR_RESET },
 				seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
 			},
+		});
+	});
+
+	it("a new week replaces the old one even with lower usage", async () => {
+		await runStatusLine(input(BOTH), dir, NOW);
+		const nextWeek = WEEKLY_RESET + 604800;
+		const fresh = { seven_day: { used_percentage: 1, resets_at: nextWeek } };
+		await runStatusLine(input(fresh), dir, WEEKLY_RESET + 60);
+		expect(await snapshot()).toMatchObject({
+			rate_limits: { seven_day: { used_percentage: 1, resets_at: nextWeek } },
 		});
 	});
 

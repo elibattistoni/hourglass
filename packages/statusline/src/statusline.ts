@@ -4,7 +4,7 @@
  * `spike/claude_statusline.py` and writes the same snapshot format.
  */
 import {
-	carryOverResetWindows,
+	mergeClaudeReadings,
 	quotaFromStatusLine,
 	readClaudeQuota,
 	serializeClaudeSnapshot,
@@ -81,7 +81,7 @@ export async function runStatusLine(
 	if (quota === null) return { line, saveError: null };
 	try {
 		const previous = await readClaudeQuota(nodeFiles, snapshotDir, now);
-		const merged = carryOverResetWindows(
+		const merged = mergeClaudeReadings(
 			quota,
 			typeof previous === "string" ? null : previous,
 		);

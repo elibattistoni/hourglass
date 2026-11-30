@@ -288,9 +288,11 @@ describe("writeSnapshot", () => {
 		const recent = join(dir, `.${FILE}.fedcba9876543210.tmp`);
 		const other = join(dir, ".other.0123456789abcdef.tmp");
 		for (const path of [old, recent, other]) await writeFile(path, "x");
-		const twoMinutesAgo = new Date(Date.now() - 120_000);
-		await utimes(old, twoMinutesAgo, twoMinutesAgo);
-		await utimes(other, twoMinutesAgo, twoMinutesAgo);
+		// Just above and just below the 60 s cutoff.
+		const aged = (seconds: number) => new Date(Date.now() - seconds * 1000);
+		await utimes(old, aged(65), aged(65));
+		await utimes(recent, aged(55), aged(55));
+		await utimes(other, aged(65), aged(65));
 		await writeSnapshot(dir, "{}");
 		expect((await readdir(dir)).sort()).toEqual(
 			[

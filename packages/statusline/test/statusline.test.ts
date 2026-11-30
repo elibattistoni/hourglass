@@ -327,6 +327,18 @@ describe("statusLineMain", () => {
 		expect(out.stderr).toMatch(/^ai-usage-monitor: snapshot not saved: /);
 	});
 
+	it("still prints when the failure can't be turned into text", async () => {
+		const out = await statusLineMain(
+			() => Promise.reject(Object.create(null)),
+			join(root, "cache"),
+			NOW,
+		);
+		expect(out).toEqual({
+			stdout: "\n",
+			stderr: "ai-usage-monitor: unknown error\n",
+		});
+	});
+
 	it("prints an empty line when reading stdin fails", async () => {
 		const out = await statusLineMain(
 			async () => {

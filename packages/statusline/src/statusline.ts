@@ -29,6 +29,15 @@ const LABELS: readonly [string, WindowKind][] = [
 
 const MAX_MODEL_NAME = 40;
 
+/** Text for any thrown value; never throws (e.g. an object with no toString). */
+function describe(error: unknown): string {
+	try {
+		return String(error);
+	} catch {
+		return "unknown error";
+	}
+}
+
 function parsePayload(input: string): unknown {
 	try {
 		return JSON.parse(input);
@@ -99,7 +108,7 @@ export async function runStatusLine(
 	} catch (error) {
 		return {
 			line: formatStatusLine(payload, now, shown),
-			saveError: error instanceof Error ? error : new Error(String(error)),
+			saveError: error instanceof Error ? error : new Error(describe(error)),
 		};
 	}
 }
@@ -133,7 +142,7 @@ export async function statusLineMain(
 					: `ai-usage-monitor: snapshot not saved: ${saveError.message}\n`,
 		};
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
+		const message = error instanceof Error ? error.message : describe(error);
 		return { stdout: "\n", stderr: `ai-usage-monitor: ${message}\n` };
 	}
 }

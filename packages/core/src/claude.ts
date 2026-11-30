@@ -103,7 +103,13 @@ function mergeWindow(
  * time or a mode change) would otherwise overwrite newer numbers from an
  * active session. Per window: the later reset time wins; for the same reset
  * time, the higher usage wins; a window missing from the payload keeps the
- * saved one if it has a reset time. The capture time is `next`'s.
+ * saved one if it has a reset time.
+ *
+ * The capture time is `next`'s only if at least one merged window came from
+ * it (equal usage counts: percentages arrive as whole numbers, so an active
+ * session often repeats them). Otherwise the payload added nothing, e.g. an
+ * idle session replaying older numbers, and the saved capture time is kept
+ * so the data can still turn stale.
  */
 export function mergeClaudeReadings(
 	next: QuotaReading,
@@ -111,11 +117,19 @@ export function mergeClaudeReadings(
 ): QuotaReading {
 	if (previous === null) return next;
 	const windows: Partial<Record<WindowKind, RawWindow>> = {};
+	let fromNext = false;
 	for (const [, kind] of WINDOW_KEYS) {
-		const merged = mergeWindow(next.windows[kind], previous.windows[kind]);
-		if (merged !== undefined) windows[kind] = merged;
+		const incoming = next.windows[kind];
+		const merged = mergeWindow(incoming, previous.windows[kind]);
+		if (merged === undefined) continue;
+		windows[kind] = merged;
+		if (merged === incoming) fromNext = true;
 	}
-	return { ...next, windows };
+	return {
+		...next,
+		capturedAt: fromNext ? next.capturedAt : previous.capturedAt,
+		windows,
+	};
 }
 
 /** The snapshot file's content for a reading: numbers only. */

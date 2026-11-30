@@ -207,7 +207,8 @@ describe("runStatusLine", () => {
 		const result = await runStatusLine(input(idle), dir, NOW + 60);
 		expect(result.line).toBe("Opus · 5h 77% left · 7d 59% left");
 		expect(await snapshot()).toEqual({
-			captured_at: NOW + 60,
+			// Nothing newer arrived, so the data keeps its age.
+			captured_at: NOW,
 			rate_limits: {
 				five_hour: { used_percentage: 23.5, resets_at: FIVE_HOUR_RESET },
 				seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },

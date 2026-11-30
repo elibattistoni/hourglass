@@ -206,16 +206,63 @@ describe("mergeClaudeReadings", () => {
 		).toEqual({ usedPercent: 41, resetsAt: WEEKLY_RESET });
 	});
 
-	it("keeps the payload's capture time and plan", () => {
-		const next = reading(weekly41, T_12_00 + 30);
-		const previous = reading(
-			{ weekly: { usedPercent: 50, resetsAt: WEEKLY_RESET } },
-			T_12_00 + 999,
-		);
-		expect(mergeClaudeReadings(next, previous)).toEqual({
-			capturedAt: T_12_00 + 30,
-			plan: null,
-			windows: { weekly: { usedPercent: 50, resetsAt: WEEKLY_RESET } },
+	describe("capture time", () => {
+		const saved = reading(weekly41, T_12_00);
+		const later = T_12_00 + 7200;
+
+		it("keeps the saved time when every window comes from the snapshot", () => {
+			// Idle session: lower usage of the same week, no 5-hour window.
+			const idle = reading(
+				{ weekly: { usedPercent: 30, resetsAt: WEEKLY_RESET } },
+				later,
+			);
+			expect(mergeClaudeReadings(idle, saved)).toEqual({
+				capturedAt: T_12_00,
+				plan: null,
+				windows: weekly41,
+			});
+		});
+
+		it("keeps the saved time for a payload with only an older window", () => {
+			const older = reading(
+				{ weekly: { usedPercent: 90, resetsAt: WEEKLY_RESET - 1 } },
+				later,
+			);
+			expect(mergeClaudeReadings(older, saved).capturedAt).toBe(T_12_00);
+		});
+
+		it("takes the payload's time when it repeats the same numbers", () => {
+			expect(
+				mergeClaudeReadings(reading(weekly41, later), saved).capturedAt,
+			).toBe(later);
+		});
+
+		it("takes the payload's time when one window advances", () => {
+			const next = reading(
+				{ fiveHour: { usedPercent: 3, resetsAt: T_12_00 + 18000 } },
+				later,
+			);
+			expect(mergeClaudeReadings(next, saved)).toEqual({
+				capturedAt: later,
+				plan: null,
+				windows: {
+					fiveHour: { usedPercent: 3, resetsAt: T_12_00 + 18000 },
+					...weekly41,
+				},
+			});
+		});
+
+		it("takes the payload's time for higher usage or a new window", () => {
+			const higher = reading(
+				{ weekly: { usedPercent: 42, resetsAt: WEEKLY_RESET } },
+				later,
+			);
+			expect(mergeClaudeReadings(higher, saved).capturedAt).toBe(later);
+			const newWeek = reading(
+				{ weekly: { usedPercent: 1, resetsAt: WEEKLY_RESET + 604800 } },
+				later,
+			);
+			expect(mergeClaudeReadings(newWeek, saved).capturedAt).toBe(later);
 		});
 	});
 

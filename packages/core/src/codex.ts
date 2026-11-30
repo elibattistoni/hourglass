@@ -1,5 +1,6 @@
 /**
- * Codex quota from its session logs: `$CODEX_HOME/sessions/**\/*.jsonl`.
+ * Codex quota from its session logs: `$CODEX_HOME/sessions/**\/*.jsonl`, plus
+ * `$CODEX_HOME/archived_sessions` where `codex archive` moves them.
  *
  * Each `token_count` event carries `payload.rate_limits` with a `primary`
  * (300 min) and a `secondary` (10080 min) window. The format is undocumented
@@ -47,6 +48,15 @@ const WINDOW_BY_MINUTES: Readonly<Record<number, WindowKind>> = {
 	300: "fiveHour",
 	10080: "weekly",
 };
+
+/** Folders under `$CODEX_HOME` that hold session logs. */
+const LOG_DIRS = ["sessions", "archived_sessions"] as const;
+
+/**
+ * Entries dated more than this far ahead of `now` are ignored: otherwise one
+ * entry written with a wrong clock would beat every real entry until then.
+ */
+export const CLOCK_SKEW_TOLERANCE_SECONDS = 5 * 60;
 
 /** A plan name is shown to the user, so accept only a short identifier. */
 const PLAN_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
@@ -124,13 +134,20 @@ export function parseCodexQuotaLine(line: string): QuotaReading | null {
 	return { capturedAt: millis / 1000, plan, windows };
 }
 
-/** The newest reading in one log's text, by the entries' own timestamps. */
-export function latestInLog(text: string): QuotaReading | null {
+/**
+ * The newest reading in one log's text, by the entries' own timestamps,
+ * ignoring entries dated after `notAfter` (Unix seconds).
+ */
+export function latestInLog(
+	text: string,
+	notAfter = Number.POSITIVE_INFINITY,
+): QuotaReading | null {
 	let latest: QuotaReading | null = null;
 	for (const line of text.split("\n")) {
 		const reading = parseCodexQuotaLine(line);
 		if (
 			reading !== null &&
+			reading.capturedAt <= notAfter &&
 			(latest === null || reading.capturedAt > latest.capturedAt)
 		) {
 			latest = reading;
@@ -140,18 +157,28 @@ export function latestInLog(text: string): QuotaReading | null {
 }
 
 /**
- * The newest quota reading across all session logs. Entries are compared by
- * their own timestamps, never by file modification time: with two sessions
- * open, the most recently written file can hold the older numbers.
+ * The newest quota reading across all session logs, active and archived.
+ * Entries are compared by their own timestamps, never by file modification
+ * time: with two sessions open, the most recently written file can hold the
+ * older numbers. Entries dated more than {@link CLOCK_SKEW_TOLERANCE_SECONDS}
+ * after `now` are ignored.
  */
 export async function readLatestCodexQuota(
 	files: FileSource,
 	codexHome: string,
+	now: number,
 ): Promise<QuotaReading | UnavailableReason> {
-	const paths = (await files.listFiles(`${trimSlash(codexHome)}/sessions`))
+	const home = trimSlash(codexHome);
+	const listed = await Promise.all(
+		LOG_DIRS.map((dir) => files.listFiles(`${home}/${dir}`)),
+	);
+	const paths = listed
+		.flat()
 		.filter((path) => path.endsWith(".jsonl"))
 		.sort();
 	if (paths.length === 0) return "no-source";
+
+	const notAfter = now + CLOCK_SKEW_TOLERANCE_SECONDS;
 
 	let latest: QuotaReading | null = null;
 	for (const path of paths) {
@@ -161,7 +188,7 @@ export async function readLatestCodexQuota(
 		} catch {
 			continue; // e.g. deleted between listing and reading
 		}
-		const reading = latestInLog(text);
+		const reading = latestInLog(text, notAfter);
 		if (
 			reading !== null &&
 			(latest === null || reading.capturedAt > latest.capturedAt)
@@ -181,7 +208,7 @@ export async function readCodexUsage(
 ): Promise<ToolUsage> {
 	return toToolUsage(
 		"codex",
-		await readLatestCodexQuota(files, codexHome),
+		await readLatestCodexQuota(files, codexHome, now),
 		now,
 		options,
 	);

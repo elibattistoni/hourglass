@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	CLOCK_SKEW_TOLERANCE_SECONDS,
 	codexHomeFrom,
 	type FileSource,
 	latestInLog,
@@ -200,32 +201,49 @@ describe("latestInLog", () => {
 		).toBe(50);
 	});
 
+	it("ignores entries dated after notAfter", () => {
+		const newer = line({ primary: { used_percent: 50, window_minutes: 300 } });
+		const older = line(
+			{ primary: { used_percent: 5, window_minutes: 300 } },
+			{ timestamp: "2026-11-30T11:00:00Z" },
+		);
+		expect(
+			latestInLog(`${newer}\n${older}`, T_12_00 - 1)?.windows.fiveHour
+				?.usedPercent,
+		).toBe(5);
+	});
+
 	it("returns null when no line holds quota data", () => {
 		expect(latestInLog("")).toBeNull();
 	});
 });
 
 describe("readLatestCodexQuota", () => {
+	const NOW = T_12_00 + 60;
+
 	it("reports no-source when there are no session logs", async () => {
-		expect(await readLatestCodexQuota(memoryFiles({}), "/home/x/.codex")).toBe(
-			"no-source",
-		);
+		expect(
+			await readLatestCodexQuota(memoryFiles({}), "/home/x/.codex", NOW),
+		).toBe("no-source");
 	});
 
 	it("reports no-quota-data when logs exist but hold no quota entry", async () => {
 		const files = memoryFiles({
 			"/c/sessions/a.jsonl": '{"type":"session_meta"}\n',
 		});
-		expect(await readLatestCodexQuota(files, "/c")).toBe("no-quota-data");
+		expect(await readLatestCodexQuota(files, "/c", NOW)).toBe("no-quota-data");
 	});
 
 	it("skips a file that cannot be read", async () => {
 		const files = memoryFiles({ "/c/sessions/b.jsonl": line() });
 		const listing = {
 			...files,
-			listFiles: async () => ["/c/sessions/a.jsonl", "/c/sessions/b.jsonl"],
+			listFiles: async (dir: string) =>
+				dir === "/c/sessions"
+					? ["/c/sessions/a.jsonl", "/c/sessions/b.jsonl"]
+					: [],
 		};
-		const reading = await readLatestCodexQuota(listing, "/c/");
+		const reading = await readLatestCodexQuota(listing, "/c/", NOW);
 		expect(reading).toMatchObject({ capturedAt: T_12_00 });
 	});
 
@@ -239,10 +257,64 @@ describe("readLatestCodexQuota", () => {
 				primary: { used_percent: 2, window_minutes: 300 },
 			}),
 		});
-		const reading = await readLatestCodexQuota(files, "/c");
+		const reading = await readLatestCodexQuota(files, "/c", NOW);
 		expect(
 			typeof reading === "object" && reading.windows.fiveHour?.usedPercent,
 		).toBe(2);
+	});
+
+	it("reads archived sessions too, and the newest entry wins there", async () => {
+		const files = memoryFiles({
+			"/c/sessions/active.jsonl": line(
+				{ primary: { used_percent: 1, window_minutes: 300 } },
+				{ timestamp: "2026-11-30T08:00:00Z" },
+			),
+			"/c/archived_sessions/archived.jsonl": line({
+				primary: { used_percent: 2, window_minutes: 300 },
+			}),
+		});
+		const reading = await readLatestCodexQuota(files, "/c", NOW);
+		expect(
+			typeof reading === "object" && reading.windows.fiveHour?.usedPercent,
+		).toBe(2);
+	});
+
+	it("finds data when every session is archived", async () => {
+		const files = memoryFiles({ "/c/archived_sessions/a.jsonl": line() });
+		expect(await readLatestCodexQuota(files, "/c", NOW)).toMatchObject({
+			capturedAt: T_12_00,
+		});
+	});
+
+	it("ignores an entry dated beyond the clock-skew tolerance", async () => {
+		const tooLate = new Date(
+			(NOW + CLOCK_SKEW_TOLERANCE_SECONDS + 1) * 1000,
+		).toISOString();
+		const files = memoryFiles({
+			"/c/sessions/future.jsonl": line(
+				{ primary: { used_percent: 99, window_minutes: 300 } },
+				{ timestamp: tooLate },
+			),
+			"/c/sessions/real.jsonl": line({
+				primary: { used_percent: 2, window_minutes: 300 },
+			}),
+		});
+		const reading = await readLatestCodexQuota(files, "/c", NOW);
+		expect(
+			typeof reading === "object" && reading.windows.fiveHour?.usedPercent,
+		).toBe(2);
+	});
+
+	it("accepts an entry slightly ahead of now, within the tolerance", async () => {
+		const slightlyAhead = new Date(
+			(NOW + CLOCK_SKEW_TOLERANCE_SECONDS) * 1000,
+		).toISOString();
+		const files = memoryFiles({
+			"/c/sessions/a.jsonl": line({}, { timestamp: slightlyAhead }),
+		});
+		expect(await readLatestCodexQuota(files, "/c", NOW)).toMatchObject({
+			capturedAt: NOW + CLOCK_SKEW_TOLERANCE_SECONDS,
+		});
 	});
 });
 
@@ -320,7 +392,9 @@ describe("Codex usage from synthetic session logs on disk", () => {
 				join(outside, "x.jsonl"),
 				join(home, LOG_DIR, "link.jsonl"),
 			);
-			expect(await readLatestCodexQuota(nodeFiles, home)).toBe("no-source");
+			expect(await readLatestCodexQuota(nodeFiles, home, T_12_00)).toBe(
+				"no-source",
+			);
 		} finally {
 			await rm(outside, { recursive: true, force: true });
 		}

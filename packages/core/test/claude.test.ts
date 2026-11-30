@@ -409,4 +409,52 @@ describe("Claude snapshot on disk", () => {
 		await symlink(elsewhere, join(dir, "claude-rate-limits.json"));
 		expect(await readClaudeQuota(nodeFiles, dir, T_12_00)).toBe("no-source");
 	});
+
+	it("does not follow a symbolic link swapped in after the listing", async () => {
+		const dir = join(root, "cache");
+		await mkdir(dir);
+		const snapshot = join(dir, "claude-rate-limits.json");
+		const elsewhere = join(root, "elsewhere.json");
+		const content = `{"captured_at":${T_12_00},"rate_limits":${JSON.stringify(BOTH)}}`;
+		await writeFile(snapshot, content);
+		await writeFile(elsewhere, content);
+		const swapping: FileSource = {
+			async listFiles(path) {
+				const listed = await nodeFiles.listFiles(path);
+				await rm(snapshot);
+				await symlink(elsewhere, snapshot);
+				return listed;
+			},
+			readText: nodeFiles.readText,
+		};
+		expect(await readClaudeQuota(swapping, dir, T_12_00)).toBe("no-source");
+	});
+});
+
+describe("nodeFiles.readText", () => {
+	let root: string;
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "aum-read-"));
+	});
+	afterEach(async () => {
+		await rm(root, { recursive: true, force: true });
+	});
+
+	it("reads a regular file", async () => {
+		await writeFile(join(root, "a.txt"), "héllo");
+		expect(await nodeFiles.readText(join(root, "a.txt"))).toBe("héllo");
+	});
+
+	it("rejects a symbolic link", async () => {
+		await writeFile(join(root, "target.txt"), "secret");
+		await symlink(join(root, "target.txt"), join(root, "link.txt"));
+		await expect(nodeFiles.readText(join(root, "link.txt"))).rejects.toThrow();
+	});
+
+	it("rejects a folder", async () => {
+		await mkdir(join(root, "folder"));
+		await expect(nodeFiles.readText(join(root, "folder"))).rejects.toThrow(
+			/not a regular file/,
+		);
+	});
 });

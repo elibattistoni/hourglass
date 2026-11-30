@@ -9,6 +9,9 @@ export interface FileSource {
 	 * Each path appears once.
 	 */
 	listFiles(dir: string): Promise<string[]>;
-	/** The file's content as UTF-8 text. */
+	/**
+	 * The file's content as UTF-8 text. Rejects if `path` is a symbolic link
+	 * or not a regular file, so a file swapped after `listFiles` isn't followed.
+	 */
 	readText(path: string): Promise<string>;
 }

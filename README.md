@@ -72,8 +72,9 @@ Dev tool versions are pinned exactly and were at least 12 days old when added.
 
 Pure functions: no Node APIs in the main entry point, and file access comes in as a `FileSource`
 (`listFiles`, `readText`). `@ai-usage-monitor/core/node` has the Node implementation (`nodeFiles`,
-which doesn't follow symbolic links, not even when the listed folder itself is one) for the server
-and the status line. Biome's
+which doesn't follow symbolic links, not even when the listed folder itself is one, and opens files
+with `O_NOFOLLOW` so a file swapped for a link after listing isn't read) for the server and the
+status line. Biome's
 `noNodejsModules` rule enforces this for `packages/core/src`, except `src/node.ts`.
 
 - **Per tool** (`ToolUsage`): `ok`, `stale` or `unavailable` (`no-source`: no logs; `no-quota-data`:
@@ -108,14 +109,26 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
   (dollars).
 - The snapshot keeps the spike's format (`captured_at`, `rate_limits`), so the spike and the
   TypeScript script can replace each other.
-- Claude Code **drops a window from the JSON once its reset time passes**. The script then keeps the
-  previous snapshot's window, so it shows as reset (100% left) instead of unavailable. A window
-  missing for any other reason is not kept.
-- The reader finds the file through `listFiles`, so a symbolic link in its place is not followed. A
-  snapshot dated more than 5 minutes after now is ignored (same clock-skew rule as Codex).
+- **Numbers never go backwards** (`mergeClaudeReadings`). Each Claude Code session reports the
+  numbers from its own last reply, so an idle session's status line (rerun at a reset time or a mode
+  change) would otherwise overwrite an active session's newer numbers. Per window: the later reset
+  time wins (a new window); for the same reset time, the higher usage wins (usage within a window
+  only grows); a window missing from the JSON keeps the saved one if it has a reset time.
+- That last rule also covers resets: Claude Code **drops a window from the JSON once its reset time
+  passes**, so the saved window is kept and shows as reset (100% left) instead of unavailable.
+- The status line prints the merged numbers, so it matches the snapshot.
+- Two runs at the same moment can still lose one update (no lock); the next run repairs it, and the
+  merge keeps the numbers from going backwards.
+- The reader finds the file through `listFiles` and opens it without following links. A snapshot
+  dated more than 5 minutes after now is ignored (same clock-skew rule as Codex).
 - The script writes atomically (temp file, then rename), creates the folder `0700` and the file
-  `0600`, and refuses a folder that is a symbolic link or belongs to another user. It always prints
-  the line and exits 0, so a failed save never blanks the status line.
+  `0600`, and refuses a folder that is a symbolic link or belongs to another user (checked, and its
+  permissions set, through one handle opened without following links). Temp files older than 60 s
+  that a cancelled run left behind are removed on the next run.
+- It always prints a line and exits 0, even when reading stdin or saving fails, so the status line
+  is never blanked. Errors go to stderr.
+- Percentages left are rounded half up (76.5 → 77); the Python spike rounded half to even. The
+  product's rounding rule is decided in the UI design task.
 
 Tests import `@ai-usage-monitor/core` from source (a Vitest alias, and `paths` in
 `packages/statusline/tsconfig.json`), so they run without a build. `pnpm build` builds core first.

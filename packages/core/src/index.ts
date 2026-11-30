@@ -1,4 +1,14 @@
 export {
+	CLAUDE_SNAPSHOT_FILE,
+	carryOverResetWindows,
+	parseClaudeSnapshot,
+	quotaFromStatusLine,
+	readClaudeQuota,
+	readClaudeUsage,
+	serializeClaudeSnapshot,
+	snapshotDirFrom,
+} from "./claude.js";
+export {
 	codexHomeFrom,
 	latestInLog,
 	parseCodexQuotaLine,

@@ -1,0 +1,183 @@
+/**
+ * Claude Code quota, from the JSON Claude Code pipes to a status-line command.
+ *
+ * That JSON carries `rate_limits.five_hour` and `rate_limits.seven_day`, each
+ * with `used_percentage` (0–100) and `resets_at` (Unix seconds); see
+ * https://code.claude.com/docs/en/statusline. It is push-only, so the
+ * status-line script (`packages/statusline`) saves those numbers to a snapshot
+ * file and the monitor reads the file. Nothing else from the payload is kept:
+ * it also holds paths, the session id and, behind a gateway, spend in dollars.
+ *
+ * Snapshot format (same as the R0.0 spike wrote, so either can read the other):
+ * `{"captured_at": <s>, "rate_limits": {"five_hour": {"used_percentage": <n>,
+ * "resets_at": <s> | null}, "seven_day": {...}}}`, each window optional.
+ */
+import type { FileSource } from "./files.js";
+import { isFiniteNumber, isObject, type Json, trimSlash } from "./guards.js";
+import {
+	CLOCK_SKEW_TOLERANCE_SECONDS,
+	type NormalizeOptions,
+	type QuotaReading,
+	type RawWindow,
+	type ToolUsage,
+	toToolUsage,
+	type UnavailableReason,
+	type WindowKind,
+} from "./model.js";
+
+/** The snapshot's file name inside the snapshot folder. */
+export const CLAUDE_SNAPSHOT_FILE = "claude-rate-limits.json";
+
+/** `~/.cache/ai-usage-monitor`, where the status-line script saves the snapshot. */
+export function snapshotDirFrom(homeDir: string): string {
+	return `${trimSlash(homeDir)}/.cache/ai-usage-monitor`;
+}
+
+/** Status-line keys, in the order they are written. */
+const WINDOW_KEYS: readonly [string, WindowKind][] = [
+	["five_hour", "fiveHour"],
+	["seven_day", "weekly"],
+];
+
+function rawWindow(raw: unknown): RawWindow | null {
+	if (!isObject(raw) || !isFiniteNumber(raw.used_percentage)) return null;
+	return {
+		usedPercent: raw.used_percentage,
+		resetsAt: isFiniteNumber(raw.resets_at) ? raw.resets_at : null,
+	};
+}
+
+/** The 5-hour and 7-day windows of a `rate_limits` object; other keys are ignored. */
+function windowsOf(rateLimits: Json): Partial<Record<WindowKind, RawWindow>> {
+	const windows: Partial<Record<WindowKind, RawWindow>> = {};
+	for (const [key, kind] of WINDOW_KEYS) {
+		const value = rawWindow(rateLimits[key]);
+		if (value !== null) windows[kind] = value;
+	}
+	return windows;
+}
+
+function hasWindow(windows: Partial<Record<WindowKind, RawWindow>>): boolean {
+	return windows.fiveHour !== undefined || windows.weekly !== undefined;
+}
+
+/**
+ * The quota in a status-line payload, captured at `capturedAt` (Unix seconds).
+ * `null` when the payload has no usable window: `rate_limits` is absent before
+ * the first reply of a session and on plans without these limits.
+ */
+export function quotaFromStatusLine(
+	payload: unknown,
+	capturedAt: number,
+): QuotaReading | null {
+	if (!isObject(payload) || !isObject(payload.rate_limits)) return null;
+	const windows = windowsOf(payload.rate_limits);
+	// The status line doesn't report the plan.
+	return hasWindow(windows) ? { capturedAt, plan: null, windows } : null;
+}
+
+/**
+ * Claude Code drops a window from the payload once its reset time passes. Then
+ * the window is not unknown, it is fully available: keep the previous
+ * snapshot's window, so it shows as reset (100% left) instead of unavailable.
+ * Only windows whose reset time has passed by `next.capturedAt` are kept; a
+ * window missing for any other reason stays missing.
+ */
+export function carryOverResetWindows(
+	next: QuotaReading,
+	previous: QuotaReading | null,
+): QuotaReading {
+	if (previous === null) return next;
+	const windows = { ...next.windows };
+	for (const [, kind] of WINDOW_KEYS) {
+		const old = previous.windows[kind];
+		if (
+			windows[kind] === undefined &&
+			old !== undefined &&
+			old.resetsAt !== null &&
+			old.resetsAt <= next.capturedAt
+		) {
+			windows[kind] = old;
+		}
+	}
+	return { ...next, windows };
+}
+
+/** The snapshot file's content for a reading: numbers only. */
+export function serializeClaudeSnapshot(reading: QuotaReading): string {
+	const rateLimits: Record<
+		string,
+		{ used_percentage: number; resets_at: number | null }
+	> = {};
+	for (const [key, kind] of WINDOW_KEYS) {
+		const window = reading.windows[kind];
+		if (window !== undefined) {
+			rateLimits[key] = {
+				used_percentage: window.usedPercent,
+				resets_at: window.resetsAt,
+			};
+		}
+	}
+	return `${JSON.stringify({ captured_at: reading.capturedAt, rate_limits: rateLimits })}\n`;
+}
+
+/** Reads a snapshot file's content; `null` if it is not a usable snapshot. */
+export function parseClaudeSnapshot(text: string): QuotaReading | null {
+	let data: unknown;
+	try {
+		data = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (!isObject(data) || !isFiniteNumber(data.captured_at)) return null;
+	if (!isObject(data.rate_limits)) return null;
+	const windows = windowsOf(data.rate_limits);
+	return hasWindow(windows)
+		? { capturedAt: data.captured_at, plan: null, windows }
+		: null;
+}
+
+/**
+ * The quota saved in `snapshotDir`. `no-source` when there is no snapshot
+ * (status line not set up, or no reply on a plan with limits yet);
+ * `no-quota-data` when it can't be used, including a snapshot dated more than
+ * {@link CLOCK_SKEW_TOLERANCE_SECONDS} after `now`. The file is found through
+ * `listFiles`, so a symbolic link in its place is not followed.
+ */
+export async function readClaudeQuota(
+	files: FileSource,
+	snapshotDir: string,
+	now: number,
+): Promise<QuotaReading | UnavailableReason> {
+	const dir = trimSlash(snapshotDir);
+	const path = `${dir}/${CLAUDE_SNAPSHOT_FILE}`;
+	if (!(await files.listFiles(dir)).includes(path)) return "no-source";
+	let text: string;
+	try {
+		text = await files.readText(path);
+	} catch {
+		// Replaced or removed between listing and reading.
+		return "no-source";
+	}
+	const reading = parseClaudeSnapshot(text);
+	if (reading === null) return "no-quota-data";
+	if (reading.capturedAt > now + CLOCK_SKEW_TOLERANCE_SECONDS) {
+		return "no-quota-data";
+	}
+	return reading;
+}
+
+/** Claude Code usage in the normalized model at time `now` (Unix seconds). */
+export async function readClaudeUsage(
+	files: FileSource,
+	snapshotDir: string,
+	now: number,
+	options: NormalizeOptions = {},
+): Promise<ToolUsage> {
+	return toToolUsage(
+		"claude",
+		await readClaudeQuota(files, snapshotDir, now),
+		now,
+		options,
+	);
+}

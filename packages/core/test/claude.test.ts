@@ -1,0 +1,412 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	carryOverResetWindows,
+	type FileSource,
+	parseClaudeSnapshot,
+	type QuotaReading,
+	quotaFromStatusLine,
+	readClaudeQuota,
+	readClaudeUsage,
+	serializeClaudeSnapshot,
+	snapshotDirFrom,
+} from "../src/index.js";
+import { nodeFiles } from "../src/node.js";
+
+const T_12_00 = Date.parse("2026-11-30T12:00:00Z") / 1000;
+const FIVE_HOUR_RESET = 1796050800; // 2026-11-30T15:00:00Z
+const WEEKLY_RESET = 1796374800; // 2026-12-04T09:00:00Z
+const DIR = "/home/u/.cache/ai-usage-monitor";
+const SNAPSHOT = `${DIR}/claude-rate-limits.json`;
+
+/** A status-line payload shaped like the documented one, with extra fields. */
+function payload(rateLimits: unknown): Record<string, unknown> {
+	return {
+		session_id: "secret-session-id",
+		transcript_path: "/home/u/.claude/projects/p/s.jsonl",
+		cwd: "/home/u/private-project",
+		model: { id: "claude-opus-5-5", display_name: "Opus" },
+		rate_limits: rateLimits,
+	};
+}
+
+const BOTH = {
+	five_hour: { used_percentage: 23.5, resets_at: FIVE_HOUR_RESET },
+	seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
+};
+
+function reading(
+	windows: QuotaReading["windows"],
+	capturedAt = T_12_00,
+): QuotaReading {
+	return { capturedAt, plan: null, windows };
+}
+
+function memoryFiles(files: Record<string, string>): FileSource {
+	return {
+		async listFiles(dir) {
+			return Object.keys(files).filter((path) => path.startsWith(`${dir}/`));
+		},
+		async readText(path) {
+			const text = files[path];
+			if (text === undefined) throw new Error(`ENOENT: ${path}`);
+			return text;
+		},
+	};
+}
+
+describe("quotaFromStatusLine", () => {
+	it("extracts both windows, unrounded, with the capture time", () => {
+		expect(quotaFromStatusLine(payload(BOTH), T_12_00)).toEqual({
+			capturedAt: T_12_00,
+			plan: null,
+			windows: {
+				fiveHour: { usedPercent: 23.5, resetsAt: FIVE_HOUR_RESET },
+				weekly: { usedPercent: 41.2, resetsAt: WEEKLY_RESET },
+			},
+		});
+	});
+
+	it("keeps the window that is present when the other is absent", () => {
+		expect(
+			quotaFromStatusLine(payload({ seven_day: BOTH.seven_day }), T_12_00)
+				?.windows,
+		).toEqual({ weekly: { usedPercent: 41.2, resetsAt: WEEKLY_RESET } });
+	});
+
+	it("skips a malformed window and keeps the other", () => {
+		const limits = {
+			five_hour: { used_percentage: "23.5", resets_at: FIVE_HOUR_RESET },
+			seven_day: BOTH.seven_day,
+		};
+		expect(quotaFromStatusLine(payload(limits), T_12_00)?.windows).toEqual({
+			weekly: { usedPercent: 41.2, resetsAt: WEEKLY_RESET },
+		});
+	});
+
+	it("accepts a window without a usable reset time", () => {
+		const limits = { five_hour: { used_percentage: 5, resets_at: "soon" } };
+		expect(quotaFromStatusLine(payload(limits), T_12_00)?.windows).toEqual({
+			fiveHour: { usedPercent: 5, resetsAt: null },
+		});
+	});
+
+	it("ignores the spend limit and any other key", () => {
+		const limits = {
+			...BOTH,
+			spend_limit: {
+				used_percentage: 62.8,
+				resets_at: 1740787200,
+				used_usd: 314.12,
+				limit_usd: 500,
+				period: "monthly",
+			},
+		};
+		expect(
+			Object.keys(quotaFromStatusLine(payload(limits), T_12_00)?.windows ?? {}),
+		).toEqual(["fiveHour", "weekly"]);
+	});
+
+	it.each([
+		["rate_limits absent", { model: { display_name: "Opus" } }],
+		["rate_limits null", payload(null)],
+		["rate_limits an array", payload([BOTH.five_hour])],
+		["no known window", payload({ spend_limit: { used_percentage: 1 } })],
+		["windows null", payload({ five_hour: null, seven_day: null })],
+		["payload not an object", "rate_limits"],
+		["payload null", null],
+	])("returns null when %s", (_, input) => {
+		expect(quotaFromStatusLine(input, T_12_00)).toBeNull();
+	});
+});
+
+describe("carryOverResetWindows", () => {
+	const fiveHourOnly = reading({
+		fiveHour: { usedPercent: 80, resetsAt: T_12_00 - 60 },
+	});
+
+	it("keeps a previous window whose reset time has passed", () => {
+		const next = reading({
+			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+		});
+		expect(carryOverResetWindows(next, fiveHourOnly).windows).toEqual({
+			fiveHour: { usedPercent: 80, resetsAt: T_12_00 - 60 },
+			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+		});
+	});
+
+	it("keeps a previous window that resets exactly at the capture time", () => {
+		const previous = reading({
+			fiveHour: { usedPercent: 80, resetsAt: T_12_00 },
+		});
+		const next = reading({
+			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+		});
+		expect(carryOverResetWindows(next, previous).windows.fiveHour).toEqual({
+			usedPercent: 80,
+			resetsAt: T_12_00,
+		});
+	});
+
+	it("drops a previous window that has not reset yet", () => {
+		const previous = reading({
+			fiveHour: { usedPercent: 80, resetsAt: T_12_00 + 1 },
+		});
+		const next = reading({
+			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+		});
+		expect(carryOverResetWindows(next, previous).windows).toEqual({
+			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+		});
+	});
+
+	it("drops a previous window without a reset time", () => {
+		const previous = reading({ fiveHour: { usedPercent: 80, resetsAt: null } });
+		const next = reading({
+			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+		});
+		expect(
+			carryOverResetWindows(next, previous).windows.fiveHour,
+		).toBeUndefined();
+	});
+
+	it("never replaces a window the new payload has", () => {
+		const next = reading({
+			fiveHour: { usedPercent: 3, resetsAt: T_12_00 + 18000 },
+		});
+		expect(carryOverResetWindows(next, fiveHourOnly).windows).toEqual({
+			fiveHour: { usedPercent: 3, resetsAt: T_12_00 + 18000 },
+		});
+	});
+
+	it("keeps the new capture time", () => {
+		const next = reading(
+			{ weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET } },
+			T_12_00 + 30,
+		);
+		expect(carryOverResetWindows(next, fiveHourOnly).capturedAt).toBe(
+			T_12_00 + 30,
+		);
+	});
+
+	it("returns the new reading unchanged without a previous one", () => {
+		const next = reading({
+			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+		});
+		expect(carryOverResetWindows(next, null)).toEqual(next);
+	});
+});
+
+describe("snapshot file format", () => {
+	it("writes numbers only, in the spike's format", () => {
+		const limits = {
+			...BOTH,
+			spend_limit: { used_percentage: 62.8, used_usd: 314.12 },
+		};
+		const quota = quotaFromStatusLine(payload(limits), T_12_00);
+		expect(quota).not.toBeNull();
+		expect(serializeClaudeSnapshot(quota as QuotaReading)).toBe(
+			`{"captured_at":${T_12_00},"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":${FIVE_HOUR_RESET}},"seven_day":{"used_percentage":41.2,"resets_at":${WEEKLY_RESET}}}}\n`,
+		);
+	});
+
+	it("writes a missing reset time as null and leaves out a missing window", () => {
+		expect(
+			serializeClaudeSnapshot(
+				reading({ weekly: { usedPercent: 7, resetsAt: null } }),
+			),
+		).toBe(
+			`{"captured_at":${T_12_00},"rate_limits":{"seven_day":{"used_percentage":7,"resets_at":null}}}\n`,
+		);
+	});
+
+	it("reads back what it writes", () => {
+		const quota = reading({
+			fiveHour: { usedPercent: 23.5, resetsAt: FIVE_HOUR_RESET },
+			weekly: { usedPercent: 41.2, resetsAt: null },
+		});
+		expect(parseClaudeSnapshot(serializeClaudeSnapshot(quota))).toEqual(quota);
+	});
+
+	it("reads a snapshot written by the Python spike", () => {
+		const spike = `{"captured_at": 1796073645, "rate_limits": {"five_hour": {"used_percentage": 25, "resets_at": 1796077200}, "seven_day": {"used_percentage": 10, "resets_at": 1796223600}}}`;
+		expect(parseClaudeSnapshot(spike)).toEqual({
+			capturedAt: 1796073645,
+			plan: null,
+			windows: {
+				fiveHour: { usedPercent: 25, resetsAt: 1796077200 },
+				weekly: { usedPercent: 10, resetsAt: 1796223600 },
+			},
+		});
+	});
+
+	it.each([
+		["not JSON", "{"],
+		["empty", ""],
+		["no capture time", `{"rate_limits":${JSON.stringify(BOTH)}}`],
+		[
+			"a capture time that is a string",
+			`{"captured_at":"${T_12_00}","rate_limits":${JSON.stringify(BOTH)}}`,
+		],
+		["no windows", `{"captured_at":${T_12_00},"rate_limits":{}}`],
+		["rate_limits missing", `{"captured_at":${T_12_00}}`],
+		["a JSON array", "[]"],
+	])("rejects a snapshot with %s", (_, text) => {
+		expect(parseClaudeSnapshot(text)).toBeNull();
+	});
+});
+
+describe("readClaudeQuota", () => {
+	const snapshot = serializeClaudeSnapshot(
+		reading({
+			fiveHour: { usedPercent: 23.5, resetsAt: FIVE_HOUR_RESET },
+			weekly: { usedPercent: 41.2, resetsAt: WEEKLY_RESET },
+		}),
+	);
+
+	it("snapshotDirFrom puts the folder under ~/.cache", () => {
+		expect(snapshotDirFrom("/home/u/")).toBe(DIR);
+	});
+
+	it("reports no-source when there is no snapshot", async () => {
+		expect(await readClaudeQuota(memoryFiles({}), DIR, T_12_00)).toBe(
+			"no-source",
+		);
+	});
+
+	it("ignores other files in the folder, such as a half-written temp file", async () => {
+		const files = memoryFiles({ [`${DIR}/.claude-rate-limits.tmp`]: snapshot });
+		expect(await readClaudeQuota(files, DIR, T_12_00)).toBe("no-source");
+	});
+
+	it("reports no-source when the snapshot disappears before it is read", async () => {
+		const files: FileSource = {
+			async listFiles() {
+				return [SNAPSHOT];
+			},
+			async readText() {
+				throw new Error("ENOENT");
+			},
+		};
+		expect(await readClaudeQuota(files, DIR, T_12_00)).toBe("no-source");
+	});
+
+	it("reports no-quota-data for an unusable snapshot", async () => {
+		const files = memoryFiles({ [SNAPSHOT]: "not json" });
+		expect(await readClaudeQuota(files, DIR, T_12_00)).toBe("no-quota-data");
+	});
+
+	it("accepts a snapshot dated 300 s ahead of now", async () => {
+		const files = memoryFiles({ [SNAPSHOT]: snapshot });
+		expect(await readClaudeQuota(files, DIR, T_12_00 - 300)).toMatchObject({
+			capturedAt: T_12_00,
+		});
+	});
+
+	it("rejects a snapshot dated more than 300 s ahead of now", async () => {
+		const files = memoryFiles({ [SNAPSHOT]: snapshot });
+		expect(await readClaudeQuota(files, DIR, T_12_00 - 301)).toBe(
+			"no-quota-data",
+		);
+	});
+
+	it("accepts a trailing slash on the folder", async () => {
+		const files = memoryFiles({ [SNAPSHOT]: snapshot });
+		expect(await readClaudeQuota(files, `${DIR}/`, T_12_00)).toMatchObject({
+			capturedAt: T_12_00,
+		});
+	});
+});
+
+describe("readClaudeUsage", () => {
+	it("normalizes the snapshot: a passed reset shows as reset, a missing window as unavailable", async () => {
+		const files = memoryFiles({
+			[SNAPSHOT]: serializeClaudeSnapshot(
+				reading({ fiveHour: { usedPercent: 90, resetsAt: T_12_00 + 60 } }),
+			),
+		});
+		const usage = await readClaudeUsage(files, DIR, T_12_00 + 120);
+		expect(usage).toEqual({
+			tool: "claude",
+			state: "ok",
+			capturedAt: T_12_00,
+			ageSeconds: 120,
+			plan: null,
+			windows: {
+				fiveHour: {
+					kind: "fiveHour",
+					state: "reset",
+					usedPercent: 0,
+					leftPercent: 100,
+					resetsAt: T_12_00 + 60,
+				},
+				weekly: {
+					kind: "weekly",
+					state: "unavailable",
+					usedPercent: null,
+					leftPercent: null,
+					resetsAt: null,
+				},
+			},
+		});
+	});
+
+	it("is stale after the threshold and unavailable without a snapshot", async () => {
+		const files = memoryFiles({
+			[SNAPSHOT]: serializeClaudeSnapshot(
+				reading({ weekly: { usedPercent: 10, resetsAt: WEEKLY_RESET } }),
+			),
+		});
+		expect(
+			(
+				await readClaudeUsage(files, DIR, T_12_00 + 61, {
+					staleAfterSeconds: 60,
+				})
+			).state,
+		).toBe("stale");
+		expect(await readClaudeUsage(memoryFiles({}), DIR, T_12_00)).toEqual({
+			tool: "claude",
+			state: "unavailable",
+			reason: "no-source",
+		});
+	});
+});
+
+describe("Claude snapshot on disk", () => {
+	let root: string;
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "aum-claude-"));
+	});
+	afterEach(async () => {
+		await rm(root, { recursive: true, force: true });
+	});
+
+	it("reads a real snapshot file", async () => {
+		const dir = join(root, "cache");
+		await mkdir(dir);
+		await writeFile(
+			join(dir, "claude-rate-limits.json"),
+			`{"captured_at":${T_12_00},"rate_limits":${JSON.stringify(BOTH)}}`,
+		);
+		expect(await readClaudeQuota(nodeFiles, dir, T_12_00)).toMatchObject({
+			windows: {
+				fiveHour: { usedPercent: 23.5 },
+				weekly: { usedPercent: 41.2 },
+			},
+		});
+	});
+
+	it("does not follow a symbolic link in place of the snapshot", async () => {
+		const dir = join(root, "cache");
+		await mkdir(dir);
+		const elsewhere = join(root, "elsewhere.json");
+		await writeFile(
+			elsewhere,
+			`{"captured_at":${T_12_00},"rate_limits":${JSON.stringify(BOTH)}}`,
+		);
+		await symlink(elsewhere, join(dir, "claude-rate-limits.json"));
+		expect(await readClaudeQuota(nodeFiles, dir, T_12_00)).toBe("no-source");
+	});
+});

@@ -6,6 +6,7 @@
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { snapshotDirFrom } from "./claude.js";
 import { codexHomeFrom } from "./codex.js";
 import type { FileSource } from "./files.js";
 
@@ -41,4 +42,9 @@ export const nodeFiles: FileSource = {
 /** `$CODEX_HOME` if set, else `~/.codex`, for the current process. */
 export function defaultCodexHome(): string {
 	return codexHomeFrom(process.env, homedir());
+}
+
+/** `~/.cache/ai-usage-monitor`, where the Claude snapshot lives. */
+export function defaultSnapshotDir(): string {
+	return snapshotDirFrom(homedir());
 }

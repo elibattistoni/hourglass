@@ -172,8 +172,7 @@ export async function readLatestCodexQuota(
 	const listed = await Promise.all(
 		LOG_DIRS.map((dir) => files.listFiles(`${home}/${dir}`)),
 	);
-	const paths = listed
-		.flat()
+	const paths = [...new Set(listed.flat())]
 		.filter((path) => path.endsWith(".jsonl"))
 		.sort();
 	if (paths.length === 0) return "no-source";
@@ -186,7 +185,10 @@ export async function readLatestCodexQuota(
 		try {
 			text = await files.readText(path);
 		} catch {
-			continue; // e.g. deleted between listing and reading
+			// Deleted or archived between listing and reading. An archived log's
+			// new path may be missing from this listing; the next call finds it,
+			// so a rescan isn't worth the extra code.
+			continue;
 		}
 		const reading = latestInLog(text, notAfter);
 		if (

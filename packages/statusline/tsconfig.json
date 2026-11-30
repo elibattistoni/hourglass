@@ -1,0 +1,13 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"types": ["node"],
+		// Typecheck against core's source, so it works without building core
+		// first. The build config drops this and uses core's dist.
+		"paths": {
+			"@ai-usage-monitor/core": ["../core/src/index.ts"],
+			"@ai-usage-monitor/core/node": ["../core/src/node.ts"]
+		}
+	},
+	"include": ["src", "test"]
+}

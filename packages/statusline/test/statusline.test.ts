@@ -1,0 +1,215 @@
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	stat,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { formatStatusLine, runStatusLine } from "../src/statusline.js";
+
+const NOW = 1796040000; // 2026-11-30T12:00:00Z
+const FIVE_HOUR_RESET = 1796050800; // 15:00Z
+const WEEKLY_RESET = 1796374800; // 2026-12-04T09:00:00Z
+const FILE = "claude-rate-limits.json";
+
+function input(rateLimits?: unknown, displayName: unknown = "Opus"): string {
+	return JSON.stringify({
+		session_id: "secret-session-id",
+		transcript_path: "/home/u/.claude/projects/p/s.jsonl",
+		cwd: "/home/u/private-project",
+		model: { id: "claude-opus-5-5", display_name: displayName },
+		...(rateLimits === undefined ? {} : { rate_limits: rateLimits }),
+	});
+}
+
+const BOTH = {
+	five_hour: { used_percentage: 23.5, resets_at: FIVE_HOUR_RESET },
+	seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
+	spend_limit: { used_percentage: 62.8, used_usd: 314.12, limit_usd: 500 },
+};
+
+describe("formatStatusLine", () => {
+	it("shows the model and what is left in each window, rounded", () => {
+		expect(formatStatusLine(JSON.parse(input(BOTH)), NOW)).toBe(
+			"Opus · 5h 77% left · 7d 59% left",
+		);
+	});
+
+	it("shows only the windows that are present", () => {
+		const limits = { seven_day: BOTH.seven_day };
+		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
+			"Opus · 7d 59% left",
+		);
+	});
+
+	it("shows only the model before the first reply", () => {
+		expect(formatStatusLine(JSON.parse(input()), NOW)).toBe("Opus");
+	});
+
+	it("shows a window whose reset time has passed as fully available", () => {
+		const limits = { five_hour: { used_percentage: 95, resets_at: NOW - 1 } };
+		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
+			"Opus · 5h 100% left",
+		);
+	});
+
+	it("clamps percentages outside 0–100", () => {
+		const limits = {
+			five_hour: { used_percentage: 130, resets_at: FIVE_HOUR_RESET },
+			seven_day: { used_percentage: -5, resets_at: WEEKLY_RESET },
+		};
+		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
+			"Opus · 5h 0% left · 7d 100% left",
+		);
+	});
+
+	it("strips escape sequences and bidi controls from the model name", () => {
+		const name = "\u001b[31mOpus\u001b]8;;http://x\u0007‮";
+		expect(formatStatusLine(JSON.parse(input(undefined, name)), NOW)).toBe(
+			"[31mOpus]8;;http://x",
+		);
+	});
+
+	it("caps the model name at 40 characters", () => {
+		expect(
+			formatStatusLine(JSON.parse(input(undefined, "x".repeat(100))), NOW),
+		).toBe("x".repeat(40));
+	});
+
+	it.each([
+		["no model", { rate_limits: { seven_day: BOTH.seven_day } }, "7d 59% left"],
+		["a non-string name", JSON.parse(input(undefined, 42)), ""],
+		["a non-object payload", "Opus", ""],
+		["a null payload", null, ""],
+	])("handles %s", (_, payload, expected) => {
+		expect(formatStatusLine(payload, NOW)).toBe(expected);
+	});
+});
+
+describe("runStatusLine", () => {
+	let root: string;
+	let dir: string;
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "aum-statusline-"));
+		dir = join(root, ".cache", "ai-usage-monitor");
+	});
+	afterEach(async () => {
+		await rm(root, { recursive: true, force: true });
+	});
+
+	const snapshot = async () =>
+		JSON.parse(await readFile(join(dir, FILE), "utf8")) as unknown;
+
+	it("saves numbers only, nothing else from the payload", async () => {
+		const result = await runStatusLine(input(BOTH), dir, NOW);
+		expect(result).toEqual({
+			line: "Opus · 5h 77% left · 7d 59% left",
+			saveError: null,
+		});
+		const text = await readFile(join(dir, FILE), "utf8");
+		expect(JSON.parse(text)).toEqual({
+			captured_at: NOW,
+			rate_limits: {
+				five_hour: { used_percentage: 23.5, resets_at: FIVE_HOUR_RESET },
+				seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
+			},
+		});
+		for (const leak of ["secret", "private", "Opus", "usd", "spend", "62.8"]) {
+			expect(text).not.toContain(leak);
+		}
+	});
+
+	it("creates the folder 0700 and the file 0600", async () => {
+		await runStatusLine(input(BOTH), dir, NOW);
+		expect((await stat(dir)).mode & 0o777).toBe(0o700);
+		expect((await stat(join(dir, FILE))).mode & 0o777).toBe(0o600);
+	});
+
+	it("tightens an existing folder to 0700", async () => {
+		await mkdir(dir, { recursive: true, mode: 0o755 });
+		await chmod(dir, 0o755);
+		await runStatusLine(input(BOTH), dir, NOW);
+		expect((await stat(dir)).mode & 0o777).toBe(0o700);
+	});
+
+	it("leaves no temporary file behind", async () => {
+		await runStatusLine(input(BOTH), dir, NOW);
+		await runStatusLine(input(BOTH), dir, NOW + 10);
+		expect(await readdir(dir)).toEqual([FILE]);
+	});
+
+	it("writes nothing before the first reply and keeps the last snapshot", async () => {
+		await runStatusLine(input(), dir, NOW);
+		await expect(stat(dir)).rejects.toThrow();
+
+		await runStatusLine(input(BOTH), dir, NOW);
+		const before = await readFile(join(dir, FILE), "utf8");
+		const result = await runStatusLine(input(), dir, NOW + 60);
+		expect(result).toEqual({ line: "Opus", saveError: null });
+		expect(await readFile(join(dir, FILE), "utf8")).toBe(before);
+	});
+
+	it("still prints the line when stdin is not JSON", async () => {
+		expect(await runStatusLine("not json", dir, NOW)).toEqual({
+			line: "",
+			saveError: null,
+		});
+	});
+
+	it("keeps a window Claude Code dropped after its reset", async () => {
+		const resetsSoon = { used_percentage: 90, resets_at: NOW + 60 };
+		await runStatusLine(
+			input({ five_hour: resetsSoon, seven_day: BOTH.seven_day }),
+			dir,
+			NOW,
+		);
+		// At the reset time Claude Code reruns the script without that window.
+		await runStatusLine(input({ seven_day: BOTH.seven_day }), dir, NOW + 60);
+		expect(await snapshot()).toEqual({
+			captured_at: NOW + 60,
+			rate_limits: {
+				five_hour: { used_percentage: 90, resets_at: NOW + 60 },
+				seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
+			},
+		});
+	});
+
+	it("does not keep a dropped window that has not reset", async () => {
+		await runStatusLine(input(BOTH), dir, NOW);
+		await runStatusLine(input({ seven_day: BOTH.seven_day }), dir, NOW + 60);
+		expect(await snapshot()).toEqual({
+			captured_at: NOW + 60,
+			rate_limits: {
+				seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
+			},
+		});
+	});
+
+	it("replaces a symbolic link at the snapshot path instead of writing through it", async () => {
+		await mkdir(dir, { recursive: true });
+		const target = join(root, "target.txt");
+		await writeFile(target, "keep me");
+		await symlink(target, join(dir, FILE));
+		expect((await runStatusLine(input(BOTH), dir, NOW)).saveError).toBeNull();
+		expect(await readFile(target, "utf8")).toBe("keep me");
+		expect(await snapshot()).toMatchObject({ captured_at: NOW });
+	});
+
+	it("refuses a snapshot folder that is a symbolic link, but still prints", async () => {
+		const real = join(root, "elsewhere");
+		await mkdir(real);
+		await mkdir(join(root, ".cache"));
+		await symlink(real, dir);
+		const result = await runStatusLine(input(BOTH), dir, NOW);
+		expect(result.line).toBe("Opus · 5h 77% left · 7d 59% left");
+		expect(result.saveError?.message).toMatch(/symbolic links are refused/);
+		expect(await readdir(real)).toEqual([]);
+	});
+});

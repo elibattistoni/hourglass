@@ -1,5 +1,4 @@
 export {
-	CLOCK_SKEW_TOLERANCE_SECONDS,
 	codexHomeFrom,
 	latestInLog,
 	parseCodexQuotaLine,
@@ -9,6 +8,7 @@ export {
 export type { FileSource } from "./files.js";
 export {
 	type AvailableUsage,
+	CLOCK_SKEW_TOLERANCE_SECONDS,
 	DEFAULT_STALE_AFTER_SECONDS,
 	type Glance,
 	glance,

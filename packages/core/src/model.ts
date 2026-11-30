@@ -80,6 +80,13 @@ export interface NormalizeOptions {
 
 export const DEFAULT_STALE_AFTER_SECONDS = 60 * 60;
 
+/**
+ * Readings dated more than this far ahead of `now` are ignored: otherwise one
+ * reading written with a wrong clock would beat every real one, and never turn
+ * stale, until then.
+ */
+export const CLOCK_SKEW_TOLERANCE_SECONDS = 5 * 60;
+
 function clampPercent(value: number): number {
 	return Math.min(100, Math.max(0, value));
 }

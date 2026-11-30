@@ -9,7 +9,9 @@
  * extracted: the logs also hold prompts and code, which are never kept.
  */
 import type { FileSource } from "./files.js";
+import { isFiniteNumber, isObject, type Json, trimSlash } from "./guards.js";
 import {
+	CLOCK_SKEW_TOLERANCE_SECONDS,
 	type NormalizeOptions,
 	type QuotaReading,
 	type RawWindow,
@@ -30,20 +32,6 @@ export function codexHomeFrom(
 		: `${trimSlash(homeDir)}/.codex`;
 }
 
-function trimSlash(path: string): string {
-	return path.length > 1 ? path.replace(/\/+$/, "") : path;
-}
-
-type Json = Record<string, unknown>;
-
-function isObject(value: unknown): value is Json {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isFiniteNumber(value: unknown): value is number {
-	return typeof value === "number" && Number.isFinite(value);
-}
-
 const WINDOW_BY_MINUTES: Readonly<Record<number, WindowKind>> = {
 	300: "fiveHour",
 	10080: "weekly",
@@ -51,12 +39,6 @@ const WINDOW_BY_MINUTES: Readonly<Record<number, WindowKind>> = {
 
 /** Folders under `$CODEX_HOME` that hold session logs. */
 const LOG_DIRS = ["sessions", "archived_sessions"] as const;
-
-/**
- * Entries dated more than this far ahead of `now` are ignored: otherwise one
- * entry written with a wrong clock would beat every real entry until then.
- */
-export const CLOCK_SKEW_TOLERANCE_SECONDS = 5 * 60;
 
 /** A plan name is shown to the user, so accept only a short identifier. */
 const PLAN_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;

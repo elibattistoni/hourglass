@@ -5,6 +5,7 @@
  */
 import {
 	mergeClaudeReadings,
+	type QuotaReading,
 	quotaFromStatusLine,
 	readClaudeQuota,
 	serializeClaudeSnapshot,
@@ -50,16 +51,19 @@ function modelName(payload: unknown): string {
 		.slice(0, MAX_MODEL_NAME);
 }
 
-/** E.g. `Opus · 5h 76% left · 7d 59% left`. */
-export function formatStatusLine(payload: unknown, now: number): string {
+/**
+ * E.g. `Opus · 5h 76% left · 7d 59% left`: the model from the payload, the
+ * numbers from `quota` (by default the payload's own).
+ */
+export function formatStatusLine(
+	payload: unknown,
+	now: number,
+	quota: QuotaReading | null = quotaFromStatusLine(payload, now),
+): string {
 	const parts: string[] = [];
 	const name = modelName(payload);
 	if (name !== "") parts.push(name);
-	const usage = toToolUsage(
-		"claude",
-		quotaFromStatusLine(payload, now) ?? "no-quota-data",
-		now,
-	);
+	const usage = toToolUsage("claude", quota ?? "no-quota-data", now);
 	if (usage.state !== "unavailable") {
 		for (const [label, kind] of LABELS) {
 			const left = usage.windows[kind].leftPercent;
@@ -76,20 +80,25 @@ export async function runStatusLine(
 	now: number,
 ): Promise<StatusLineResult> {
 	const payload = parsePayload(input);
-	const line = formatStatusLine(payload, now);
 	const quota = quotaFromStatusLine(payload, now);
-	if (quota === null) return { line, saveError: null };
+	if (quota === null) {
+		return { line: formatStatusLine(payload, now, null), saveError: null };
+	}
+	// Show the merged numbers, so the line matches the snapshot (e.g. a window
+	// dropped after its reset shows as 100% left). If reading the snapshot
+	// fails, show the payload's own.
+	let shown = quota;
 	try {
 		const previous = await readClaudeQuota(nodeFiles, snapshotDir, now);
-		const merged = mergeClaudeReadings(
+		shown = mergeClaudeReadings(
 			quota,
 			typeof previous === "string" ? null : previous,
 		);
-		await writeSnapshot(snapshotDir, serializeClaudeSnapshot(merged));
-		return { line, saveError: null };
+		await writeSnapshot(snapshotDir, serializeClaudeSnapshot(shown));
+		return { line: formatStatusLine(payload, now, shown), saveError: null };
 	} catch (error) {
 		return {
-			line,
+			line: formatStatusLine(payload, now, shown),
 			saveError: error instanceof Error ? error : new Error(String(error)),
 		};
 	}

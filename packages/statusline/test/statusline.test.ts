@@ -171,7 +171,15 @@ describe("runStatusLine", () => {
 			NOW,
 		);
 		// At the reset time Claude Code reruns the script without that window.
-		await runStatusLine(input({ seven_day: BOTH.seven_day }), dir, NOW + 60);
+		const result = await runStatusLine(
+			input({ seven_day: BOTH.seven_day }),
+			dir,
+			NOW + 60,
+		);
+		expect(result).toEqual({
+			line: "Opus · 5h 100% left · 7d 59% left",
+			saveError: null,
+		});
 		expect(await snapshot()).toEqual({
 			captured_at: NOW + 60,
 			rate_limits: {
@@ -189,7 +197,8 @@ describe("runStatusLine", () => {
 		const idle = {
 			seven_day: { used_percentage: 30, resets_at: WEEKLY_RESET },
 		};
-		await runStatusLine(input(idle), dir, NOW + 60);
+		const result = await runStatusLine(input(idle), dir, NOW + 60);
+		expect(result.line).toBe("Opus · 5h 77% left · 7d 59% left");
 		expect(await snapshot()).toEqual({
 			captured_at: NOW + 60,
 			rate_limits: {

@@ -1,0 +1,165 @@
+/**
+ * Normalized usage model shared by every tool (Claude Code, Codex) and every UI.
+ *
+ * Times are Unix seconds. Percentages are 0–100 and are not rounded here;
+ * rounding is a display concern.
+ */
+
+export type ToolId = "claude" | "codex";
+
+/** The two quota windows both providers report. */
+export type WindowKind = "fiveHour" | "weekly";
+
+export const WINDOW_KINDS: readonly WindowKind[] = ["fiveHour", "weekly"];
+
+/**
+ * - `ok`: fresh data.
+ * - `stale`: last known value, but the data is older than the stale threshold.
+ * - `reset`: the reset time has passed since the data was captured, so the
+ *   window counts as fully available (100% left) until new data arrives.
+ * - `unavailable`: the source has no value for this window.
+ */
+export type WindowState = "ok" | "stale" | "reset" | "unavailable";
+
+export interface QuotaWindow {
+	kind: WindowKind;
+	state: WindowState;
+	/** `null` only when `state` is `unavailable`. */
+	usedPercent: number | null;
+	/** `null` only when `state` is `unavailable`. */
+	leftPercent: number | null;
+	/** When the window resets, as reported; `null` if not reported. */
+	resetsAt: number | null;
+}
+
+/** Why a tool has no data at all. */
+export type UnavailableReason =
+	/** No log or snapshot exists (tool not installed or never used). */
+	| "no-source"
+	/** Sources exist but none holds a usable quota entry. */
+	| "no-quota-data";
+
+export interface UnavailableUsage {
+	tool: ToolId;
+	state: "unavailable";
+	reason: UnavailableReason;
+}
+
+export interface AvailableUsage {
+	tool: ToolId;
+	/** `stale` when the data is older than the stale threshold. */
+	state: "ok" | "stale";
+	/** When the provider reported these numbers. */
+	capturedAt: number;
+	/** `now - capturedAt`, never negative. */
+	ageSeconds: number;
+	/** Subscription plan as reported (e.g. "plus"), or `null`. */
+	plan: string | null;
+	windows: Record<WindowKind, QuotaWindow>;
+}
+
+export type ToolUsage = AvailableUsage | UnavailableUsage;
+
+/** One window's numbers as read from a source, before normalization. */
+export interface RawWindow {
+	usedPercent: number;
+	resetsAt: number | null;
+}
+
+/** A provider-neutral quota reading, the input to {@link toToolUsage}. */
+export interface QuotaReading {
+	capturedAt: number;
+	plan: string | null;
+	windows: Partial<Record<WindowKind, RawWindow>>;
+}
+
+export interface NormalizeOptions {
+	/** Data older than this many seconds is `stale`. Default: 1 hour. */
+	staleAfterSeconds?: number;
+}
+
+export const DEFAULT_STALE_AFTER_SECONDS = 60 * 60;
+
+function clampPercent(value: number): number {
+	return Math.min(100, Math.max(0, value));
+}
+
+export function toQuotaWindow(
+	kind: WindowKind,
+	raw: RawWindow | undefined,
+	stale: boolean,
+	now: number,
+): QuotaWindow {
+	if (raw === undefined) {
+		return {
+			kind,
+			state: "unavailable",
+			usedPercent: null,
+			leftPercent: null,
+			resetsAt: null,
+		};
+	}
+	if (raw.resetsAt !== null && raw.resetsAt <= now) {
+		return {
+			kind,
+			state: "reset",
+			usedPercent: 0,
+			leftPercent: 100,
+			resetsAt: raw.resetsAt,
+		};
+	}
+	const used = clampPercent(raw.usedPercent);
+	return {
+		kind,
+		state: stale ? "stale" : "ok",
+		usedPercent: used,
+		leftPercent: 100 - used,
+		resetsAt: raw.resetsAt,
+	};
+}
+
+/** Turns a reading (or its absence) into the normalized model at time `now`. */
+export function toToolUsage(
+	tool: ToolId,
+	reading: QuotaReading | UnavailableReason,
+	now: number,
+	options: NormalizeOptions = {},
+): ToolUsage {
+	if (typeof reading === "string") {
+		return { tool, state: "unavailable", reason: reading };
+	}
+	const staleAfter = options.staleAfterSeconds ?? DEFAULT_STALE_AFTER_SECONDS;
+	const ageSeconds = Math.max(0, now - reading.capturedAt);
+	const stale = ageSeconds > staleAfter;
+	return {
+		tool,
+		state: stale ? "stale" : "ok",
+		capturedAt: reading.capturedAt,
+		ageSeconds,
+		plan: reading.plan,
+		windows: {
+			fiveHour: toQuotaWindow("fiveHour", reading.windows.fiveHour, stale, now),
+			weekly: toQuotaWindow("weekly", reading.windows.weekly, stale, now),
+		},
+	};
+}
+
+export interface Glance {
+	/** Lowest remaining percentage across available windows. */
+	leftPercent: number;
+	/** The window that runs out first. */
+	window: WindowKind;
+}
+
+/** The one number shown per tool: whichever window has the least left. */
+export function glance(usage: ToolUsage): Glance | null {
+	if (usage.state === "unavailable") return null;
+	let best: Glance | null = null;
+	for (const kind of WINDOW_KINDS) {
+		const left = usage.windows[kind].leftPercent;
+		if (left !== null && (best === null || left < best.leftPercent)) {
+			best = { leftPercent: left, window: kind };
+		}
+	}
+	return best;
+}

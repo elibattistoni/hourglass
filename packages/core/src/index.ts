@@ -1,4 +1,12 @@
 export {
+	codexHomeFrom,
+	latestInLog,
+	parseCodexQuotaLine,
+	readCodexUsage,
+	readLatestCodexQuota,
+} from "./codex.js";
+export type { FileSource } from "./files.js";
+export {
 	type AvailableUsage,
 	DEFAULT_STALE_AFTER_SECONDS,
 	type Glance,

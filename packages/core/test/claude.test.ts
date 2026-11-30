@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -476,6 +477,14 @@ describe("nodeFiles.readText", () => {
 		await symlink(join(root, "target.txt"), join(root, "link.txt"));
 		await expect(nodeFiles.readText(join(root, "link.txt"))).rejects.toThrow();
 	});
+
+	it("rejects a FIFO without waiting for a writer", async () => {
+		const fifo = join(root, "pipe");
+		execFileSync("mkfifo", [fifo]);
+		await expect(nodeFiles.readText(fifo)).rejects.toThrow(
+			/not a regular file/,
+		);
+	}, 2000);
 
 	it("rejects a folder", async () => {
 		await mkdir(join(root, "folder"));

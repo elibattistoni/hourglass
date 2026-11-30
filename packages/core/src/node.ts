@@ -38,7 +38,12 @@ export const nodeFiles: FileSource = {
 	async readText(path) {
 		// O_NOFOLLOW: if the file was swapped for a symbolic link after
 		// listFiles, opening fails instead of reading the link's target.
-		const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+		// O_NONBLOCK: opening a FIFO swapped in would otherwise wait for a
+		// writer; it has no effect on reading a regular file.
+		const file = await open(
+			path,
+			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+		);
 		try {
 			if (!(await file.stat()).isFile()) {
 				throw new Error(`${path} is not a regular file`);

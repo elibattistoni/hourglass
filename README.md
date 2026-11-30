@@ -1,11 +1,12 @@
 # ai-usage-monitor
 
 Glanceable usage monitor for Claude Code and Codex: how much of each subscription's 5-hour and weekly
-limits is left, and when they reset. Simple by design: one number per tool at a glance, details one
-click away.
+limits is left, and when they reset. Simple by design: both limits per tool at a glance, the one that
+runs out first highlighted; details one click away.
 
-**Status:** R0.1. The R0.0 feasibility spike (Python scripts in `spike/`) is done, and the TypeScript
-stack is decided (see below) but not built yet. Planning and decisions live in Notion.
+**Status:** R0.1. The R0.0 feasibility spike (Python scripts in `spike/`) is done. The TypeScript
+monorepo is being built: `packages/core` has the usage model and the Codex parser. Planning and
+decisions live in Notion.
 
 ## Privacy by design
 
@@ -26,7 +27,7 @@ subscription elsewhere (claude.ai, ChatGPT, another computer). Chat apps are not
 | Codex | `~/.codex/sessions/**/*.jsonl`, `token_count` events, `rate_limits.primary` (300 min) / `secondary` (10080 min) with `used_percent`, `resets_at` | Undocumented format, may change with CLI updates. Honors `$CODEX_HOME`. |
 | Claude Code tokens by model | `~/.claude/projects/*/*.jsonl`, `message.model` and `message.usage` | Undocumented format. Not used by the spike yet. |
 
-## Stack and layout (decided for R1, not built yet)
+## Stack and layout (decided for R1, being built)
 
 R1 is a local web dashboard plus the same UI deployed with fake data as a portfolio demo. R2 is a
 Tauri tray app that reuses the core and UI. Both are TypeScript + React and replace the Python spike.
@@ -52,6 +53,53 @@ apps/desktop         later: the Tauri app (R2)
 
 The demo is a static build of `apps/web` in demo mode, so it can be hosted anywhere static files can.
 `spike/` stays until the TypeScript status-line script replaces it.
+
+## Development
+
+Requires Node 26 and pnpm 10. pnpm doesn't run dependency install scripts; none are needed.
+
+```sh
+pnpm install
+pnpm test        # Vitest, all packages
+pnpm typecheck   # tsc --noEmit, all packages
+pnpm lint        # Biome (Markdown is excluded: it would pad tables)
+pnpm build       # tsc to packages/*/dist
+```
+
+Dev tool versions are pinned exactly and were at least 12 days old when added.
+
+## Core usage model (`packages/core`)
+
+Pure functions: no Node APIs in the main entry point, and file access comes in as a `FileSource`
+(`listFiles`, `readText`). `@ai-usage-monitor/core/node` has the Node implementation (`nodeFiles`,
+which doesn't follow symbolic links, not even when the listed folder itself is one) for the server
+and the status line. Biome's
+`noNodejsModules` rule enforces this for `packages/core/src`, except `src/node.ts`.
+
+- **Per tool** (`ToolUsage`): `ok`, `stale` or `unavailable` (`no-source`: no logs; `no-quota-data`:
+  logs without a usable entry), plus `capturedAt`, `ageSeconds`, `plan` and both windows.
+- **Per window** (`fiveHour`, `weekly`): `usedPercent`, `leftPercent`, `resetsAt` and a state:
+  `ok`; `stale` (data older than `staleAfterSeconds`, default 1 hour); `reset` (reset time passed
+  since the data was captured, so 100% left); `unavailable` (the source has no value).
+- **Glance**: `glance()` returns the window with the lowest `leftPercent`. The UI shows both windows
+  and highlights that one.
+- All times are Unix seconds, percentages 0–100 and unrounded.
+
+Codex parser rules (the log format is undocumented, so every field is checked):
+
+- Only lines containing `"token_count"` and `"rate_limits"` are parsed at all; the rest are
+  conversation content and are never parsed. Only numbers, timestamps and the plan name (a short
+  identifier, else dropped) are kept.
+- Logs are read from `sessions/` and `archived_sessions/` (where `codex archive` moves them).
+- The newest entry is chosen by each entry's own `timestamp` across **all** session logs, never by
+  file modification time: with two sessions open, the most recently written file can hold older
+  numbers. Entries dated more than 5 minutes after now are ignored, so one entry written with a
+  wrong clock can't hide newer real ones.
+- Windows are matched by `window_minutes` (300, 10080), falling back to position
+  (`primary`, `secondary`) when it's missing; unknown durations are ignored.
+- Entries with a `limit_id` other than `codex` are skipped, so a different quota is never mixed in.
+- Every log is read in full on each call (3.7 MB across 4 logs on the dev machine). Caching by file
+  size and modification time can come later if the logs grow.
 
 ## Try the spike
 

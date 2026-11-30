@@ -72,7 +72,8 @@ Dev tool versions are pinned exactly and were at least 12 days old when added.
 
 Pure functions: no Node APIs in the main entry point, and file access comes in as a `FileSource`
 (`listFiles`, `readText`). `@ai-usage-monitor/core/node` has the Node implementation (`nodeFiles`,
-which doesn't follow symbolic links) for the server and the status line.
+which doesn't follow symbolic links) for the server and the status line. Biome's
+`noNodejsModules` rule enforces this for `packages/core/src`, except `src/node.ts`.
 
 - **Per tool** (`ToolUsage`): `ok`, `stale` or `unavailable` (`no-source`: no logs; `no-quota-data`:
   logs without a usable entry), plus `capturedAt`, `ageSeconds`, `plan` and both windows.
@@ -87,9 +88,11 @@ Codex parser rules (the log format is undocumented, so every field is checked):
 - Only lines containing `"token_count"` and `"rate_limits"` are parsed at all; the rest are
   conversation content and are never parsed. Only numbers, timestamps and the plan name (a short
   identifier, else dropped) are kept.
+- Logs are read from `sessions/` and `archived_sessions/` (where `codex archive` moves them).
 - The newest entry is chosen by each entry's own `timestamp` across **all** session logs, never by
   file modification time: with two sessions open, the most recently written file can hold older
-  numbers.
+  numbers. Entries dated more than 5 minutes after now are ignored, so one entry written with a
+  wrong clock can't hide newer real ones.
 - Windows are matched by `window_minutes` (300, 10080), falling back to position
   (`primary`, `secondary`) when it's missing; unknown durations are ignored.
 - Entries with a `limit_id` other than `codex` are skipped, so a different quota is never mixed in.

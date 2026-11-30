@@ -1,7 +1,88 @@
 import { randomBytes } from "node:crypto";
-import { chmod, lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import {
+	lstat,
+	mkdir,
+	open,
+	readdir,
+	rename,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { CLAUDE_SNAPSHOT_FILE } from "@ai-usage-monitor/core";
+
+export interface WriteOptions {
+	/** The user who must own the folder. Default: the current process's user. */
+	uid?: number | undefined;
+}
+
+/** Temp files older than this are left over from a cancelled run. */
+const STALE_TEMP_SECONDS = 60;
+
+const TEMP_FILE = new RegExp(
+	`^\\.${CLAUDE_SNAPSHOT_FILE.replaceAll(".", "\\.")}\\.[0-9a-f]{16}\\.tmp$`,
+);
+
+function errorCode(error: unknown): string | undefined {
+	return (error as NodeJS.ErrnoException | null)?.code;
+}
+
+/**
+ * Checks the folder through a handle opened without following links, so the
+ * check and the permission change apply to the same folder even if the path
+ * is swapped in between.
+ */
+async function secureFolder(dir: string, uid: number | undefined) {
+	let folder: Awaited<ReturnType<typeof open>>;
+	try {
+		folder = await open(
+			dir,
+			constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+		);
+	} catch (error) {
+		const code = errorCode(error);
+		if (code === "ELOOP" || code === "ENOTDIR") {
+			throw new Error(`${dir} is not a folder (symbolic links are refused)`);
+		}
+		throw error;
+	}
+	try {
+		const info = await folder.stat();
+		if (uid !== undefined && info.uid !== uid) {
+			throw new Error(`${dir} belongs to another user`);
+		}
+		if ((info.mode & 0o777) !== 0o700) await folder.chmod(0o700);
+	} finally {
+		await folder.close();
+	}
+}
+
+/**
+ * Removes temp files a cancelled run left behind (Claude Code cancels a
+ * running status-line script when a new update arrives). Only our own,
+ * regular, older than {@link STALE_TEMP_SECONDS}: a younger one may belong to
+ * a run still in progress.
+ */
+async function removeStaleTemps(dir: string, uid: number | undefined) {
+	const cutoff = Date.now() - STALE_TEMP_SECONDS * 1000;
+	for (const name of await readdir(dir)) {
+		if (!TEMP_FILE.test(name)) continue;
+		const path = join(dir, name);
+		try {
+			const info = await lstat(path);
+			if (
+				info.isFile() &&
+				(uid === undefined || info.uid === uid) &&
+				info.mtimeMs < cutoff
+			) {
+				await rm(path, { force: true });
+			}
+		} catch {
+			// Removed by another run meanwhile.
+		}
+	}
+}
 
 /**
  * Saves the snapshot so only the user can read it: folder `0700`, file `0600`.
@@ -12,17 +93,12 @@ import { CLAUDE_SNAPSHOT_FILE } from "@ai-usage-monitor/core";
 export async function writeSnapshot(
 	dir: string,
 	content: string,
+	options: WriteOptions = {},
 ): Promise<void> {
+	const uid = "uid" in options ? options.uid : process.getuid?.();
 	await mkdir(dir, { recursive: true, mode: 0o700 });
-	const info = await lstat(dir);
-	if (!info.isDirectory()) {
-		throw new Error(`${dir} is not a folder (symbolic links are refused)`);
-	}
-	const uid = process.getuid?.();
-	if (uid !== undefined && info.uid !== uid) {
-		throw new Error(`${dir} belongs to another user`);
-	}
-	if ((info.mode & 0o777) !== 0o700) await chmod(dir, 0o700);
+	await secureFolder(dir, uid);
+	await removeStaleTemps(dir, uid);
 
 	const suffix = randomBytes(8).toString("hex");
 	const tmp = join(dir, `.${CLAUDE_SNAPSHOT_FILE}.${suffix}.tmp`);

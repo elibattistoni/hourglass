@@ -1,5 +1,6 @@
 import {
 	chmod,
+	link as link_,
 	mkdir,
 	mkdtemp,
 	readdir,
@@ -7,11 +8,13 @@ import {
 	rm,
 	stat,
 	symlink,
+	utimes,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { writeSnapshot } from "../src/snapshot.js";
 import { formatStatusLine, runStatusLine } from "../src/statusline.js";
 
 const NOW = 1796040000; // 2026-11-30T12:00:00Z
@@ -237,5 +240,59 @@ describe("runStatusLine", () => {
 		expect(result.line).toBe("Opus · 5h 77% left · 7d 59% left");
 		expect(result.saveError?.message).toMatch(/symbolic links are refused/);
 		expect(await readdir(real)).toEqual([]);
+	});
+});
+
+describe("writeSnapshot", () => {
+	let root: string;
+	let dir: string;
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "aum-snapshot-"));
+		dir = join(root, "cache");
+	});
+	afterEach(async () => {
+		await rm(root, { recursive: true, force: true });
+	});
+
+	it("refuses a folder owned by another user", async () => {
+		await mkdir(dir, { mode: 0o755 });
+		await chmod(dir, 0o755);
+		const other = (process.getuid?.() ?? 0) + 1;
+		await expect(writeSnapshot(dir, "{}", { uid: other })).rejects.toThrow(
+			/belongs to another user/,
+		);
+		expect(await readdir(dir)).toEqual([]);
+		// Refused before touching it: permissions unchanged.
+		expect((await stat(dir)).mode & 0o777).toBe(0o755);
+	});
+
+	it("replaces the file instead of writing into it", async () => {
+		// An in-place write would also change a hard link to the old file; an
+		// atomic rename leaves it alone.
+		await writeSnapshot(dir, "old\n");
+		const link = join(root, "hard-link");
+		await link_(join(dir, FILE), link);
+		await writeSnapshot(dir, "new\n");
+		expect(await readFile(join(dir, FILE), "utf8")).toBe("new\n");
+		expect(await readFile(link, "utf8")).toBe("old\n");
+	});
+
+	it("removes temp files a cancelled run left behind, but not recent ones", async () => {
+		await mkdir(dir, { mode: 0o700 });
+		const old = join(dir, `.${FILE}.0123456789abcdef.tmp`);
+		const recent = join(dir, `.${FILE}.fedcba9876543210.tmp`);
+		const other = join(dir, ".other.0123456789abcdef.tmp");
+		for (const path of [old, recent, other]) await writeFile(path, "x");
+		const twoMinutesAgo = new Date(Date.now() - 120_000);
+		await utimes(old, twoMinutesAgo, twoMinutesAgo);
+		await utimes(other, twoMinutesAgo, twoMinutesAgo);
+		await writeSnapshot(dir, "{}");
+		expect((await readdir(dir)).sort()).toEqual(
+			[
+				`.${FILE}.fedcba9876543210.tmp`,
+				".other.0123456789abcdef.tmp",
+				FILE,
+			].sort(),
+		);
 	});
 });

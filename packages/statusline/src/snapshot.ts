@@ -1,14 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import {
-	lstat,
-	mkdir,
-	open,
-	readdir,
-	rename,
-	rm,
-	writeFile,
-} from "node:fs/promises";
+import { lstat, mkdir, open, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { CLAUDE_SNAPSHOT_FILE } from "@ai-usage-monitor/core";
 
@@ -102,9 +94,15 @@ export async function writeSnapshot(
 
 	const suffix = randomBytes(8).toString("hex");
 	const tmp = join(dir, `.${CLAUDE_SNAPSHOT_FILE}.${suffix}.tmp`);
+	// "wx": fail rather than write through anything already at that path. If
+	// this fails, the file at `tmp` isn't ours, so it is left alone.
+	const file = await open(tmp, "wx", 0o600);
 	try {
-		// "wx": fail rather than write through anything already at that path.
-		await writeFile(tmp, content, { mode: 0o600, flag: "wx" });
+		try {
+			await file.writeFile(content, "utf8");
+		} finally {
+			await file.close();
+		}
 		await rename(tmp, join(dir, CLAUDE_SNAPSHOT_FILE));
 	} catch (error) {
 		await rm(tmp, { force: true });

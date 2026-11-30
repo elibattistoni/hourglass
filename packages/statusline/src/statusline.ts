@@ -103,3 +103,37 @@ export async function runStatusLine(
 		};
 	}
 }
+
+export interface StatusLineOutput {
+	stdout: string;
+	stderr: string;
+}
+
+/**
+ * The whole command: never rejects, always has a line to print, so the
+ * status line is never blanked by an error (Claude Code shows nothing on a
+ * non-zero exit).
+ */
+export async function statusLineMain(
+	readInput: () => Promise<string>,
+	snapshotDir: string,
+	now: number,
+): Promise<StatusLineOutput> {
+	try {
+		const { line, saveError } = await runStatusLine(
+			await readInput(),
+			snapshotDir,
+			now,
+		);
+		return {
+			stdout: `${line}\n`,
+			stderr:
+				saveError === null
+					? ""
+					: `ai-usage-monitor: snapshot not saved: ${saveError.message}\n`,
+		};
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return { stdout: "\n", stderr: `ai-usage-monitor: ${message}\n` };
+	}
+}

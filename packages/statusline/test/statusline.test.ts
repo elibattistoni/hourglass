@@ -15,7 +15,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeSnapshot } from "../src/snapshot.js";
-import { formatStatusLine, runStatusLine } from "../src/statusline.js";
+import {
+	formatStatusLine,
+	runStatusLine,
+	statusLineMain,
+} from "../src/statusline.js";
 
 const NOW = 1796040000; // 2026-11-30T12:00:00Z
 const FIVE_HOUR_RESET = 1796050800; // 15:00Z
@@ -294,5 +298,45 @@ describe("writeSnapshot", () => {
 				FILE,
 			].sort(),
 		);
+	});
+});
+
+describe("statusLineMain", () => {
+	let root: string;
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "aum-main-"));
+	});
+	afterEach(async () => {
+		await rm(root, { recursive: true, force: true });
+	});
+
+	it("prints the line and nothing on stderr when all goes well", async () => {
+		const dir = join(root, "cache");
+		expect(await statusLineMain(async () => input(BOTH), dir, NOW)).toEqual({
+			stdout: "Opus · 5h 77% left · 7d 59% left\n",
+			stderr: "",
+		});
+	});
+
+	it("still prints the line when saving fails, and says why on stderr", async () => {
+		const notAFolder = join(root, "file");
+		await writeFile(notAFolder, "x");
+		const out = await statusLineMain(async () => input(BOTH), notAFolder, NOW);
+		expect(out.stdout).toBe("Opus · 5h 77% left · 7d 59% left\n");
+		expect(out.stderr).toMatch(/^ai-usage-monitor: snapshot not saved: /);
+	});
+
+	it("prints an empty line when reading stdin fails", async () => {
+		const out = await statusLineMain(
+			async () => {
+				throw new Error("EIO: read failed");
+			},
+			join(root, "cache"),
+			NOW,
+		);
+		expect(out).toEqual({
+			stdout: "\n",
+			stderr: "ai-usage-monitor: EIO: read failed\n",
+		});
 	});
 });

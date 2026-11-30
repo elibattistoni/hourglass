@@ -4,17 +4,12 @@
  */
 import { text } from "node:stream/consumers";
 import { defaultSnapshotDir } from "@ai-usage-monitor/core/node";
-import { runStatusLine } from "./statusline.js";
+import { statusLineMain } from "./statusline.js";
 
-const { line, saveError } = await runStatusLine(
-	await text(process.stdin),
+const { stdout, stderr } = await statusLineMain(
+	() => text(process.stdin),
 	defaultSnapshotDir(),
 	Math.floor(Date.now() / 1000),
 );
-if (saveError !== null) {
-	process.stderr.write(
-		`ai-usage-monitor: snapshot not saved: ${saveError.message}\n`,
-	);
-}
-// Always print and exit 0: a failed save must not blank the status line.
-process.stdout.write(`${line}\n`);
+process.stderr.write(stderr);
+process.stdout.write(stdout);

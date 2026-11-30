@@ -73,8 +73,8 @@ Dev tool versions are pinned exactly and were at least 12 days old when added.
 Pure functions: no Node APIs in the main entry point, and file access comes in as a `FileSource`
 (`listFiles`, `readText`). `@ai-usage-monitor/core/node` has the Node implementation (`nodeFiles`,
 which doesn't follow symbolic links, not even when the listed folder itself is one, and opens files
-with `O_NOFOLLOW` so a file swapped for a link after listing isn't read) for the server and the
-status line. Biome's
+with `O_NOFOLLOW` so a file swapped for a link after listing isn't read, and `O_NONBLOCK` so a FIFO
+can't hang the read) for the server and the status line. Biome's
 `noNodejsModules` rule enforces this for `packages/core/src`, except `src/node.ts`.
 
 - **Per tool** (`ToolUsage`): `ok`, `stale` or `unavailable` (`no-source`: no logs; `no-quota-data`:
@@ -116,9 +116,19 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
   only grows); a window missing from the JSON keeps the saved one if it has a reset time.
 - That last rule also covers resets: Claude Code **drops a window from the JSON once its reset time
   passes**, so the saved window is kept and shows as reset (100% left) instead of unavailable.
-- The status line prints the merged numbers, so it matches the snapshot.
-- Two runs at the same moment can still lose one update (no lock); the next run repairs it, and the
-  merge keeps the numbers from going backwards.
+- **Capture time:** the payload's time is saved only if at least one merged window came from it
+  (equal numbers count, since percentages arrive as whole numbers and an active session often
+  repeats them). Otherwise the saved time is kept, so an idle session replaying older numbers
+  doesn't make them look fresh and they can still turn stale.
+- **After a plan change** (e.g. Pro to Max), usage within the current window can drop, but "higher
+  usage wins" keeps the old, higher number until the window resets (up to a week for the weekly
+  one). The error is on the safe side (less left than real). To fix it at once, delete
+  `~/.cache/ai-usage-monitor/claude-rate-limits.json`; the next reply saves a new one.
+- The status line prints the merged numbers, so it matches the snapshot. When every window in the
+  JSON has expired (e.g. a session left open for over a week), it prints only the model; the
+  snapshot still shows the windows as reset.
+- Two runs within the same ~2 ms can still lose one update. There's no lock on purpose: a lock left
+  behind by a cancelled run would block saving. The active session's next update repairs it.
 - The reader finds the file through `listFiles` and opens it without following links. A snapshot
   dated more than 5 minutes after now is ignored (same clock-skew rule as Codex).
 - The script writes atomically (temp file, then rename), creates the folder `0700` and the file

@@ -381,6 +381,13 @@ body {
 	color: var(--a-muted);
 	white-space: nowrap;
 }
+/* The plan comes from the source (up to 32 characters): it may break rather than overflow a
+   320 px card. */
+.card-head .chip:not(.chip-old) {
+	min-width: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
 /* Old data: dashed outline, so freshness doesn't rely on colour. */
 .chip-old {
 	color: var(--a-text);
@@ -668,6 +675,7 @@ dl.facts dt {
 dl.facts dd {
 	margin: 0;
 	min-width: 0;
+	overflow-wrap: anywhere;
 }
 .tokwrap {
 	overflow-x: auto;

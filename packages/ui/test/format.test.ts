@@ -54,7 +54,7 @@ describe("windowDisplay", () => {
 		expect(windowDisplay(win({ usedPercent: 74.0000001 }))).toEqual({
 			shown: 75,
 			level: "low",
-			badge: "Low",
+			badge: "Low remaining",
 		});
 		expect(windowDisplay(win({ usedPercent: 74.00000000000001 }))).toEqual({
 			shown: 74,
@@ -77,7 +77,7 @@ describe("windowDisplay", () => {
 	it("keeps the level word on stale data", () => {
 		expect(
 			windowDisplay(win({ state: "stale", usedPercent: 81 })),
-		).toMatchObject({ shown: 81, badge: "Low" });
+		).toMatchObject({ shown: 81, badge: "Low remaining" });
 	});
 
 	it("shows Reset, not a level word, for a reset window", () => {

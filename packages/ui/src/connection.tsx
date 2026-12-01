@@ -4,7 +4,8 @@ import { calendarTime, clockTime } from "./format";
 
 /**
  * - `connecting`: no data yet. `slow` after 10 s without any.
- * - `live`: messages arriving.
+ * - `live`: connected, messages arriving (the data itself can be old: each
+ *   tool shows its capture time).
  * - `disconnected`: the connection dropped after data had arrived.
  *   `lastMessageAt` (Unix seconds) is when the shown numbers arrived;
  *   `retryAt` (epoch ms) when the next attempt starts, `null` while one is
@@ -51,7 +52,7 @@ export function ConnectionStatus({
 				: "conn conn-off";
 	const word =
 		connection.state === "live"
-			? "Live"
+			? "Connected"
 			: connection.state === "connecting"
 				? "Connecting…"
 				: "Reconnecting";
@@ -80,7 +81,11 @@ function arrivedAt(t: number, now: number): string {
 	return text.startsWith("today, ") ? clockTime(t) : text;
 }
 
-/** **Lost connection** to the local server. Numbers below are from **13:14**. */
+/**
+ * **Lost connection** to the local server. Last local update: **13:14**.
+ * That is when this page last heard from the server, not when the tool
+ * captured the numbers (each card shows that).
+ */
 export function LostBanner({
 	lastMessageAt,
 	now,
@@ -90,8 +95,8 @@ export function LostBanner({
 }) {
 	return (
 		<div className="banner" role="status">
-			<strong>Lost connection</strong> to the local server. Numbers below are
-			from <strong>{arrivedAt(lastMessageAt, now)}</strong>.
+			<strong>Lost connection</strong> to the local server. Last local update:{" "}
+			<strong>{arrivedAt(lastMessageAt, now)}</strong>.
 		</div>
 	);
 }

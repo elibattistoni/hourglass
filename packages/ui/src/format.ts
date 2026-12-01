@@ -66,7 +66,8 @@ export function levelOf(shownUsed: number): Level {
 }
 
 export const LEVEL_WORD: Record<Exclude<Level, "ok">, string> = {
-	low: "Low",
+	// Not just "Low": next to "78% used" it could read as low usage.
+	low: "Low remaining",
 	critical: "Almost out",
 	out: "Limit reached",
 };

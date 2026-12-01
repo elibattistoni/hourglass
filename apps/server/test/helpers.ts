@@ -68,6 +68,12 @@ export async function openEvents(port: number): Promise<EventStream> {
 	const response = await fetch(`http://127.0.0.1:${port}/api/events`, {
 		signal: controller.signal,
 	});
+	// A browser's EventSource rejects any other type, so the tests must too.
+	const type = response.headers.get("content-type") ?? "";
+	if (response.status === 200 && !type.startsWith("text/event-stream")) {
+		controller.abort();
+		throw new Error(`event stream served as ${type}`);
+	}
 	const queue: unknown[] = [];
 	const waiters: ((value: unknown) => void)[] = [];
 	if (response.body !== null && response.status === 200) {

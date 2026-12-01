@@ -51,13 +51,14 @@ body {
 	display: grid;
 	gap: 56px;
 }
-.sheet h1,
-.sheet h2.sec {
+/* Reference-sheet selectors use :where() so they never outrank the app's own rules. */
+:where(.sheet) h1,
+:where(.sheet) h2.sec {
 	text-wrap: balance;
 	margin: 0;
 	letter-spacing: -0.01em;
 }
-.sheet > header h1 {
+:where(.sheet > header) h1 {
 	font-size: 30px;
 }
 h2.sec {
@@ -98,7 +99,7 @@ section.block {
 	padding: 12px 14px;
 	min-width: 0;
 }
-.decisions b {
+:where(.decisions) b {
 	display: block;
 	font-size: 11px;
 	text-transform: uppercase;
@@ -123,7 +124,7 @@ figure.shot figcaption {
 	font-size: 13px;
 	color: var(--muted);
 }
-figure.shot figcaption b {
+:where(figure.shot figcaption) b {
 	color: var(--fg);
 	font-weight: 600;
 }
@@ -947,7 +948,12 @@ dl.facts dd {
 
 	// ---- Display rules (docs/ui-design.md, "Numbers and times") ----
 	// Same as shownUsedPercent in packages/core/src/display.ts.
-	const shownUsed = (x) => Math.ceil(Math.round(x * 1e6) / 1e6);
+	const shownUsed = (x) => {
+		if (x <= 0) return 0;
+		if (x < 1) return 1;
+		const n = Math.round(x);
+		return Math.abs(x - n) <= 4 * Number.EPSILON * Math.max(1, Math.abs(n)) ? n : Math.ceil(x);
+	};
 	const level = (shown) => {
 		if (shown >= 100) return "out";
 		if (shown >= 90) return "critical";
@@ -1391,7 +1397,7 @@ dl.facts dd {
 	table(
 		"Percentage used (rounded up)",
 		["Real used", "Shown", "Level"],
-		[0, 0.4, 40.2, 57.00000000000001, 74.1, 75, 89.9, 90, 99.1, 100].map((x) => {
+		[0, 1e-7, 0.4, 40.2, 57.00000000000001, 74, 74.0000001, 74.1, 89.9, 90, 99.1, 100].map((x) => {
 			const s = shownUsed(x);
 			const l = level(s);
 			return [`<code>${x}</code>`, `${s}% used`, l === "ok" ? "normal" : LEVEL_WORD[l]];
@@ -1400,12 +1406,12 @@ dl.facts dd {
 	const m = 60;
 	const h = 3600;
 	const dd = 86400;
-	const resets = [30, 42 * m, 2 * h, 2 * h + 14 * m, 23 * h + 59 * m, dd + 2 * h + 45 * m, 4 * dd + 8 * h, 6 * dd + 20 * h];
+	const resets = [30, 42 * m, 2 * h, 2 * h + 14 * m, dd - 1, dd, dd + 2 * h + 45 * m, 4 * dd + 8 * h, 6 * dd - 1, 6 * dd, 6 * dd + 20 * h];
 	table(
 		"Reset time (from Tue 13:15)",
 		["Resets after", "Shown"],
 		[
-			...resets.map((s) => [s < dd ? inDuration(s).slice(3) : `${Math.floor(s / dd)}d ${Math.floor((s % dd) / h)}h`, resetText(NOW + s, NOW)]),
+			...resets.map((s) => [s % 60 ? `${s} s` : s < dd ? inDuration(s).slice(3) : `${Math.floor(s / dd)}d ${Math.floor((s % dd) / h)}h`, resetText(NOW + s, NOW)]),
 			["passed 35 min ago", resetText(NOW - 35 * m, NOW)],
 			["unknown", resetText(null, NOW)],
 		],

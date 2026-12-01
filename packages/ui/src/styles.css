@@ -595,9 +595,15 @@ body {
 	line-height: 16px;
 	font-weight: 400;
 	white-space: nowrap;
-	pointer-events: none;
 	/* Not just invisible: a hidden tooltip near the edge would still widen the page. */
 	display: none;
+}
+/* The pointer can move from the text onto the tooltip (WCAG 1.4.13): this strip covers the
+   8 px gap, so crossing it doesn't count as leaving. */
+.tip-text::before {
+	content: "";
+	position: absolute;
+	inset: -8px 0 100%;
 }
 .tip-text[data-open] {
 	display: block;

@@ -119,6 +119,7 @@ describe("glance view, live", () => {
 		expect(tip?.hasAttribute("data-open")).toBe(true);
 		fireEvent.keyDown(target, { key: "Escape" });
 		expect(tip?.hasAttribute("data-open")).toBe(false);
+		fireEvent.blur(target);
 		fireEvent.mouseEnter(reset as Element);
 		expect(tip?.hasAttribute("data-open")).toBe(true);
 		fireEvent.mouseLeave(reset as Element);

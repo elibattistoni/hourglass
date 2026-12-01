@@ -1,4 +1,5 @@
-import { watch } from "node:fs";
+import { EventEmitter } from "node:events";
+import { type FSWatcher, watch } from "node:fs";
 import {
 	cp,
 	mkdir,
@@ -229,6 +230,89 @@ describe("watchSources", () => {
 		await mkdir(folder);
 		watcher.refresh();
 		expect(started).toEqual([folder, folder]);
+	});
+
+	describe("with fake watchers", () => {
+		class FakeWatcher extends EventEmitter {
+			closed = false;
+			close() {
+				this.closed = true;
+			}
+		}
+		let fakes: FakeWatcher[];
+		const startFake = () => {
+			const fake = new FakeWatcher();
+			fakes.push(fake);
+			return fake as unknown as FSWatcher;
+		};
+		let folder: string;
+
+		beforeEach(async () => {
+			fakes = [];
+			folder = join(dir, "cache");
+			await mkdir(folder);
+			watcher = watchSources(
+				[{ path: folder, recursive: false }],
+				() => {},
+				10,
+				startFake,
+			);
+		});
+
+		it("closes the old watcher when the folder is replaced", async () => {
+			await rename(folder, join(dir, "old"));
+			await mkdir(folder);
+			watcher?.refresh();
+			expect(fakes.map((fake) => fake.closed)).toEqual([true, false]);
+		});
+
+		it("keeps the new watcher when the old one reports a late error", async () => {
+			await rename(folder, join(dir, "old"));
+			await mkdir(folder);
+			watcher?.refresh();
+			fakes[0]?.emit("error", new Error("late"));
+			expect(fakes[1]?.closed).toBe(false);
+			watcher?.refresh(); // still watched: nothing new starts
+			expect(fakes).toHaveLength(2);
+		});
+
+		it("closes the watcher when its own folder reports an error, and restarts it", () => {
+			fakes[0]?.emit("error", new Error("gone"));
+			expect(fakes[0]?.closed).toBe(true);
+			watcher?.refresh();
+			expect(fakes).toHaveLength(2);
+			expect(fakes[1]?.closed).toBe(false);
+		});
+
+		it("closes the watcher when the folder is deleted", async () => {
+			await rm(folder, { recursive: true });
+			watcher?.refresh();
+			expect(fakes[0]?.closed).toBe(true);
+			expect(fakes).toHaveLength(1);
+		});
+
+		it("closes the watcher when the folder turns into a file", async () => {
+			await rm(folder, { recursive: true });
+			await writeFile(folder, "not a folder");
+			watcher?.refresh();
+			expect(fakes[0]?.closed).toBe(true);
+			expect(fakes).toHaveLength(1);
+		});
+
+		it("closes the watcher when the folder turns into a symbolic link", async () => {
+			const other = join(dir, "other");
+			await mkdir(other);
+			await rm(folder, { recursive: true });
+			await symlink(other, folder);
+			watcher?.refresh();
+			expect(fakes[0]?.closed).toBe(true);
+			expect(fakes).toHaveLength(1);
+		});
+
+		it("closes every watcher on close", () => {
+			watcher?.close();
+			expect(fakes[0]?.closed).toBe(true);
+		});
 	});
 
 	it("still sees changes after a watched folder is replaced", async () => {

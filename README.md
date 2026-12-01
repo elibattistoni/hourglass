@@ -260,6 +260,10 @@ How it works:
   `Back` returns focus to that tool's `Details` button.
 - **Tooltips:** relative times show the exact time on hover and keyboard focus (`Tip`), shifted
   sideways to stay inside the window.
+- **Theme:** `System | Light | Dark` in the glance header. `apps/web/src/theme.ts` saves the choice
+  in `localStorage` (`ai-usage-monitor:theme`; nothing saved for System) and sets `data-theme` on
+  `<html>`, before the first render so the page doesn't flash the other theme. `UsageMonitor` shows
+  the switch only when given `onThemeChange`, so the popover can leave it out.
 - **CSP:** the server allows only its own files. The build has no inline script or style; React sets
   the bar widths through the DOM (`element.style`), which the CSP allows.
 - **Tests:** `packages/ui/test` covers every state in `docs/ui-design.md`; `apps/web/test` the

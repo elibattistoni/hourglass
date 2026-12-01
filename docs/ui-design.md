@@ -25,7 +25,8 @@ UI. The UI reads no files and calls no other endpoint. Tokens by model come from
 
 ## Glance view (dashboard)
 
-The page header says `AI usage` with the connection state on the right (`Live`, `Connecting…`,
+The page header says `AI usage` with the theme switch (`System | Light | Dark`, see "Light and
+dark") and the connection state on the right (`Live`, `Connecting…`,
 `Reconnecting in 8 s · Retry now`). Below it, one card per tool, always Claude then Codex. A tool
 with no data keeps its card and says why (see States).
 
@@ -164,8 +165,12 @@ Window level (`windows[kind].state`):
 
 ## Light and dark
 
-The page follows the system setting (`prefers-color-scheme`); no toggle in R0.1. Colours are tokens
-with a light and a dark value (the mockup's `.app` block is the reference):
+The page follows the system setting (`prefers-color-scheme`) by default. A `System | Light | Dark`
+switch in the glance header (12 px, the pressed option inverted) forces one theme; the choice is
+remembered in the browser and `System` goes back to following the system. It is only in the glance
+view, and not in the popover, which follows its host. Added after the design review, on Elisa's
+request. Colours are tokens with a light and a dark value (the mockup's `.app` block is the
+reference):
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|

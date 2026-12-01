@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	REFRESH_TIMEOUT_MS,
 	RETRY_DELAYS_MS,
 	SLOW_AFTER_MS,
 	type StreamEnv,
@@ -258,6 +259,35 @@ describe("UsageStream", () => {
 			refreshing: false,
 			connection: { state: "disconnected" },
 		});
+	});
+
+	it("stops refreshing after a while when the server stays silent", () => {
+		// The server keeps a stream open when a read fails, and a malformed
+		// message is ignored: neither ends the attempt (Codex review, PR #8).
+		const { stream } = started();
+		FakeSource.latest().send(usageMessage());
+		stream.refresh();
+		FakeSource.latest().send("{ not json");
+		vi.advanceTimersByTime(REFRESH_TIMEOUT_MS - 1);
+		expect(stream.getState().refreshing).toBe(true);
+		vi.advanceTimersByTime(1);
+		expect(stream.getState()).toMatchObject({
+			refreshing: false,
+			connection: { state: "live" },
+		});
+	});
+
+	it("a timed-out refresh doesn't end a later one early", () => {
+		const { stream } = started();
+		FakeSource.latest().send(usageMessage());
+		stream.refresh();
+		FakeSource.latest().send(usageMessage());
+		vi.advanceTimersByTime(REFRESH_TIMEOUT_MS - 1000);
+		stream.refresh();
+		vi.advanceTimersByTime(1000);
+		expect(stream.getState().refreshing).toBe(true);
+		stream.stop();
+		expect(stream.getState().refreshing).toBe(false);
 	});
 
 	it("stops notifying an unsubscribed listener", () => {

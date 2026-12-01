@@ -44,6 +44,12 @@ export interface StreamEnv {
 export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 /** After this long without any data, the page suggests starting the server. */
 export const SLOW_AFTER_MS = 10_000;
+/**
+ * A refresh stops waiting after this long: the server keeps a stream open
+ * when a read fails, and a malformed message is ignored, so neither would end
+ * it. The numbers stay as they were; their capture time shows they are old.
+ */
+export const REFRESH_TIMEOUT_MS = 10_000;
 /** `EventSource.CLOSED`. */
 const CLOSED = 2;
 
@@ -65,6 +71,7 @@ export class UsageStream {
 	private source: EventSourceLike | null = null;
 	private retryTimer: unknown = null;
 	private slowTimer: unknown = null;
+	private refreshTimer: unknown = null;
 	/** Failed attempts since the last message; picks the next delay. */
 	private failures = 0;
 	/** When the last message arrived (Unix seconds). */
@@ -97,6 +104,7 @@ export class UsageStream {
 		}
 		this.source?.close();
 		this.source = null;
+		this.endRefresh();
 	}
 
 	/** Connects now instead of waiting for the next attempt. */
@@ -111,6 +119,11 @@ export class UsageStream {
 	 * the attempt fails).
 	 */
 	refresh = (): void => {
+		this.clearRefreshTimer();
+		this.refreshTimer = this.env.setTimeout(() => {
+			this.refreshTimer = null;
+			this.endRefresh();
+		}, REFRESH_TIMEOUT_MS);
 		this.update({ refreshing: true });
 		this.retryNow();
 	};
@@ -151,6 +164,7 @@ export class UsageStream {
 			this.env.clearTimeout(this.slowTimer);
 			this.slowTimer = null;
 		}
+		this.clearRefreshTimer();
 		this.update({ snapshot, connection: { state: "live" }, refreshing: false });
 	}
 
@@ -172,7 +186,7 @@ export class UsageStream {
 		}
 		if (this.state.snapshot === null) {
 			// Stays "connecting".
-			if (this.state.refreshing) this.update({ refreshing: false });
+			this.endRefresh();
 			return;
 		}
 		this.update({
@@ -183,6 +197,20 @@ export class UsageStream {
 			},
 			refreshing: false,
 		});
+		this.clearRefreshTimer();
+	}
+
+	/** Stops waiting for a refresh's answer. */
+	private endRefresh(): void {
+		this.clearRefreshTimer();
+		if (this.state.refreshing) this.update({ refreshing: false });
+	}
+
+	private clearRefreshTimer(): void {
+		if (this.refreshTimer !== null) {
+			this.env.clearTimeout(this.refreshTimer);
+			this.refreshTimer = null;
+		}
 	}
 
 	private clearRetry(): void {

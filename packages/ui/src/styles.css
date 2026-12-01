@@ -265,8 +265,15 @@ body {
 	white-space: nowrap;
 	pointer-events: none;
 }
-/* The last icon's label (Dark, at the right edge) sits right-aligned, so it stays inside the
-   page. */
+/* The last control's label sits right-aligned, so it stays inside the page: the re-read button
+   when it is last (a host without the theme switch), else the last theme icon (Dark). Lower
+   specificity first, so the order passes noDescendingSpecificity. */
+.head-tools > [data-label]:last-child:hover::after,
+.head-tools > [data-label]:last-child:focus-visible::after {
+	left: auto;
+	right: 0;
+	transform: none;
+}
 .head-tools > :last-child [data-label]:last-child:hover::after,
 .head-tools > :last-child [data-label]:last-child:focus-visible::after {
 	left: auto;

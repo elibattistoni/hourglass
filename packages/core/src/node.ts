@@ -9,14 +9,37 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { snapshotDirFrom } from "./claude.js";
 import { codexHomeFrom } from "./codex.js";
-import type { FileSource } from "./files.js";
+import { claudeProjectsDirFrom } from "./token-logs.js";
+import type { LogSource } from "./tokens.js";
 
 function isMissing(error: unknown): boolean {
 	const code = (error as NodeJS.ErrnoException | null)?.code;
 	return code === "ENOENT" || code === "ENOTDIR";
 }
 
-export const nodeFiles: FileSource = {
+/**
+ * Opens a regular file for reading without following a symbolic link.
+ * O_NOFOLLOW: if the file was swapped for a symbolic link after listFiles,
+ * opening fails instead of reading the link's target. O_NONBLOCK: opening a
+ * FIFO swapped in would otherwise wait for a writer; it has no effect on
+ * reading a regular file.
+ */
+async function openRegular(path: string) {
+	const file = await open(
+		path,
+		constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+	);
+	try {
+		const stats = await file.stat();
+		if (!stats.isFile()) throw new Error(`${path} is not a regular file`);
+		return { file, stats };
+	} catch (error) {
+		await file.close();
+		throw error;
+	}
+}
+
+export const nodeFiles: LogSource = {
 	async listFiles(dir) {
 		try {
 			// Don't follow `dir` itself if it is a link (e.g. a symlinked
@@ -36,19 +59,42 @@ export const nodeFiles: FileSource = {
 		}
 	},
 	async readText(path) {
-		// O_NOFOLLOW: if the file was swapped for a symbolic link after
-		// listFiles, opening fails instead of reading the link's target.
-		// O_NONBLOCK: opening a FIFO swapped in would otherwise wait for a
-		// writer; it has no effect on reading a regular file.
-		const file = await open(
-			path,
-			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-		);
+		const { file } = await openRegular(path);
 		try {
-			if (!(await file.stat()).isFile()) {
-				throw new Error(`${path} is not a regular file`);
-			}
 			return await file.readFile("utf8");
+		} finally {
+			await file.close();
+		}
+	},
+	async stat(path) {
+		const { file, stats } = await openRegular(path);
+		await file.close();
+		return { size: stats.size, mtimeMs: stats.mtimeMs };
+	},
+	async readLines(path, offset) {
+		const { file, stats } = await openRegular(path);
+		try {
+			const length = Math.max(0, stats.size - offset);
+			const buffer = Buffer.alloc(length);
+			let read = 0;
+			while (read < length) {
+				const { bytesRead } = await file.read(
+					buffer,
+					read,
+					length - read,
+					offset + read,
+				);
+				if (bytesRead === 0) break;
+				read += bytesRead;
+			}
+			// Up to the last line break, so a line being written (and a UTF-8
+			// character cut in half) waits for the next call.
+			const lastBreak = buffer.subarray(0, read).lastIndexOf(0x0a);
+			if (lastBreak < 0) return { text: "", end: offset };
+			return {
+				text: buffer.subarray(0, lastBreak + 1).toString("utf8"),
+				end: offset + lastBreak + 1,
+			};
 		} finally {
 			await file.close();
 		}
@@ -63,4 +109,9 @@ export function defaultCodexHome(): string {
 /** `~/.cache/ai-usage-monitor`, where the Claude snapshot lives. */
 export function defaultSnapshotDir(): string {
 	return snapshotDirFrom(homedir());
+}
+
+/** `$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects`, where Claude Code keeps its session logs. */
+export function defaultClaudeProjectsDir(): string {
+	return claudeProjectsDirFrom(process.env, homedir());
 }

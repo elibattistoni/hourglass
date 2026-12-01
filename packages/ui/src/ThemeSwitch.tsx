@@ -58,7 +58,8 @@ const OPTIONS: { value: ThemePreference; label: string; icon: ReactNode }[] = [
 
 /**
  * System / Light / Dark as three icon toggle buttons (monitor, sun, moon).
- * Each has its name as its accessible name and as a hover hint.
+ * Each has its name as its accessible name, and as a label shown on hover
+ * and keyboard focus (styles.css, `[data-label]`).
  */
 export function ThemeSwitch({
 	theme,
@@ -74,7 +75,7 @@ export function ThemeSwitch({
 					key={value}
 					type="button"
 					aria-label={label}
-					title={label}
+					data-label={label}
 					aria-pressed={theme === value}
 					onClick={() => onChange(value)}
 				>
@@ -89,7 +90,8 @@ export function ThemeSwitch({
 const MIN_SPIN_MS = 600;
 
 /**
- * Asks for fresh numbers now. The icon spins while `refreshing` and for at
+ * Re-reads the local data now (it can't fetch anything newer than the files
+ * Claude Code and Codex write). The icon spins while `refreshing` and for at
  * least 600 ms after a click.
  */
 export function RefreshButton({
@@ -109,8 +111,8 @@ export function RefreshButton({
 		<button
 			className="iconbtn"
 			type="button"
-			aria-label="Refresh"
-			title="Refresh"
+			aria-label="Re-read local data"
+			data-label="Re-read local data"
 			aria-busy={refreshing || spinning}
 			onClick={() => {
 				setSpinning(true);

@@ -41,7 +41,7 @@ describe("theme switch", () => {
 			expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
 				"true",
 			);
-			expect(button.getAttribute("title")).toBe(name);
+			expect(button.getAttribute("data-label")).toBe(name);
 		}
 	});
 
@@ -64,7 +64,7 @@ describe("refresh button", () => {
 	it("asks for fresh numbers and spins for at least 600 ms", () => {
 		const onRefresh = vi.fn();
 		renderMonitor({ onRefresh });
-		const button = screen.getByRole("button", { name: "Refresh" });
+		const button = screen.getByRole("button", { name: "Re-read local data" });
 		expect(button.getAttribute("aria-busy")).toBe("false");
 		fireEvent.click(button);
 		expect(onRefresh).toHaveBeenCalledTimes(1);
@@ -82,14 +82,20 @@ describe("refresh button", () => {
 	it("spins while the source is refreshing", () => {
 		renderMonitor({ onRefresh: () => {}, refreshing: true });
 		expect(
-			screen.getByRole("button", { name: "Refresh" }).getAttribute("aria-busy"),
+			screen
+				.getByRole("button", { name: "Re-read local data" })
+				.getAttribute("aria-busy"),
 		).toBe("true");
 	});
 
 	it("is left out without a handler and in the detail view", () => {
 		renderMonitor();
-		expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: "Re-read local data" }),
+		).toBeNull();
 		renderMonitor({ view: "codex", onRefresh: () => {} });
-		expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: "Re-read local data" }),
+		).toBeNull();
 	});
 });

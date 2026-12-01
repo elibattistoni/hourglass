@@ -376,13 +376,16 @@ figure.shot figcaption b {
 	gap: 14px;
 	padding: 14px 18px 18px;
 }
-@container (min-width: 600px) {
+/* Two cards side by side only when each still gets the wide layout (about 410 px per card). */
+@container (min-width: 880px) {
 	.cards.two {
 		grid-template-columns: 1fr 1fr;
 	}
 }
 
+/* Each card is a container: its limits switch layout by the card's own width, not the window's. */
 .card {
+	container-type: inline-size;
 	background: var(--a-surface);
 	border: 1px solid var(--a-line);
 	border-radius: 12px;
@@ -423,11 +426,7 @@ figure.shot figcaption b {
 	white-space: nowrap;
 }
 
-/* One limit: label + number, bar, reset time. Both limits look the same. */
-.wins {
-	display: grid;
-	gap: 20px;
-}
+/* Detail view limit: label + number, bar, reset time. */
 .win {
 	display: grid;
 	gap: 6px;
@@ -464,9 +463,6 @@ figure.shot figcaption b {
 	color: var(--value);
 	margin-right: 3px;
 }
-.compact .num {
-	font-size: 22px;
-}
 .wr {
 	font-size: 12.5px;
 	color: var(--a-muted);
@@ -496,10 +492,24 @@ figure.shot figcaption b {
 	box-shadow: inset 0 0 0 1px var(--a-line);
 }
 
-/* Glance: rings (outer 5 hours, inner week) beside one row per limit:
-   label        number
-   badge        reset time                                              */
-.rrow {
+/* Limits on a card. A wide card: rings left, one row per limit
+     label        number
+     level word   reset time
+   A card with under 360 px of content (popover, phone, half-width window): rings on top, the two
+   limits below in two columns that share their rows (label, number, level word, reset), so the
+   values line up even when only one limit has a level word. */
+.lv {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 28px;
+	align-items: center;
+}
+.lgrid {
+	display: grid;
+	gap: 20px;
+	max-width: 340px;
+}
+.li {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas: "label value" "badge reset";
@@ -508,85 +518,93 @@ figure.shot figcaption b {
 	align-items: baseline;
 }
 /* Plain text with an inline key, so the label sits on the number's baseline. */
-.rrow .label {
+.li .label {
 	grid-area: label;
 	white-space: nowrap;
 	font-size: 14px;
 	font-weight: 550;
 	color: var(--a-muted);
 }
-/* Indented by key width + gap (14 + 8), so the badge lines up with the label text. */
-.rrow .badge {
+/* Indented by key width + gap, so the badge lines up with the label text. */
+.li .badge {
 	grid-area: badge;
 	justify-self: start;
 	margin-left: 22px;
 }
-.rrow .wv {
+.li .wv {
 	grid-area: value;
 	justify-self: end;
 }
-.rrow .wr {
+.li .wr {
 	grid-area: reset;
 	justify-self: end;
-	font-size: 12px;
 	white-space: nowrap;
 }
+.ring,
 .skel.skel-ring {
-	width: 136px;
-	height: 136px;
-	border-radius: 50%;
-}
-.ringwrap {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	gap: 28px;
-	align-items: center;
-}
-.ring {
 	width: 136px;
 	height: 136px;
 	display: block;
 }
-/* Popover: 320 px wide. The ring gets its own row, the two limits sit below it in two columns. */
+.skel.skel-ring {
+	border-radius: 50%;
+}
+.skel-li {
+	display: grid;
+	gap: 6px;
+}
+@container (max-width: 359px) {
+	.lv {
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: center;
+		gap: 12px;
+	}
+	.ring,
+	.skel.skel-ring {
+		width: 128px;
+		height: 128px;
+	}
+	.lgrid {
+		width: 100%;
+		max-width: none;
+		grid-template-columns: 1fr 1fr;
+		grid-template-rows: repeat(4, auto);
+		gap: 4px 12px;
+	}
+	.lgrid.no-badge {
+		grid-template-rows: repeat(3, auto);
+	}
+	.li {
+		grid-row: span 4;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: subgrid;
+		grid-template-areas: "label" "value" "badge" "reset";
+	}
+	.no-badge .li {
+		grid-row: span 3;
+		grid-template-areas: "label" "value" "reset";
+	}
+	.skel-li {
+		grid-row: span 4;
+	}
+	.li .badge {
+		margin-left: 0;
+	}
+	.li .wv,
+	.li .wr {
+		justify-self: start;
+		margin-left: 0;
+	}
+	.num {
+		font-size: 22px;
+	}
+}
+/* Popover frame: tighter padding. */
 .compact .cards {
 	padding: 12px;
 }
 .compact .card {
 	padding: 14px 16px 12px;
-}
-.stack {
-	display: grid;
-	justify-items: center;
-	gap: 16px;
-}
-.compact .ring,
-.compact .skel-ring {
-	width: 128px;
-	height: 128px;
-}
-.cols {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 12px;
-	width: 100%;
-}
-.rcol {
-	display: grid;
-	gap: 4px;
-	justify-items: start;
-	align-content: start;
-}
-.rcol .label {
-	white-space: nowrap;
-	font-size: 13px;
-	font-weight: 550;
-	color: var(--a-muted);
-}
-.rcol .wv {
-	margin-left: 0;
-}
-.rcol .wr {
-	font-size: 12px;
 }
 .ring circle {
 	fill: none;
@@ -600,9 +618,10 @@ figure.shot figcaption b {
 	stroke-width: 1.5;
 	stroke-dasharray: 2 3;
 }
+/* Flat ends: round caps would add half the stroke width at each end, so a ring would show
+   more than the number says (about 5 points on the inner ring). */
 .ring .arc {
 	stroke: var(--fill);
-	stroke-linecap: round;
 	transform: rotate(-90deg);
 	transform-origin: 50px 50px;
 }
@@ -1049,18 +1068,21 @@ dl.facts dd {
 		return `<svg class="key" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5"${on("fiveHour")}/><circle cx="7" cy="7" r="2.25"${on("weekly")}/></svg>`;
 	}
 
-	function windowRow(w, label) {
+	// One limit: label, number, level word, reset time. CSS places them as a 2×2 row on a wide
+	// card and as a column on a narrow one.
+	function windowItem(w, label) {
 		const i = winInfo(w);
 		const badge = i.lvl !== "ok" ? `<span class="badge">${LEVEL_WORD[i.lvl]}</span>` : "";
 		const used = i.shown === null ? `<span class="nodata">no data</span>` : `<b class="num">${i.value}</b>used`;
 		const title = w.resetsAt ? ` title="${esc(exact(w.resetsAt))}"` : "";
-		const reset = i.shown === null ? "" : i.reset;
-		return `<div class="rrow k-${w.kind} lvl-${i.lvl} st-${w.state}">
+		const reset = i.shown === null ? "" : `<span class="wr"${title}>${i.reset}</span>`;
+		return `<div class="li k-${w.kind} lvl-${i.lvl} st-${w.state}">
 			<span class="label">${legendKey(w.kind)}${label}</span>
-			<span class="wv">${used}</span>${badge}
-			<span class="wr"${title}>${reset}</span>
+			<span class="wv">${used}</span>${badge}${reset}
 		</div>`;
 	}
+
+	const hasBadge = (u) => KINDS.some((k) => winInfo(u.windows[k]).lvl !== "ok");
 
 	// Outer ring 5 hours, inner ring week. pathLength 100 makes the dash length the percentage.
 	function ring(u) {
@@ -1078,28 +1100,12 @@ dl.facts dd {
 		return `<svg class="ring" viewBox="0 0 100 100" aria-hidden="true">${parts.join("")}</svg>`;
 	}
 
-	// Popover column: label, number, level word, reset time, stacked.
-	function windowCol(w, label) {
-		const i = winInfo(w);
-		const badge = i.lvl !== "ok" ? `<span class="badge">${LEVEL_WORD[i.lvl]}</span>` : "";
-		const used = i.shown === null ? `<span class="nodata">no data</span>` : `<b class="num">${i.value}</b>used`;
-		const reset = i.shown === null ? "" : `<span class="wr">${i.reset}</span>`;
-		return `<div class="rcol k-${w.kind} lvl-${i.lvl} st-${w.state}">
-			<span class="label">${legendKey(w.kind)}${label}</span>
-			<span class="wv">${used}</span>${badge}${reset}
-		</div>`;
+	function limitsView(u) {
+		const items = KINDS.map((k) => windowItem(u.windows[k], ROW[k])).join("");
+		return `<div class="lv">${ring(u)}<div class="lgrid${hasBadge(u) ? "" : " no-badge"}">${items}</div></div>`;
 	}
 
-	function limitsView(u, compact) {
-		if (compact) {
-			const cols = `<div class="cols">${KINDS.map((k) => windowCol(u.windows[k], ROW[k])).join("")}</div>`;
-			return `<div class="stack">${ring(u)}${cols}</div>`;
-		}
-		const rows = `<div class="wins">${KINDS.map((k) => windowRow(u.windows[k], ROW[k])).join("")}</div>`;
-		return `<div class="ringwrap">${ring(u)}${rows}</div>`;
-	}
-
-	function card(tool, v, compact) {
+	function card(tool, v) {
 		const u = v.usage;
 		const foot = `<button class="details" type="button" data-open="${tool}">Details ›</button>`;
 		if (u.state === "unavailable") {
@@ -1120,16 +1126,16 @@ dl.facts dd {
 		return `<article class="card${stale ? " is-stale" : ""}">
 			<div class="card-head"><h2>${TOOL[tool]}</h2>${plan}${old}
 				<span class="age" title="${esc(exact(u.capturedAt))}">as of ${ageText(u.ageSeconds)}</span></div>
-			${limitsView(u, compact)}
+			${limitsView(u)}
 			<div class="card-foot">${hints.length ? `<p class="hint">${hints.join(" ")}</p>` : ""}${foot}</div>
 		</article>`;
 	}
 
 	function skeletonCard(tool) {
 		return `<article class="card" aria-hidden="true"><div class="card-head"><h2>${TOOL[tool]}</h2></div>
-			<div class="ringwrap"><div class="skel skel-ring"></div><div class="wins">
-				<div class="win"><div class="skel" style="height:20px"></div><div class="skel" style="height:12px;width:60%"></div></div>
-				<div class="win"><div class="skel" style="height:20px"></div><div class="skel" style="height:12px;width:60%"></div></div>
+			<div class="lv"><div class="skel skel-ring"></div><div class="lgrid">
+				<div class="skel-li"><div class="skel" style="height:22px"></div><div class="skel" style="height:14px;width:60%"></div></div>
+				<div class="skel-li"><div class="skel" style="height:22px"></div><div class="skel" style="height:14px;width:60%"></div></div>
 			</div></div></article>`;
 	}
 
@@ -1226,7 +1232,7 @@ dl.facts dd {
 			const banner = s.conn === "disconnected"
 				? `<div class="banner">Lost connection to the local server. Numbers below are from ${s.lastAt}.</div>`
 				: "";
-			body = `${banner}<div class="cards${two}">${tools.map((t) => card(t, s.tools[t], s.compact)).join("")}</div>`;
+			body = `${banner}<div class="cards${two}">${tools.map((t) => card(t, s.tools[t])).join("")}</div>`;
 		}
 		const tab = s.tab
 			? `<div class="tabbar"><span class="tab">${s.conn === "connecting" ? "AI usage" : esc(tabTitle(s.tools))}</span></div>`
@@ -1281,6 +1287,8 @@ dl.facts dd {
 	const G = document.getElementById("glance");
 	frame(G, "<b>Light</b> · dashboard, 960 px", { tools: both(), conn: "live", view: "glance", tab: true }, { theme: "light" });
 	frame(G, "<b>Dark</b> · dashboard, 960 px", { tools: both(), conn: "live", view: "glance", tab: true }, { theme: "dark" });
+	frame(G, "<b>Half-width window</b> · 700 px: cards stack, each keeps the wide layout", { tools: both(), conn: "live", view: "glance" }, { theme: "light", width: "700px" });
+	frame(G, "<b>Phone</b> · 400 px: narrow cards, rings on top", { tools: both(), conn: "live", view: "glance" }, { theme: "dark", width: "400px" });
 
 	// Detail
 	const D = document.getElementById("detail");

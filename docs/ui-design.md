@@ -26,9 +26,14 @@ UI. The UI reads no files and calls no other endpoint. Tokens by model come from
 ## Glance view (dashboard)
 
 The page header says `AI usage` with the connection state on the right (`Live`, `Connecting…`,
-`Reconnecting in 8 s · Retry now`). Below it, one card per tool, always Claude then Codex, side by
-side when there is room (from about 600 px) and stacked below. A tool with no data keeps its card
-and says why (see States).
+`Reconnecting in 8 s · Retry now`). Below it, one card per tool, always Claude then Codex. A tool
+with no data keeps its card and says why (see States).
+
+Widths: the cards sit side by side from 880 px (each card is then about 410 px wide) and stack
+below that. Each card picks its layout from **its own width**, not the window's (a CSS container
+query on the card): the wide layout below while it has at least 360 px of content, otherwise the
+narrow layout (see "Narrow card"). So a half-width window shows stacked wide cards, and a phone or
+the popover shows narrow ones. Nothing overlaps at any width from 320 px up.
 
 ```
 Claude                                     as of 2 min ago
@@ -43,9 +48,12 @@ Claude                                     as of 2 min ago
 - **Head:** tool name, a plan chip when the source reports one (e.g. `plus`), the data age on the
   right (`as of 2 min ago`, from `capturedAt`).
 - **Rings:** two concentric rings, **outer = 5 hours, inner = week**. Each ring fills clockwise from
-  the top with the percentage **used**. Base colours: 5 hours blue-teal, week violet; amber or red
-  replace them when the limit is low or critical.
-- **One row per limit, next to the rings,** in a two-by-two grid:
+  the top with the percentage **used**, with **flat ends**: round ends would add half the stroke
+  width at each end, so 97% could look like a closed ring. 0% draws no arc, 100% a full circle.
+  136 px on a wide card. Base colours: 5 hours blue-teal, week violet; amber or red replace them
+  when the limit is low or critical.
+- **One row per limit, next to the rings,** in a two-by-two grid, at most 340 px wide so the number
+  stays near its label on a full-width card:
   - top left: the legend icon and the label (`5 hours`, `Week`), on one line;
   - top right: the percentage used, large, followed by a small `used`;
   - bottom left: the level word when there is one (`Low`, `Almost out`, `Limit reached`), as an
@@ -83,12 +91,16 @@ names the tool (`#claude`, `#codex`) so a reload or a bookmark keeps it.
   `No token counts yet`. What counts as a token (input, output, cache reads) is decided in the core
   task.
 
-## Menu-bar popover (R0.2)
+## Narrow card and menu-bar popover (R0.2)
 
-320 px wide, same components and states. Cards are stacked. Inside a card the rings get their own
-row, centred and larger (128 px), and the two limits sit below in two columns (5 hours left, week
-right), each stacked: legend and label, percentage used, level word, reset time. The detail view is
-the same as on the dashboard, in one column.
+**Narrow card** (under 360 px of content): the rings get their own row, centred, 128 px (slightly
+smaller than the wide card's 136 px), with 12 px to the labels below. The two limits sit in two
+columns (5 hours left, week right) that **share their rows**: label, percentage used (22 px), level
+word, reset time. So both reset times stay on one line even when only one limit has a level word;
+when neither has one, that row is left out.
+
+**Popover:** 320 px wide, same components and states, cards stacked, so every card is narrow. The
+detail view is the same as on the dashboard, in one column.
 
 ## Numbers and times
 

@@ -303,3 +303,165 @@ describe("codexLogDirs", () => {
 		]);
 	});
 });
+
+describe("Claude ids and timestamps", () => {
+	it("gives no key for an id that is too long or has spaces", () => {
+		expect(
+			parseClaudeTokenLine(claudeLine({}, { id: "m".repeat(201) }))?.key,
+		).toBeNull();
+		expect(
+			parseClaudeTokenLine(claudeLine({}, { id: "my secret id" }))?.key,
+		).toBeNull();
+		expect(
+			parseClaudeTokenLine(claudeLine({}, {}, { requestId: "r".repeat(201) }))
+				?.key,
+		).toBe("msg_1|");
+	});
+
+	it("accepts an explicit offset and rejects a timestamp without one", () => {
+		expect(
+			parseClaudeTokenLine(
+				claudeLine({}, {}, { timestamp: "2026-12-01T11:00:00+01:00" }),
+			)?.at,
+		).toBe(AT_SECONDS);
+		expect(
+			parseClaudeTokenLine(
+				claudeLine({}, {}, { timestamp: "2026-12-01T10:00:00" }),
+			),
+		).toBeNull();
+		expect(
+			parseClaudeTokenLine(
+				claudeLine({}, {}, { timestamp: "Tue, 01 Dec 2026 10:00:00 GMT" }),
+			),
+		).toBeNull();
+	});
+});
+
+const SESSION = "01a2337e-aaaa-7000-8000-000000000001";
+const PARENT = "01a23300-bbbb-7000-8000-000000000002";
+
+function sessionMeta(id: string): string {
+	return JSON.stringify({
+		timestamp: AT,
+		type: "session_meta",
+		payload: { id, base_instructions: "secret" },
+	});
+}
+
+/** A token_usage_record line, as codex-cli 0.172.0 writes one per reply. */
+function record(
+	responseId: string,
+	usage: Usage,
+	thread = SESSION,
+	timestamp = AT,
+): string {
+	return JSON.stringify({
+		timestamp,
+		type: "token_usage_record",
+		payload: {
+			thread_id: thread,
+			session_id: thread,
+			response_id: responseId,
+			usage,
+			thread_token_usage: usage,
+		},
+	});
+}
+
+describe("codexTokenEntries with usage records", () => {
+	it("counts each record of the file's own session, keyed by response id", () => {
+		const text = [
+			sessionMeta(SESSION),
+			turnContext("gpt-6.2-sol"),
+			record("resp_1", REPLY_1),
+			tokenCount(REPLY_1, TOTAL_1),
+			record("resp_2", REPLY_2),
+			tokenCount(REPLY_2, TOTAL_2),
+		].join("\n");
+		expect(codexTokenEntries(text, newCodexTokenState())).toEqual([
+			{
+				at: AT_SECONDS,
+				model: "gpt-6.2-sol",
+				counts: { input: 200, output: 50, cacheWrite: 0, cacheRead: 800 },
+				key: "codex:resp_1",
+			},
+			{
+				at: AT_SECONDS,
+				model: "gpt-6.2-sol",
+				counts: { input: 100, output: 20, cacheWrite: 0, cacheRead: 1000 },
+				key: "codex:resp_2",
+			},
+		]);
+	});
+
+	it("skips the parent's history copied into a forked session", () => {
+		// Codex writes the child's session_meta, then the parent's history again
+		// with new timestamps, then the child's own turns (codex-rs
+		// core/src/session/mod.rs, ForkPersistence::Copied, rust-v0.172.0).
+		const now = "2026-12-01T18:00:00.000Z";
+		const text = [
+			sessionMeta(SESSION),
+			sessionMeta(PARENT),
+			turnContext("gpt-6.2-sol"),
+			record("resp_p1", REPLY_1, PARENT, now),
+			tokenCount(REPLY_1, TOTAL_1, { timestamp: now }),
+			record("resp_p2", REPLY_2, PARENT, now),
+			tokenCount(REPLY_2, TOTAL_2, { timestamp: now }),
+			turnContext("gpt-6.2-astra"),
+			record("resp_c1", { input_tokens: 9, output_tokens: 3 }, SESSION, now),
+			tokenCount(
+				{ input_tokens: 9, output_tokens: 3 },
+				{ ...TOTAL_2, output_tokens: 73 },
+				{ timestamp: now },
+			),
+		].join("\n");
+		const entries = codexTokenEntries(text, newCodexTokenState());
+		expect(entries.map((e) => [e.model, e.key, e.counts.output])).toEqual([
+			["gpt-6.2-astra", "codex:resp_c1", 3],
+		]);
+	});
+
+	it("counts nothing from records before the file names its session", () => {
+		expect(
+			codexTokenEntries(record("resp_1", REPLY_1), newCodexTokenState()),
+		).toEqual([]);
+	});
+
+	it("ignores token_count events once the file has records", () => {
+		const state = newCodexTokenState();
+		codexTokenEntries(
+			[sessionMeta(SESSION), record("resp_1", REPLY_1)].join("\n"),
+			state,
+		);
+		expect(codexTokenEntries(tokenCount(REPLY_2, TOTAL_2), state)).toEqual([]);
+	});
+
+	it.each([
+		["a missing response id", record("", REPLY_1)],
+		["a response id with spaces", record("resp 1", REPLY_1)],
+		["bad counts", record("resp_1", { ...REPLY_1, output_tokens: -1 })],
+		[
+			"a timestamp without offset",
+			record("resp_1", REPLY_1, SESSION, "2026-12-01T10:00:00"),
+		],
+	])("skips a record with %s", (_, line) => {
+		const text = [sessionMeta(SESSION), line].join("\n");
+		expect(codexTokenEntries(text, newCodexTokenState())).toEqual([]);
+	});
+});
+
+describe("codexTokenEntries running totals", () => {
+	it("keeps counting after the running total passes the per-reply limit", () => {
+		const bigTotal = (output: number) => ({
+			input_tokens: 2e9,
+			cached_input_tokens: 1.9e9,
+			output_tokens: output,
+		});
+		const text = [
+			tokenCount(REPLY_1, bigTotal(100)),
+			tokenCount(REPLY_2, bigTotal(120)),
+		].join("\n");
+		const entries = codexTokenEntries(text, newCodexTokenState());
+		expect(entries.map((e) => e.counts.output)).toEqual([50, 20]);
+	});
+});

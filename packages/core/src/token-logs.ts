@@ -20,21 +20,38 @@ import {
 const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,79}$/;
 
 /** More tokens than any one reply could use: the line is not trusted. */
-const MAX_COUNT = 1e9;
+const MAX_REPLY_COUNT = 1e9;
 
-function isCount(value: unknown): value is number {
+/**
+ * The limit for a session's running total, which grows with every reply
+ * (cached input alone adds ~100k per reply), so it can pass
+ * {@link MAX_REPLY_COUNT} in a long session.
+ */
+const MAX_TOTAL_COUNT = Number.MAX_SAFE_INTEGER;
+
+function isCount(value: unknown, limit = MAX_REPLY_COUNT): value is number {
 	return (
 		typeof value === "number" &&
 		Number.isInteger(value) &&
 		value >= 0 &&
-		value <= MAX_COUNT
+		value <= limit
 	);
 }
 
 /** A count that may be missing (counts as 0) but, if present, must be valid. */
-function optionalCount(value: unknown): number | null {
+function optionalCount(value: unknown, limit = MAX_REPLY_COUNT): number | null {
 	if (value === undefined || value === null) return 0;
-	return isCount(value) ? value : null;
+	return isCount(value, limit) ? value : null;
+}
+
+/**
+ * A reply or session id: printable ASCII without spaces, at most 200
+ * characters. Ids are kept in memory to spot repeats, never shown or sent.
+ */
+const ID_PATTERN = /^[\x21-\x7e]{1,200}$/;
+
+function idOf(value: unknown): string | null {
+	return typeof value === "string" && ID_PATTERN.test(value) ? value : null;
 }
 
 /** A model name that is safe to show (see {@link MODEL_PATTERN}). */
@@ -46,9 +63,16 @@ function modelOf(value: unknown): string | null {
 	return isModelName(value) ? value : null;
 }
 
+/**
+ * An ISO 8601 date and time with an explicit offset (`Z` or `±hh:mm`), as
+ * both tools write them. Without one, `Date.parse` would guess local time.
+ */
+const TIMESTAMP_PATTERN =
+	/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+
 /** An ISO timestamp as Unix seconds, or `null`. */
 function secondsOf(value: unknown): number | null {
-	if (typeof value !== "string") return null;
+	if (typeof value !== "string" || !TIMESTAMP_PATTERN.test(value)) return null;
 	const millis = Date.parse(value);
 	return Number.isFinite(millis) ? millis / 1000 : null;
 }
@@ -99,9 +123,8 @@ export function parseClaudeTokenLine(line: string): TokenEntry | null {
 	}
 	if (cacheWrite === null || cacheRead === null) return null;
 
-	const id = typeof message.id === "string" ? message.id : null;
-	const requestId =
-		typeof event.requestId === "string" ? event.requestId : null;
+	const id = idOf(message.id);
+	const requestId = idOf(event.requestId);
 	return {
 		at,
 		model,
@@ -127,14 +150,21 @@ export function claudeTokenEntries(text: string): TokenEntry[] {
 
 /** What earlier lines of one Codex log said. */
 export interface CodexTokenState {
+	/** The file's own session, from its first `session_meta`. */
+	sessionId: string | null;
 	/** The model of the current turn, from the last `turn_context`; `null` if unknown. */
 	model: string | null;
-	/** The running total of the last counted event, to spot repeats. */
+	/**
+	 * Whether the file has `token_usage_record` lines. Then they are the source
+	 * and `token_count` events are ignored; older logs have only the events.
+	 */
+	hasRecords: boolean;
+	/** The running total of the last counted `token_count`, to spot repeats. */
 	lastTotal: string | null;
 }
 
 export function newCodexTokenState(): CodexTokenState {
-	return { model: null, lastTotal: null };
+	return { sessionId: null, model: null, hasRecords: false, lastTotal: null };
 }
 
 /** Shown when a Codex log reports tokens before naming a model. */
@@ -144,12 +174,17 @@ export const UNKNOWN_MODEL = "unknown";
  * A Codex `*_token_usage` object as counts. Codex's `input_tokens` includes
  * the cached ones, so they are split out to match Claude's counts.
  */
-function codexCounts(usage: unknown): TokenCounts | null {
+function codexCounts(
+	usage: unknown,
+	limit = MAX_REPLY_COUNT,
+): TokenCounts | null {
 	if (!isObject(usage)) return null;
 	const { input_tokens, output_tokens } = usage;
-	const cached = optionalCount(usage.cached_input_tokens);
-	const cacheWrite = optionalCount(usage.cache_write_input_tokens);
-	if (!isCount(input_tokens) || !isCount(output_tokens)) return null;
+	const cached = optionalCount(usage.cached_input_tokens, limit);
+	const cacheWrite = optionalCount(usage.cache_write_input_tokens, limit);
+	if (!isCount(input_tokens, limit) || !isCount(output_tokens, limit)) {
+		return null;
+	}
 	if (cached === null || cacheWrite === null) return null;
 	return {
 		input: Math.max(0, input_tokens - cached),
@@ -160,11 +195,57 @@ function codexCounts(usage: unknown): TokenCounts | null {
 }
 
 /**
- * Entries in a stretch of a Codex log. A `turn_context` line sets the model
- * for the lines after it. Each `token_count` event carries the reply's use
- * (`last_token_usage`) and the session's running total
- * (`total_token_usage`); Codex sometimes writes the same event twice, so an
- * event whose running total hasn't changed is a repeat and is skipped.
+ * A `token_usage_record` line: one reply's use (`usage`), its
+ * `response_id` and the `thread_id` it belongs to. A record of another
+ * thread was copied from the parent when this session was forked: Codex
+ * writes the parent's history into the new file again, with new
+ * timestamps, so it must not count a second time.
+ */
+function recordEntry(event: Json, state: CodexTokenState): TokenEntry | null {
+	const payload = event.payload;
+	if (!isObject(payload)) return null;
+	const thread = idOf(payload.thread_id);
+	if (thread === null || thread !== state.sessionId) return null;
+	const responseId = idOf(payload.response_id);
+	const at = secondsOf(event.timestamp);
+	const counts = codexCounts(payload.usage);
+	if (responseId === null || at === null || counts === null) return null;
+	return {
+		at,
+		model: state.model ?? UNKNOWN_MODEL,
+		counts,
+		key: `codex:${responseId}`,
+	};
+}
+
+/**
+ * A `token_count` event, for logs written before Codex added usage records.
+ * It carries the reply's use (`last_token_usage`) and the session's running
+ * total (`total_token_usage`); Codex sometimes writes the same event twice,
+ * so an event whose running total hasn't changed is a repeat.
+ */
+function countEntry(event: Json, state: CodexTokenState): TokenEntry | null {
+	if (event.type !== "event_msg") return null;
+	const payload = event.payload;
+	if (!isObject(payload) || payload.type !== "token_count") return null;
+	const info = payload.info;
+	if (!isObject(info)) return null;
+	const at = secondsOf(event.timestamp);
+	const counts = codexCounts(info.last_token_usage);
+	const total = codexCounts(info.total_token_usage, MAX_TOTAL_COUNT);
+	if (at === null || counts === null || total === null) return null;
+	const totalKey = JSON.stringify(total);
+	if (totalKey === state.lastTotal) return null;
+	state.lastTotal = totalKey;
+	return { at, model: state.model ?? UNKNOWN_MODEL, counts, key: null };
+}
+
+/**
+ * Entries in a stretch of a Codex log. The first `session_meta` names the
+ * file's own session; a `turn_context` sets the model for the lines after
+ * it. Each reply's use comes from its `token_usage_record` (codex-cli
+ * 0.172.0 writes one per reply, before the `token_count` event), or from
+ * `token_count` events in logs without records.
  */
 export function codexTokenEntries(
 	text: string,
@@ -172,35 +253,35 @@ export function codexTokenEntries(
 ): TokenEntry[] {
 	const entries: TokenEntry[] = [];
 	for (const line of text.split("\n")) {
-		if (line.includes('"turn_context"')) {
-			const event = parseJson(line);
-			if (event?.type === "turn_context" && isObject(event.payload)) {
+		// Cheap filter first: most lines are conversation content.
+		if (
+			!line.includes('"token_usage_record"') &&
+			!line.includes('"token_count"') &&
+			!line.includes('"turn_context"') &&
+			!line.includes('"session_meta"')
+		) {
+			continue;
+		}
+		const event = parseJson(line);
+		if (event === null) continue;
+		if (event.type === "session_meta") {
+			if (state.sessionId === null && isObject(event.payload)) {
+				state.sessionId = idOf(event.payload.id);
+			}
+		} else if (event.type === "turn_context") {
+			if (isObject(event.payload)) {
 				// A model name that can't be shown makes the turn's model unknown,
 				// rather than counting it under the previous turn's model.
 				state.model = modelOf(event.payload.model);
 			}
-			continue;
+		} else if (event.type === "token_usage_record") {
+			state.hasRecords = true;
+			const entry = recordEntry(event, state);
+			if (entry !== null) entries.push(entry);
+		} else if (!state.hasRecords) {
+			const entry = countEntry(event, state);
+			if (entry !== null) entries.push(entry);
 		}
-		if (!line.includes('"token_count"')) continue;
-		const event = parseJson(line);
-		if (event === null || event.type !== "event_msg") continue;
-		const payload = event.payload;
-		if (!isObject(payload) || payload.type !== "token_count") continue;
-		const info = payload.info;
-		if (!isObject(info)) continue;
-		const at = secondsOf(event.timestamp);
-		const counts = codexCounts(info.last_token_usage);
-		const total = codexCounts(info.total_token_usage);
-		if (at === null || counts === null || total === null) continue;
-		const totalKey = JSON.stringify(total);
-		if (totalKey === state.lastTotal) continue;
-		state.lastTotal = totalKey;
-		entries.push({
-			at,
-			model: state.model ?? UNKNOWN_MODEL,
-			counts,
-			key: null,
-		});
 	}
 	return entries;
 }

@@ -44,14 +44,25 @@ describe("portFrom", () => {
 		expect(DEFAULT_PORT).toBe(4747);
 	});
 
-	it("accepts 1 to 65535", () => {
-		expect(portFrom("1")).toBe(1);
+	it("accepts 1024 to 65535", () => {
+		expect(portFrom("1024")).toBe(1024);
 		expect(portFrom("8080")).toBe(8080);
 		expect(portFrom("65535")).toBe(65535);
 	});
 
-	it("refuses anything else", () => {
-		for (const value of ["0", "65536", "-1", "80.5", "abc", " 80", "1e3"]) {
+	it("refuses anything else, including port 80", () => {
+		for (const value of [
+			"0",
+			"1",
+			"80",
+			"1023",
+			"65536",
+			"-1",
+			"80.5",
+			"abc",
+			" 8080",
+			"1e4",
+		]) {
 			expect(portFrom(value), value).toBeNull();
 		}
 	});

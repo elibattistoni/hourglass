@@ -16,7 +16,7 @@ import { readUsage } from "./usage.js";
 const port = portFrom(process.env.AI_USAGE_MONITOR_PORT);
 if (port === null) {
 	process.stderr.write(
-		"AI_USAGE_MONITOR_PORT must be a number from 1 to 65535\n",
+		"AI_USAGE_MONITOR_PORT must be a number from 1024 to 65535\n",
 	);
 	process.exit(1);
 }

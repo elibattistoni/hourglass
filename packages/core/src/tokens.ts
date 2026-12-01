@@ -332,7 +332,7 @@ export class TokenLogReader<S> {
 			};
 		}
 		if (size !== log.size || mtimeMs !== log.mtimeMs) {
-			await this.readNewLines(path, log, range);
+			await this.readNewLines(path, log, range, size);
 		}
 		this.cache.set(path, log);
 		return log;
@@ -347,6 +347,7 @@ export class TokenLogReader<S> {
 		path: string,
 		log: CachedLog<S>,
 		range: Range,
+		expected: number,
 	): Promise<void> {
 		const inRange = (entry: TokenEntry) =>
 			entry.at >= range.from && entry.at <= range.until;
@@ -357,7 +358,15 @@ export class TokenLogReader<S> {
 				log.offset,
 				MAX_READ_BYTES,
 			);
-			if (chunk.id !== log.id) throw new ReplacedError(path);
+			// Another file, or this one cut shorter than what was already read
+			// or than `stat` saw: start again from a fresh state.
+			if (
+				chunk.id !== log.id ||
+				chunk.size < log.offset ||
+				chunk.size < expected
+			) {
+				throw new ReplacedError(path);
+			}
 			for (const entry of this.parse(chunk.text, log.state)) {
 				if (inRange(entry)) log.entries.push(entry);
 			}

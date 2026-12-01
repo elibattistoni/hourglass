@@ -712,3 +712,130 @@ describe("TokenLogReader edge cases", () => {
 		expect(await reader.read([dir], since)).toHaveLength(300_000);
 	});
 });
+
+describe("TokenLogReader: Codex state across a retry", () => {
+	let dir: string;
+	beforeEach(async () => {
+		dir = await mkdtemp(join(tmpdir(), "tokens-retry-"));
+	});
+	afterEach(async () => {
+		await rm(dir, { recursive: true, force: true });
+	});
+	const since = NOW - 86400;
+	const line = (type: string, payload: unknown) =>
+		`${JSON.stringify({ timestamp: HOUR_AGO, type, payload })}\n`;
+	const usage = (output: number) => ({
+		input_tokens: 1,
+		output_tokens: output,
+	});
+	const summary = (entries: TokenEntry[]) =>
+		entries.map((e) => [e.model, e.key, e.counts.output]);
+
+	/** A fork whose own records are of thread "old-owner". */
+	const original =
+		line("session_meta", { id: "old-owner", forked_from_id: "parent" }) +
+		line("turn_context", { model: "gpt-6.2-sol" }) +
+		line("token_usage_record", {
+			thread_id: "old-owner",
+			response_id: "resp_old",
+			usage: usage(5),
+		});
+	/** Not a fork, another owner: an old-format event, then a record. */
+	const replacement =
+		line("session_meta", { id: "new-owner" }) +
+		line("turn_context", { model: "gpt-6.2-astra" }) +
+		line("event_msg", {
+			type: "token_count",
+			info: { last_token_usage: usage(7), total_token_usage: usage(7) },
+		}) +
+		line("token_usage_record", {
+			thread_id: "new-owner",
+			response_id: "resp_new",
+			usage: usage(9),
+		}) +
+		line("event_msg", {
+			type: "token_count",
+			info: { last_token_usage: usage(9), total_token_usage: usage(16) },
+		});
+
+	it("gives the same result as a fresh read when the file is replaced mid-update", async () => {
+		const path = join(dir, "rollout.jsonl");
+		const fresh = join(dir, "fresh", "rollout.jsonl");
+		await mkdir(join(dir, "fresh"));
+		await writeFile(fresh, replacement);
+		const expected = summary(
+			await codexTokenReader(nodeFiles).read([join(dir, "fresh")], since),
+		);
+		expect(expected).toEqual([
+			["gpt-6.2-astra", null, 7],
+			["gpt-6.2-astra", JSON.stringify(["codex", "new-owner", "resp_new"]), 9],
+		]);
+
+		// Read sizes from the longest line (shorter ones would be skipped as
+		// over-long) up to the whole file, so each update is replaced after a
+		// first read that ends at a different line.
+		const longest = Math.max(
+			...replacement.split("\n").map((l) => Buffer.byteLength(l) + 1),
+		);
+		for (const chunkBytes of [
+			longest,
+			longest + 60,
+			longest * 2,
+			Buffer.byteLength(replacement),
+		]) {
+			await writeFile(path, original);
+			let replaceAfterFirstChunk = false;
+			const files = {
+				...nodeFiles,
+				listFiles: async () => [path],
+				readLines: async (p: string, offset: number) => {
+					const result = await nodeFiles.readLines(p, offset, chunkBytes);
+					if (replaceAfterFirstChunk) {
+						replaceAfterFirstChunk = false;
+						await writeFile(join(dir, "next.tmp"), replacement);
+						await rename(join(dir, "next.tmp"), path);
+					}
+					return result;
+				},
+			};
+			const reader = codexTokenReader(files);
+			await reader.read([dir], since); // warm: fork state of "old-owner"
+			// Enough new lines that this update needs several reads, so the swap
+			// lands between two of them.
+			await appendFile(
+				path,
+				line("turn_context", { model: "gpt-6.2-sol" }).repeat(40),
+			);
+			replaceAfterFirstChunk = true;
+			expect(
+				summary(await reader.read([dir], since)),
+				`chunk ${chunkBytes}`,
+			).toEqual(expected);
+			expect(summary(await reader.read([dir], since))).toEqual(expected);
+		}
+	});
+
+	it("starts again when the file shrinks between stat and read", async () => {
+		const path = join(dir, "rollout.jsonl");
+		await writeFile(path, original);
+		let shrinkAfterStat = false;
+		const files = {
+			...nodeFiles,
+			stat: async (p: string) => {
+				const result = await nodeFiles.stat(p);
+				if (shrinkAfterStat) {
+					shrinkAfterStat = false;
+					// Same file (same inode), new and shorter content.
+					await writeFile(path, line("session_meta", { id: "new-owner" }));
+				}
+				return result;
+			},
+		};
+		const reader = codexTokenReader(files);
+		expect(summary(await reader.read([dir], since))).toHaveLength(1);
+		await appendFile(path, line("turn_context", { model: "gpt-6.2-sol" }));
+		shrinkAfterStat = true;
+		expect(await reader.read([dir], since)).toEqual([]);
+		expect(await reader.read([dir], since)).toEqual([]);
+	});
+});

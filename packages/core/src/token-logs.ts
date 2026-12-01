@@ -134,7 +134,8 @@ export function parseClaudeTokenLine(line: string): TokenEntry | null {
 			cacheWrite,
 			cacheRead,
 		},
-		key: id === null ? null : `${id}|${requestId ?? ""}`,
+		// A pair, not "id|request": ids may contain any separator.
+		key: id === null ? null : JSON.stringify(["claude", id, requestId]),
 	};
 }
 
@@ -150,13 +151,21 @@ export function claudeTokenEntries(text: string): TokenEntry[] {
 
 /** What earlier lines of one Codex log said. */
 export interface CodexTokenState {
+	/** Whether the file's first `session_meta` has been read. */
+	sawMeta: boolean;
 	/** The file's own session, from its first `session_meta`. */
 	sessionId: string | null;
+	/**
+	 * Whether the file is a fork (`forked_from_id` in its first
+	 * `session_meta`): it starts with a copy of the parent's history.
+	 */
+	isFork: boolean;
 	/** The model of the current turn, from the last `turn_context`; `null` if unknown. */
 	model: string | null;
 	/**
-	 * Whether the file has `token_usage_record` lines. Then they are the source
-	 * and `token_count` events are ignored; older logs have only the events.
+	 * Whether the file has had a well-formed `token_usage_record`. From then
+	 * on records are the source and `token_count` events are ignored; older
+	 * logs have only the events.
 	 */
 	hasRecords: boolean;
 	/** The running total of the last counted `token_count`, to spot repeats. */
@@ -164,7 +173,14 @@ export interface CodexTokenState {
 }
 
 export function newCodexTokenState(): CodexTokenState {
-	return { sessionId: null, model: null, hasRecords: false, lastTotal: null };
+	return {
+		sawMeta: false,
+		sessionId: null,
+		isFork: false,
+		model: null,
+		hasRecords: false,
+		lastTotal: null,
+	};
 }
 
 /** Shown when a Codex log reports tokens before naming a model. */
@@ -196,25 +212,24 @@ function codexCounts(
 
 /**
  * A `token_usage_record` line: one reply's use (`usage`), its
- * `response_id` and the `thread_id` it belongs to. A record of another
- * thread was copied from the parent when this session was forked: Codex
- * writes the parent's history into the new file again, with new
- * timestamps, so it must not count a second time.
+ * `response_id` and the `thread_id` it belongs to, or `null` if malformed.
  */
-function recordEntry(event: Json, state: CodexTokenState): TokenEntry | null {
+function parseRecord(
+	event: Json,
+): { thread: string; at: number; counts: TokenCounts; key: string } | null {
 	const payload = event.payload;
 	if (!isObject(payload)) return null;
 	const thread = idOf(payload.thread_id);
-	if (thread === null || thread !== state.sessionId) return null;
 	const responseId = idOf(payload.response_id);
 	const at = secondsOf(event.timestamp);
 	const counts = codexCounts(payload.usage);
-	if (responseId === null || at === null || counts === null) return null;
+	if (thread === null || responseId === null) return null;
+	if (at === null || counts === null) return null;
 	return {
+		thread,
 		at,
-		model: state.model ?? UNKNOWN_MODEL,
 		counts,
-		key: `codex:${responseId}`,
+		key: JSON.stringify(["codex", thread, responseId]),
 	};
 }
 
@@ -244,8 +259,15 @@ function countEntry(event: Json, state: CodexTokenState): TokenEntry | null {
  * Entries in a stretch of a Codex log. The first `session_meta` names the
  * file's own session; a `turn_context` sets the model for the lines after
  * it. Each reply's use comes from its `token_usage_record` (codex-cli
- * 0.172.0 writes one per reply, before the `token_count` event), or from
- * `token_count` events in logs without records.
+ * 0.172.0 writes one per reply, before the `token_count` event), counted
+ * only for the file's own thread. Logs without records use `token_count`
+ * events instead.
+ *
+ * A forked session's file repeats the parent's history, token events
+ * included, with new timestamps (codex-rs `ForkPersistence::Copied`,
+ * rust-v0.172.0), which would count twice. So a record of another thread
+ * isn't counted, and a fork counts no `token_count` events at all: copied
+ * ones can't be told apart from its own.
  */
 export function codexTokenEntries(
 	text: string,
@@ -265,8 +287,12 @@ export function codexTokenEntries(
 		const event = parseJson(line);
 		if (event === null) continue;
 		if (event.type === "session_meta") {
-			if (state.sessionId === null && isObject(event.payload)) {
+			// Only the first: a fork's copied history can hold the parent's.
+			if (!state.sawMeta && isObject(event.payload)) {
+				state.sawMeta = true;
 				state.sessionId = idOf(event.payload.id);
+				const parent = event.payload.forked_from_id;
+				state.isFork = parent !== undefined && parent !== null;
 			}
 		} else if (event.type === "turn_context") {
 			if (isObject(event.payload)) {
@@ -275,10 +301,17 @@ export function codexTokenEntries(
 				state.model = modelOf(event.payload.model);
 			}
 		} else if (event.type === "token_usage_record") {
+			const record = parseRecord(event);
+			if (record === null) continue;
 			state.hasRecords = true;
-			const entry = recordEntry(event, state);
-			if (entry !== null) entries.push(entry);
-		} else if (!state.hasRecords) {
+			if (record.thread !== state.sessionId) continue;
+			entries.push({
+				at: record.at,
+				model: state.model ?? UNKNOWN_MODEL,
+				counts: record.counts,
+				key: record.key,
+			});
+		} else if (!state.hasRecords && !state.isFork) {
 			const entry = countEntry(event, state);
 			if (entry !== null) entries.push(entry);
 		}

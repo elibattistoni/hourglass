@@ -45,7 +45,7 @@ describe("parseClaudeTokenLine", () => {
 			at: AT_SECONDS,
 			model: "claude-opus-5-5",
 			counts: { input: 3, output: 200, cacheWrite: 1000, cacheRead: 5000 },
-			key: "msg_1|req_1",
+			key: JSON.stringify(["claude", "msg_1", "req_1"]),
 		});
 	});
 
@@ -73,7 +73,7 @@ describe("parseClaudeTokenLine", () => {
 		);
 		expect(
 			parseClaudeTokenLine(claudeLine({}, {}, { requestId: undefined }))?.key,
-		).toBe("msg_1|");
+		).toBe(JSON.stringify(["claude", "msg_1", null]));
 	});
 
 	it.each([
@@ -315,7 +315,7 @@ describe("Claude ids and timestamps", () => {
 		expect(
 			parseClaudeTokenLine(claudeLine({}, {}, { requestId: "r".repeat(201) }))
 				?.key,
-		).toBe("msg_1|");
+		).toBe(JSON.stringify(["claude", "msg_1", null]));
 	});
 
 	it("accepts an explicit offset and rejects a timestamp without one", () => {
@@ -340,11 +340,11 @@ describe("Claude ids and timestamps", () => {
 const SESSION = "01a2337e-aaaa-7000-8000-000000000001";
 const PARENT = "01a23300-bbbb-7000-8000-000000000002";
 
-function sessionMeta(id: string): string {
+function sessionMeta(id: string, extra: Record<string, unknown> = {}): string {
 	return JSON.stringify({
 		timestamp: AT,
 		type: "session_meta",
-		payload: { id, base_instructions: "secret" },
+		payload: { id, base_instructions: "secret", ...extra },
 	});
 }
 
@@ -354,13 +354,14 @@ function record(
 	usage: Usage,
 	thread = SESSION,
 	timestamp = AT,
+	session = thread,
 ): string {
 	return JSON.stringify({
 		timestamp,
 		type: "token_usage_record",
 		payload: {
 			thread_id: thread,
-			session_id: thread,
+			session_id: session,
 			response_id: responseId,
 			usage,
 			thread_token_usage: usage,
@@ -383,13 +384,13 @@ describe("codexTokenEntries with usage records", () => {
 				at: AT_SECONDS,
 				model: "gpt-6.2-sol",
 				counts: { input: 200, output: 50, cacheWrite: 0, cacheRead: 800 },
-				key: "codex:resp_1",
+				key: JSON.stringify(["codex", SESSION, "resp_1"]),
 			},
 			{
 				at: AT_SECONDS,
 				model: "gpt-6.2-sol",
 				counts: { input: 100, output: 20, cacheWrite: 0, cacheRead: 1000 },
-				key: "codex:resp_2",
+				key: JSON.stringify(["codex", SESSION, "resp_2"]),
 			},
 		]);
 	});
@@ -417,7 +418,7 @@ describe("codexTokenEntries with usage records", () => {
 		].join("\n");
 		const entries = codexTokenEntries(text, newCodexTokenState());
 		expect(entries.map((e) => [e.model, e.key, e.counts.output])).toEqual([
-			["gpt-6.2-astra", "codex:resp_c1", 3],
+			["gpt-6.2-astra", JSON.stringify(["codex", SESSION, "resp_c1"]), 3],
 		]);
 	});
 
@@ -463,5 +464,85 @@ describe("codexTokenEntries running totals", () => {
 		].join("\n");
 		const entries = codexTokenEntries(text, newCodexTokenState());
 		expect(entries.map((e) => e.counts.output)).toEqual([50, 20]);
+	});
+});
+
+describe("codexTokenEntries: forks, upgrades and ownership", () => {
+	const outputs = (text: string, state = newCodexTokenState()) =>
+		codexTokenEntries(text, state).map((e) => e.counts.output);
+
+	it("counts only a fork's own records, never copied token_count events", () => {
+		// A fork of a session from before usage records: the copied history has
+		// only token_count events, with new timestamps.
+		const text = [
+			sessionMeta(SESSION, { forked_from_id: PARENT }),
+			turnContext("gpt-6.2-sol"),
+			tokenCount(REPLY_1, TOTAL_1),
+			tokenCount(REPLY_2, TOTAL_2),
+			record("resp_c1", { input_tokens: 9, output_tokens: 3 }),
+		].join("\n");
+		expect(outputs(text)).toEqual([3]);
+	});
+
+	it("keeps the old-format beginning of a session upgraded midway, across reads", () => {
+		const state = newCodexTokenState();
+		const first = outputs(
+			[
+				sessionMeta(SESSION),
+				turnContext("gpt-6.2-sol"),
+				tokenCount(REPLY_1, TOTAL_1),
+			].join("\n"),
+			state,
+		);
+		const second = outputs(
+			[record("resp_2", REPLY_2), tokenCount(REPLY_2, TOTAL_2)].join("\n"),
+			state,
+		);
+		expect([first, second]).toEqual([[50], [20]]);
+	});
+
+	it("doesn't switch to records on a malformed record", () => {
+		const text = [
+			sessionMeta(SESSION),
+			record("", REPLY_1),
+			tokenCount(REPLY_2, TOTAL_2),
+		].join("\n");
+		expect(outputs(text)).toEqual([20]);
+	});
+
+	it("takes only the first session_meta as the owner, even when its id is unusable", () => {
+		const text = [
+			sessionMeta("bad id"),
+			sessionMeta(SESSION),
+			record("resp_1", REPLY_1),
+		].join("\n");
+		expect(outputs(text)).toEqual([]);
+	});
+
+	it("counts a subagent's records by thread, not by its parent's session_id", () => {
+		const text = [
+			sessionMeta(SESSION),
+			record("resp_1", REPLY_1, SESSION, AT, PARENT),
+		].join("\n");
+		expect(outputs(text)).toEqual([50]);
+	});
+
+	it("keys records by thread and response id, and Claude replies by an id pair", () => {
+		const a = codexTokenEntries(
+			[sessionMeta(SESSION), record("resp_1", REPLY_1)].join("\n"),
+			newCodexTokenState(),
+		);
+		const b = codexTokenEntries(
+			[sessionMeta(PARENT), record("resp_1", REPLY_1, PARENT)].join("\n"),
+			newCodexTokenState(),
+		);
+		expect(a[0]?.key).not.toBe(b[0]?.key);
+		const c = parseClaudeTokenLine(
+			claudeLine({}, { id: "a|b" }, { requestId: "c" }),
+		);
+		const d = parseClaudeTokenLine(
+			claudeLine({}, { id: "a" }, { requestId: "b|c" }),
+		);
+		expect(c?.key).not.toBe(d?.key);
 	});
 });

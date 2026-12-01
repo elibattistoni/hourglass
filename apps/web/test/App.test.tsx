@@ -1,0 +1,171 @@
+import { SAMPLE_NOW } from "@ai-usage-monitor/ui/samples";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DemoApp, LiveApp, TICK_MS, viewFromHash } from "../src/App";
+import { FakeSource, usageMessage } from "./fakes";
+
+function setHash(hash: string) {
+	history.replaceState(null, "", hash === "" ? "/" : `/${hash}`);
+}
+
+beforeEach(() => {
+	FakeSource.created = [];
+	vi.stubGlobal("EventSource", FakeSource);
+	vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "Date"] });
+	vi.setSystemTime(SAMPLE_NOW * 1000);
+	setHash("");
+	document.title = "";
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+/** Sends a message on the app's current EventSource. */
+function send(...args: Parameters<typeof usageMessage>) {
+	act(() => FakeSource.latest().send(usageMessage(...args)));
+}
+
+const cardNames = (c: HTMLElement) =>
+	[...c.querySelectorAll(".card h2")].map((h) => h.textContent);
+
+describe("viewFromHash", () => {
+	it.each([
+		["", "glance"],
+		["#", "glance"],
+		["#claude", "claude"],
+		["#codex", "codex"],
+		["#other", "glance"],
+		["#claude/x", "glance"],
+	])("%j → %s", (hash, view) => {
+		expect(viewFromHash(hash)).toBe(view);
+	});
+});
+
+describe("LiveApp", () => {
+	it("connects to /api/events and shows placeholders until the first message", () => {
+		const { container } = render(<LiveApp />);
+		expect(FakeSource.latest().url).toBe("/api/events");
+		expect(screen.getByRole("status").textContent).toBe("Connecting…");
+		expect(container.querySelectorAll(".skel-ring")).toHaveLength(2);
+		expect(document.title).toBe("AI usage");
+	});
+
+	it("shows the data and leads the tab title with a low limit", () => {
+		const { container } = render(<LiveApp />);
+		send();
+		expect(screen.getByRole("status").textContent).toBe("Live");
+		expect(cardNames(container)).toEqual(["Claude", "Codex"]);
+		expect(document.title).toBe("Codex 5h low · AI usage");
+	});
+
+	it("updates relative times every 30 s", () => {
+		const { container } = render(<LiveApp />);
+		send();
+		const age = () => container.querySelector(".age .tip-target")?.textContent;
+		expect(age()).toBe("as of 2 min ago");
+		act(() => {
+			vi.advanceTimersByTime(TICK_MS);
+		});
+		expect(age()).toBe("as of 2 min ago");
+		act(() => {
+			vi.advanceTimersByTime(TICK_MS);
+		});
+		expect(age()).toBe("as of 3 min ago");
+	});
+
+	it("shows the banner when the connection drops after data", () => {
+		const { container } = render(<LiveApp />);
+		send();
+		act(() => FakeSource.latest().fail(true));
+		expect(container.querySelector(".banner")?.textContent).toContain(
+			"Lost connection",
+		);
+		act(() => {
+			vi.advanceTimersByTime(1000);
+		});
+		expect(FakeSource.created).toHaveLength(2);
+		send();
+		expect(container.querySelector(".banner")).toBeNull();
+	});
+
+	it("opens a detail view from Details and names it in the hash", () => {
+		render(<LiveApp />);
+		send();
+		fireEvent.click(screen.getByRole("button", { name: "Details, Codex" }));
+		// jsdom fires hashchange for the new hash.
+		act(() => {
+			dispatchEvent(new HashChangeEvent("hashchange"));
+		});
+		expect(location.hash).toBe("#codex");
+		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+			"Codex usage",
+		);
+	});
+
+	it("opens the detail view named in the hash on load, and Back clears it", () => {
+		setHash("#claude");
+		render(<LiveApp />);
+		send();
+		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+			"Claude usage",
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Back" }));
+		expect(location.hash).toBe("");
+		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+			"AI usage",
+		);
+	});
+
+	it("follows the browser's back and forward through the hash", () => {
+		render(<LiveApp />);
+		send();
+		act(() => {
+			setHash("#codex");
+			dispatchEvent(new HashChangeEvent("hashchange"));
+		});
+		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+			"Codex usage",
+		);
+		act(() => {
+			setHash("");
+			dispatchEvent(new HashChangeEvent("hashchange"));
+		});
+		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+			"AI usage",
+		);
+	});
+
+	it("closes the connection when unmounted", () => {
+		const { unmount } = render(<LiveApp />);
+		const source = FakeSource.latest();
+		unmount();
+		expect(source.closed).toBe(true);
+	});
+});
+
+describe("DemoApp", () => {
+	it("shows fake data without connecting, with tokens in Claude's detail view", () => {
+		setHash("#claude");
+		const { container } = render(<DemoApp />);
+		expect(FakeSource.created).toHaveLength(0);
+		expect(screen.getByRole("status").textContent).toBe("Live");
+		expect(container.querySelectorAll(".tok tbody tr")).toHaveLength(4);
+		expect(container.querySelectorAll(".lim")).toHaveLength(2);
+	});
+
+	it("shows both cards with current-looking reset times", () => {
+		const { container } = render(<DemoApp />);
+		expect(cardNames(container)).toEqual(["Claude", "Codex"]);
+		const resets = [...container.querySelectorAll(".li .wr .tip-target")].map(
+			(el) => el.textContent,
+		);
+		expect(resets).toEqual([
+			"resets in 2h 14m",
+			"resets Wed 16:15",
+			"resets in 1h 25m",
+			"resets Sat 21:15",
+		]);
+		expect(document.title).toBe("Codex 5h low · AI usage");
+	});
+});

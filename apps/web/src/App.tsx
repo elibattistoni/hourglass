@@ -1,0 +1,119 @@
+import type { ToolId } from "@ai-usage-monitor/core";
+import {
+	type Connection,
+	type TokenRow,
+	tabTitle,
+	toolsAt,
+	UsageMonitor,
+	type UsageSnapshot,
+	type View,
+} from "@ai-usage-monitor/ui";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { DEMO_TOKENS, demoSnapshot } from "./demo";
+import { UsageStream } from "./stream";
+
+/** Relative times update this often (docs/ui-design.md, "Numbers and times"). */
+export const TICK_MS = 30_000;
+
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/** The current time in Unix seconds, updated every 30 s and on `bump`. */
+function useNow(bump: unknown): number {
+	const [now, setNow] = useState(nowSeconds);
+	useEffect(() => {
+		const timer = setInterval(() => setNow(nowSeconds()), TICK_MS);
+		return () => clearInterval(timer);
+	}, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `bump` (new data) is the trigger
+	useEffect(() => setNow(nowSeconds()), [bump]);
+	return now;
+}
+
+/** `#claude` and `#codex` name the open detail view, so a reload keeps it. */
+export function viewFromHash(hash: string): View {
+	const id = hash.replace(/^#/, "");
+	return id === "claude" || id === "codex" ? id : "glance";
+}
+
+function useHashView(): [View, (tool: ToolId) => void, () => void] {
+	const [view, setView] = useState(() => viewFromHash(location.hash));
+	// Whether the open detail view was opened here, so Back can go back in
+	// history instead of adding an entry.
+	const openedHere = useRef(false);
+	useEffect(() => {
+		const sync = () => setView(viewFromHash(location.hash));
+		addEventListener("hashchange", sync);
+		return () => removeEventListener("hashchange", sync);
+	}, []);
+	const open = (tool: ToolId) => {
+		openedHere.current = true;
+		location.hash = tool;
+	};
+	const back = () => {
+		if (openedHere.current) {
+			openedHere.current = false;
+			history.back();
+			return;
+		}
+		history.replaceState(null, "", location.pathname + location.search);
+		setView("glance");
+	};
+	return [view, open, back];
+}
+
+interface Source {
+	snapshot: UsageSnapshot | null;
+	connection: Connection;
+	retry: () => void;
+	tokens: Partial<Record<ToolId, readonly TokenRow[]>>;
+}
+
+function useLiveSource(url: string): Source {
+	const [stream] = useState(() => new UsageStream(url));
+	useEffect(() => {
+		stream.start();
+		return () => stream.stop();
+	}, [stream]);
+	const state = useSyncExternalStore(stream.subscribe, stream.getState);
+	return { ...state, retry: stream.retryNow, tokens: {} };
+}
+
+const LIVE: Connection = { state: "live" };
+
+function useDemoSource(): Source {
+	const [snapshot] = useState(() => demoSnapshot(nowSeconds()));
+	return { snapshot, connection: LIVE, retry: () => {}, tokens: DEMO_TOKENS };
+}
+
+function Dashboard({ source }: { source: Source }) {
+	const now = useNow(source.snapshot);
+	const [view, open, back] = useHashView();
+	const title = tabTitle(
+		source.snapshot === null ? null : toolsAt(source.snapshot, now),
+	);
+	useEffect(() => {
+		document.title = title;
+	}, [title]);
+	return (
+		<UsageMonitor
+			snapshot={source.snapshot}
+			connection={source.connection}
+			now={now}
+			view={view}
+			onOpen={open}
+			onBack={back}
+			onRetry={source.retry}
+			tokens={source.tokens}
+		/>
+	);
+}
+
+/** The dashboard fed by the local server's live updates. */
+export function LiveApp({ url = "/api/events" }: { url?: string }) {
+	return <Dashboard source={useLiveSource(url)} />;
+}
+
+/** The dashboard with fake data, for the static demo build. */
+export function DemoApp() {
+	return <Dashboard source={useDemoSource()} />;
+}

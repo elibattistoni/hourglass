@@ -31,7 +31,9 @@ const isPercent = (v: unknown): v is number =>
  * malformed message can't show a false reset or a wrong number:
  * - reset times are `null` or a time a `Date` can hold;
  * - `unavailable` has no numbers;
- * - `reset` is 0% used, 100% left, with a reset time;
+ * - `reset` is 0% used, 100% left, with a reset time at or before `now`
+ *   (when the server made the message), and every other window's reset time
+ *   is after it: so a reset can't show early, nor an old number after one;
  * - otherwise used is 0–100 and left is 100 − used;
  * - `stale` only in stale data, `ok` only in fresh data.
  */
@@ -39,6 +41,7 @@ function parseWindow(
 	value: unknown,
 	kind: WindowKind,
 	toolState: "ok" | "stale",
+	now: number,
 ): QuotaWindow | null {
 	if (!isObject(value)) return null;
 	const { state, usedPercent, leftPercent, resetsAt } = value;
@@ -56,13 +59,13 @@ function parseWindow(
 				resetsAt: null,
 			};
 		case "reset":
-			if (usedPercent !== 0 || leftPercent !== 100 || resetsAt === null) {
-				return null;
-			}
+			if (usedPercent !== 0 || leftPercent !== 100) return null;
+			if (resetsAt === null || resetsAt > now) return null;
 			return { kind, state, usedPercent: 0, leftPercent: 100, resetsAt };
 		case "ok":
 		case "stale": {
 			if (state !== toolState) return null;
+			if (resetsAt !== null && resetsAt <= now) return null;
 			if (!isPercent(usedPercent) || !isNumber(leftPercent)) return null;
 			// Core computes left as 100 − used; allow only rounding error.
 			if (Math.abs(leftPercent - (100 - usedPercent)) > 1e-9) return null;
@@ -73,7 +76,11 @@ function parseWindow(
 	}
 }
 
-function parseUsage(value: unknown, tool: ToolId): ToolUsage | null {
+function parseUsage(
+	value: unknown,
+	tool: ToolId,
+	now: number,
+): ToolUsage | null {
 	if (!isObject(value)) return null;
 	if (value.state === "unavailable") {
 		const reason = value.reason;
@@ -89,7 +96,7 @@ function parseUsage(value: unknown, tool: ToolId): ToolUsage | null {
 	if (!isObject(windows)) return null;
 	const parsed: Partial<Record<WindowKind, QuotaWindow>> = {};
 	for (const kind of WINDOW_KINDS) {
-		const window = parseWindow(windows[kind], kind, value.state);
+		const window = parseWindow(windows[kind], kind, value.state, now);
 		if (window === null) return null;
 		parsed[kind] = window;
 	}
@@ -122,10 +129,10 @@ export function parseUsageMessage(data: string): UsageSnapshot | null {
 	)
 		return null;
 	const claude = isObject(json.tools.claude)
-		? parseUsage(json.tools.claude.usage, "claude")
+		? parseUsage(json.tools.claude.usage, "claude", json.generatedAt)
 		: null;
 	const codex = isObject(json.tools.codex)
-		? parseUsage(json.tools.codex.usage, "codex")
+		? parseUsage(json.tools.codex.usage, "codex", json.generatedAt)
 		: null;
 	if (claude === null || codex === null) return null;
 	return { generatedAt: json.generatedAt, tools: { claude, codex } };

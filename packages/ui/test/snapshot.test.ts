@@ -161,6 +161,25 @@ describe("parseUsageMessage", () => {
 				claudeWindow(m, "fiveHour").state = "stale";
 			},
 		],
+		// "reset" means the reset time had passed when the server made the
+		// message, and only then (Codex review, PR #8).
+		[
+			"a reset that hasn't happened yet",
+			(m) => {
+				Object.assign(claudeWindow(m, "fiveHour"), {
+					state: "reset",
+					usedPercent: 0,
+					leftPercent: 100,
+					resetsAt: (m.generatedAt as number) + 3600,
+				});
+			},
+		],
+		[
+			"a normal window whose reset time has already passed",
+			(m) => {
+				claudeWindow(m, "fiveHour").resetsAt = m.generatedAt as number;
+			},
+		],
 	])("rejects a message with %s", (_, change) => {
 		const m = message();
 		change(m);
@@ -195,5 +214,20 @@ describe("parseUsageMessage, consistent values", () => {
 				}),
 			),
 		).toEqual(half);
+	});
+});
+
+describe("parseUsageMessage, reset times", () => {
+	it("accepts a reset exactly at the message time", () => {
+		const m = message();
+		Object.assign(claudeWindow(m, "fiveHour"), {
+			state: "reset",
+			usedPercent: 0,
+			leftPercent: 100,
+			resetsAt: m.generatedAt as number,
+		});
+		expect(parseUsageMessage(JSON.stringify(m))?.tools.claude).toMatchObject({
+			windows: { fiveHour: { state: "reset" } },
+		});
 	});
 });

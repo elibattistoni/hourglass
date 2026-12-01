@@ -13,6 +13,7 @@ import {
 	readClaudeUsage,
 	serializeClaudeSnapshot,
 	snapshotDirFrom,
+	toToolUsage,
 } from "../src/index.js";
 import { nodeFiles } from "../src/node.js";
 
@@ -91,6 +92,32 @@ describe("quotaFromStatusLine", () => {
 		const limits = { five_hour: { used_percentage: 5, resets_at: "soon" } };
 		expect(quotaFromStatusLine(payload(limits), T_12_00)?.windows).toEqual({
 			fiveHour: { usedPercent: 5, resetsAt: null },
+		});
+	});
+
+	it.each([1e20, -1e20])(
+		"treats an impossible reset time (%s) as unknown",
+		(resetsAt) => {
+			const limits = {
+				five_hour: { used_percentage: 80, resets_at: resetsAt },
+			};
+			expect(quotaFromStatusLine(payload(limits), T_12_00)?.windows).toEqual({
+				fiveHour: { usedPercent: 80, resetsAt: null },
+			});
+		},
+	);
+
+	it("keeps 80% used, not a reset, for an impossible past reset time", () => {
+		const limits = { five_hour: { used_percentage: 80, resets_at: -1e20 } };
+		const quota = quotaFromStatusLine(payload(limits), T_12_00);
+		expect(quota).not.toBeNull();
+		const usage = toToolUsage("claude", quota ?? "no-quota-data", T_12_00);
+		expect(usage.state !== "unavailable" && usage.windows.fiveHour).toEqual({
+			kind: "fiveHour",
+			state: "ok",
+			usedPercent: 80,
+			leftPercent: 20,
+			resetsAt: null,
 		});
 	});
 

@@ -10,7 +10,7 @@ only to show the rules.
 - **Answer one question in a second:** how much of each limit is used, and when does it reset?
 - **Both limits always in the same place and the same shape.** No number whose meaning changes.
 - **Summary first, detail one click away.** Nothing important is only in the detail view.
-- **Never show less used than there is.** Rounding, stale data and resets err on the safe side, like
+- **Never show less used than there is** (beyond floating-point noise, see "Numbers and times"). Rounding, stale data and resets err on the safe side, like
   the core model does.
 - **Say why when there's no number**, and what to do about it.
 - **Colour is never the only signal.** Every level and state also has a word.
@@ -108,12 +108,12 @@ detail view is the same as on the dashboard, in one column.
 
 | Rule | Decision | Examples |
 |---|---|---|
-| Percentage used | **Round up** to a whole number, so it never shows less used than there is. `0%` only for exactly 0; anything above 0 and below 1 shows `1%`. From 1 up, a value within a few floating-point steps of a whole number counts as that number (noise, not usage); anything further away rounds up, so a tiny fraction above a threshold still triggers the level. Implemented as `shownUsedPercent` in `packages/core/src/display.ts` (takes the normalized 0–100 value); the status line uses it too. | 40.2 → `41%`, 0.4 → `1%`, 1e-7 → `1%`, 74.0000001 → `75%` (Low), 99.1 → `100%`, 57.00000000000001 → `57%` |
+| Percentage used | **Round up** to a whole number, so it doesn't show less used than there is. `0%` only for exactly 0; anything above 0 and below 1 shows `1%`. One deliberate exception: from 1 up, a value within `4 × Number.EPSILON × n` of a whole number `n` shows as `n`, because it can't be told apart from floating-point noise (so `74.00000000000001` shows 74%). Anything further away rounds up, so a real fraction above a threshold still triggers the level. Use the shared helper `shownUsedPercent` (`packages/core/src/display.ts`, takes the normalized 0–100 value) rather than re-implementing it; the status line uses it too. | 40.2 → `41%`, 0.4 → `1%`, 1e-7 → `1%`, 74.0000001 → `75%` (Low), 99.1 → `100%`, 57.00000000000001 → `57%` |
 | Percentage left (detail only) | `100 −` the shown percentage used, so the two always add up to 100. | 41% used → `59% left` |
 | Levels | From the **shown** percentage used: from 75 **low** (amber, `Low`), from 90 **critical** (red, `Almost out`), 100 is `Limit reached` (red). | 74 → normal, 75 → low, 90 → critical |
 | Reset under 24 h | Relative, hours and whole minutes. The cutoffs here and below are **elapsed time** (seconds between now and the reset), not calendar days. | `resets in 2h 14m`, `in 2h`, `in 42m`, `in <1m`; 1 s before 24 h: `resets in 23h 59m` |
 | Reset from 24 h | Weekday and time (24-hour clock); the date is added from 6 days away, so the same weekday next week isn't ambiguous. | From Tue 1 Dec 13:15: exactly 24 h → `resets Wed 13:15`; 5d 19h 45m → `resets Mon 09:00`; 1 s before 6 days → `resets Mon 13:14`; exactly 6 days → `resets Mon 7 Dec 13:15` |
-| Reset unknown | `resetsAt` is `null`, or a timestamp JavaScript can't turn into a date (the parsers accept any finite number, e.g. `1e20`). | `reset time unknown` |
+| Reset unknown | `resetsAt` is `null`. Core's parsers already turn a reset time a JavaScript `Date` can't hold (beyond ±8.64e12 s, e.g. `1e20` or `-1e20`) into `null`, **before** deciding whether a window has reset, so such a value can't show `NaN` or a false reset. The UI does the same check wherever it formats a time (cards, detail, tooltips). | `reset time unknown` |
 | Dates in the detail view | `today` and `tomorrow` by name, else weekday, day and month. `today`/`tomorrow` compare **local calendar dates**; durations use the difference in seconds. Both take the **same current time** as a parameter (the mockup uses a fixed sample time), so they can't disagree after midnight. | `today, 14:40`, `tomorrow, 16:00`, `Sat 5 Dec, 21:12` |
 | Data age | `just now` under a minute, then minutes, hours, days. | `as of 2 min ago`, `as of 3 h ago` |
 | Exact times | Every relative time (reset, data age) shows the exact one in a tooltip on hover **and on keyboard focus** (a plain `title` isn't reachable by keyboard). The detail view also prints the exact reset date, for touch screens. | `Wednesday 2 December 2026, 16:00` |

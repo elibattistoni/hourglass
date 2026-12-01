@@ -922,6 +922,9 @@ dl.facts dd {
 	const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 	const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ESCAPES[c]);
 
+	// Same as isTimestamp in packages/core/src/guards.ts: a Unix time a Date can hold.
+	const isTimestamp = (t) => typeof t === "number" && Number.isFinite(t) && Math.abs(t) <= 8.64e12;
+
 	// ---- Mirrors packages/core toToolUsage (stale after 1 h) ----
 	function toolUsage(tool, reading, now) {
 		if (typeof reading === "string") return { tool, state: "unavailable", reason: reading };
@@ -930,11 +933,13 @@ dl.facts dd {
 		const win = (kind) => {
 			const r = reading.windows[kind];
 			if (!r) return { kind, state: "unavailable", usedPercent: null, leftPercent: null, resetsAt: null };
-			if (r.resetsAt !== null && r.resetsAt <= now) {
-				return { kind, state: "reset", usedPercent: 0, leftPercent: 100, resetsAt: r.resetsAt };
+			// Core's parsers turn an impossible reset time into null before this check.
+			const resetsAt = isTimestamp(r.resetsAt) ? r.resetsAt : null;
+			if (resetsAt !== null && resetsAt <= now) {
+				return { kind, state: "reset", usedPercent: 0, leftPercent: 100, resetsAt };
 			}
 			const used = Math.min(100, Math.max(0, r.usedPercent));
-			return { kind, state: stale ? "stale" : "ok", usedPercent: used, leftPercent: 100 - used, resetsAt: r.resetsAt };
+			return { kind, state: stale ? "stale" : "ok", usedPercent: used, leftPercent: 100 - used, resetsAt };
 		};
 		return {
 			tool,
@@ -991,7 +996,7 @@ dl.facts dd {
 		return h ? `in ${d}d ${h}h` : `in ${d}d`;
 	}
 	function resetText(t, now) {
-		if (t === null) return "reset time unknown";
+		if (!isTimestamp(t)) return "reset time unknown";
 		const s = t - now;
 		if (s <= 0) return `reset at ${hhmm(t)}`;
 		if (s < 86400) return `resets ${inDuration(s)}`;
@@ -1414,6 +1419,8 @@ dl.facts dd {
 			...resets.map((s) => [s % 60 ? `${s} s` : s < dd ? inDuration(s).slice(3) : `${Math.floor(s / dd)}d ${Math.floor((s % dd) / h)}h`, resetText(NOW + s, NOW)]),
 			["passed 35 min ago", resetText(NOW - 35 * m, NOW)],
 			["unknown", resetText(null, NOW)],
+			["1e20 (impossible)", resetText(1e20, NOW)],
+			["-1e20 (impossible)", resetText(-1e20, NOW)],
 		],
 	);
 	table("Data age", ["Age", "Shown"], [20, 2 * m, 59 * m, 3 * h, 26 * h].map((a) => [`${a} s`, `as of ${ageText(a)}`]));

@@ -277,16 +277,46 @@ describe("UsageStream", () => {
 		});
 	});
 
-	it("a timed-out refresh doesn't end a later one early", () => {
+	it("a refresh started while another is pending gets its own full wait", () => {
+		const { stream } = started();
+		FakeSource.latest().send(usageMessage());
+		stream.refresh(); // first, never answered
+		vi.advanceTimersByTime(REFRESH_TIMEOUT_MS - 1000);
+		stream.refresh(); // second, while the first is still pending
+		vi.advanceTimersByTime(1000); // the first one's deadline
+		expect(stream.getState().refreshing).toBe(true);
+		vi.advanceTimersByTime(REFRESH_TIMEOUT_MS - 1001);
+		expect(stream.getState().refreshing).toBe(true);
+		vi.advanceTimersByTime(1); // the second one's deadline
+		expect(stream.getState().refreshing).toBe(false);
+	});
+
+	it("stop ends a pending refresh", () => {
 		const { stream } = started();
 		FakeSource.latest().send(usageMessage());
 		stream.refresh();
-		FakeSource.latest().send(usageMessage());
-		vi.advanceTimersByTime(REFRESH_TIMEOUT_MS - 1000);
-		stream.refresh();
-		vi.advanceTimersByTime(1000);
-		expect(stream.getState().refreshing).toBe(true);
 		stream.stop();
+		expect(stream.getState().refreshing).toBe(false);
+	});
+
+	it("a refresh started by a listener on a failed one still times out", () => {
+		// The error handler used to clear the timer after notifying listeners,
+		// cancelling the new refresh's timer (Codex review, PR #8).
+		const { stream } = started();
+		FakeSource.latest().send(usageMessage());
+		stream.refresh();
+		let retried = false;
+		stream.subscribe(() => {
+			const { connection } = stream.getState();
+			if (!retried && connection.state === "disconnected") {
+				retried = true;
+				stream.refresh();
+			}
+		});
+		FakeSource.latest().fail(true);
+		expect(retried).toBe(true);
+		expect(stream.getState().refreshing).toBe(true);
+		vi.advanceTimersByTime(REFRESH_TIMEOUT_MS);
 		expect(stream.getState().refreshing).toBe(false);
 	});
 

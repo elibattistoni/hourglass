@@ -189,6 +189,9 @@ export class UsageStream {
 			this.endRefresh();
 			return;
 		}
+		// Before notifying: a listener may start a new refresh, whose timer
+		// must survive.
+		this.clearRefreshTimer();
 		this.update({
 			connection: {
 				state: "disconnected",
@@ -197,7 +200,6 @@ export class UsageStream {
 			},
 			refreshing: false,
 		});
-		this.clearRefreshTimer();
 	}
 
 	/** Stops waiting for a refresh's answer. */

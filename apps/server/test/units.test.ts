@@ -205,6 +205,51 @@ describe("usageReader tokens", () => {
 		expect(second.tools.codex.tokens).toEqual([]);
 	});
 
+	it("sends Codex tokens by model from its session logs", async () => {
+		const codexHome = join(dir, "codex");
+		const logDir = join(codexHome, "sessions", "2026", "11", "30");
+		await mkdir(logDir, { recursive: true });
+		const at = new Date((NOW - 3600) * 1000).toISOString();
+		const usage = (output: number) => ({
+			input_tokens: 1000,
+			cached_input_tokens: 900,
+			output_tokens: output,
+		});
+		const line = (type: string, payload: unknown) =>
+			JSON.stringify({ timestamp: at, type, payload });
+		await writeFile(
+			join(logDir, "rollout-a.jsonl"),
+			`${[
+				line("session_meta", { id: "thread-1" }),
+				line("turn_context", { model: "gpt-6.2-sol" }),
+				line("token_usage_record", {
+					thread_id: "thread-1",
+					response_id: "resp_1",
+					usage: usage(40),
+				}),
+				line("token_usage_record", {
+					thread_id: "thread-1",
+					response_id: "resp_2",
+					usage: usage(60),
+				}),
+			].join("\n")}\n`,
+		);
+		const payload = await usageReader({
+			files: nodeFiles,
+			snapshotDir: join(dir, "none"),
+			codexHome,
+			claudeProjectsDir: join(dir, "none"),
+		})(NOW);
+		expect(payload.tools.codex.tokens).toEqual([
+			{
+				model: "gpt-6.2-sol",
+				today: { input: 200, output: 100, cacheWrite: 0, cacheRead: 1800 },
+				week: { input: 200, output: 100, cacheWrite: 0, cacheRead: 1800 },
+			},
+		]);
+		expect(payload.tools.claude.tokens).toEqual([]);
+	});
+
 	it("sends null tokens when the logs can't be read, and still the quota", async () => {
 		const snapshotDir = join(dir, "cache");
 		await mkdir(snapshotDir);

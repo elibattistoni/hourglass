@@ -37,10 +37,10 @@ try {
 		port,
 		readUsage: () => readUsage(Math.floor(Date.now() / 1000)),
 		webRoot: existsSync(webDist) ? webDist : null,
-		// Claude Code's own logs aren't watched: they change several times a
-		// second while it replies, and every update re-reads all Codex logs.
-		// The status-line snapshot changes after each reply, which is enough
-		// to refresh the token counts too; the 30 s refresh does the rest.
+		// Claude Code's own logs aren't watched (yet): they change several
+		// times a second while it replies. The status-line snapshot changes
+		// after each reply, which is enough to refresh the token counts too;
+		// the 30 s refresh does the rest.
 		watchTargets: [
 			{ path: sources.snapshotDir, recursive: false },
 			{ path: `${sources.codexHome}/sessions`, recursive: true },

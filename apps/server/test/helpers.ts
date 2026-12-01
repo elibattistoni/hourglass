@@ -69,8 +69,10 @@ export async function openEvents(port: number): Promise<EventStream> {
 		signal: controller.signal,
 	});
 	// A browser's EventSource rejects any other type, so the tests must too.
+	// Only the MIME type itself counts, without parameters like charset.
 	const type = response.headers.get("content-type") ?? "";
-	if (response.status === 200 && !type.startsWith("text/event-stream")) {
+	const essence = type.split(";")[0]?.trim().toLowerCase();
+	if (response.status === 200 && essence !== "text/event-stream") {
 		controller.abort();
 		throw new Error(`event stream served as ${type}`);
 	}

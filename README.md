@@ -172,27 +172,37 @@ estimates.
 - **Codex** counts cached input inside `input_tokens`; core splits it out to match Claude's counts.
   The model comes from the last `turn_context` before a reply (`unknown` before the first, or when
   its name can't be shown). codex-cli 0.172.0 writes a `token_usage_record` per reply (`usage`,
-  `response_id`, `thread_id`); these are the source, keyed by `response_id`. In real logs they
-  match the `token_count` events exactly (571 replies, same output total).
+  `response_id`, `thread_id`); these are the source, keyed by thread and `response_id`. In real
+  logs they match the `token_count` events exactly (571 replies, same output total). The file's
+  owner is its **first** `session_meta` (Codex writes the new file's own header first, also for
+  subagents; resume appends to the same file; archive moves it).
 - **Codex forks:** a forked session's file gets the parent's history again, token records
   included, with new timestamps (codex-rs `core/src/session/mod.rs`, `ForkPersistence::Copied`,
   rust-v0.172.0). Without care that usage would count twice, under "Today". Only records whose
-  `thread_id` is the file's own session (its first `session_meta`) count. The fixture is built from
-  the source, not a real fork.
+  `thread_id` is the file's own session count, and a fork (`forked_from_id` in its first
+  `session_meta`) counts no `token_count` events at all, since copied ones can't be told apart from
+  its own. The fixtures are built from the source, not a real fork.
 - **Older Codex logs** (no records) use `token_count` events: `last_token_usage` per reply, and an
   event whose `total_token_usage` equals the previous one in the file is a repeat (6 of 538 in real
-  logs). A fork of such a session can still count the parent twice.
+  logs). A session upgraded midway keeps its old-format beginning; the switch to records happens
+  only on a well-formed record, so a malformed one can't silence the rest of the file. A fork made
+  by a Codex version without records counts nothing (better than counting the parent twice).
 - **Strict input:** timestamps must carry an offset (`Z` or `±hh:mm`), otherwise `Date.parse`
   would guess local time; ids are printable ASCII up to 200 characters (kept only in memory, to spot
-  repeats); one reply's counts are at most 1 billion each; a Codex running total may be any safe
+  repeats; keys are id pairs, so a separator inside an id can't merge two replies); one reply's
+  counts are at most 1 billion each; a Codex running total may be any safe
   integer (it grows with every reply). The UI accepts at most 100 models and counts up to 1e13, so
   its sums stay exact.
 - **Reading:** `TokenLogReader` keeps what it parsed between calls. A file not modified since Monday
   is skipped unread; an unchanged file isn't read again; a grown one is read from the end of the
   last complete line, in reads of at most 8 MB (a line still being written waits; a single line
-  over 8 MB, e.g. a huge tool output, is skipped). A file that got smaller, or another file moved
-  to the same path (new device/inode, also checked on the read itself), is read from the start.
-  Entries up to an hour before Monday are kept so a reply's copies across Monday 00:00 still merge.
+  over 8 MB, e.g. a huge tool output, is skipped). A file that got smaller, was rewritten at the
+  same size (same size, new modification time), or was replaced by another file at the same path
+  (new device/inode) is read from the start; a file replaced during the read is read once more,
+  and if it is replaced again the read fails. Entries up to an hour before Monday are kept, and
+  files written in that hour are read, so a reply's copies across Monday 00:00 still merge.
+  Entries dated more than 5 min in the future are dropped while reading, and never merged into a
+  reply's counts.
   On the real logs (109 MB Claude, 26 MB Codex) the first read takes ~230 ms, later ones 1–3 ms.
   Calls run one at a time.
 - **Read errors:** a file that disappears (deleted, or archived since listing) is skipped; any
@@ -202,7 +212,10 @@ estimates.
   it, so a log restored from a backup with an old date, or a clock jump just before Monday, can be
   left out. Like the quota readers, the reader doesn't defend against a folder inside the log
   folders being swapped for a link between listing and reading: that needs write access to your
-  own home folder.
+  own home folder. A file rewritten in place that grows past its old size before the next read keeps
+  its old start (logs are only ever appended to). A single line over 8 MB that is still being
+  written is scanned again on each read until its end arrives (both tools write a line at once).
+  In old-format Codex logs a future-dated repeat can hide the next real event.
 - **The server doesn't watch `~/.claude/projects`:** Claude Code writes to it several times a
   second while replying, and every update re-reads all Codex logs for the quota. Token counts
   refresh with the status-line snapshot (after each Claude Code reply), Codex log changes and the

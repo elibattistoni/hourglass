@@ -18,6 +18,12 @@ type ToolJson = { usage: Record<string, unknown> };
 const tools = (m: Record<string, unknown>) =>
 	m.tools as { claude: ToolJson; codex?: ToolJson };
 
+/** Claude's window of `kind` in a message (a valid `ok` reading). */
+const claudeWindow = (m: Record<string, unknown>, kind: string) =>
+	(tools(m).claude.usage.windows as Record<string, Record<string, unknown>>)[
+		kind
+	] as Record<string, unknown>;
+
 describe("parseUsageMessage", () => {
 	it("keeps both tools' usage and drops the glance field", () => {
 		const parsed = parseUsageMessage(JSON.stringify(message()));
@@ -91,6 +97,70 @@ describe("parseUsageMessage", () => {
 				(w.fiveHour as Record<string, unknown>).state = "full";
 			},
 		],
+		// Values a Date can't hold, or that break the model's own rules, would
+		// show as a false reset or a wrong number (Codex review, PR #8).
+		[
+			"a reset time a Date can't hold",
+			(m) => {
+				claudeWindow(m, "fiveHour").resetsAt = -1e20;
+			},
+		],
+		[
+			"a far-future reset time",
+			(m) => {
+				claudeWindow(m, "weekly").resetsAt = 1e20;
+			},
+		],
+		[
+			"a capture time a Date can't hold",
+			(m) => (tools(m).claude.usage.capturedAt = 1e20),
+		],
+		["a negative data age", (m) => (tools(m).claude.usage.ageSeconds = -5)],
+		[
+			"a percentage above 100",
+			(m) => {
+				const w = claudeWindow(m, "fiveHour");
+				w.usedPercent = 120;
+				w.leftPercent = -20;
+			},
+		],
+		[
+			"used and left that don't add up to 100",
+			(m) => {
+				claudeWindow(m, "fiveHour").leftPercent = 50;
+			},
+		],
+		[
+			"a reset window with usage above 0",
+			(m) => {
+				const w = claudeWindow(m, "fiveHour");
+				w.state = "reset";
+			},
+		],
+		[
+			"a reset window without a reset time",
+			(m) => {
+				const w = claudeWindow(m, "fiveHour");
+				Object.assign(w, {
+					state: "reset",
+					usedPercent: 0,
+					leftPercent: 100,
+					resetsAt: null,
+				});
+			},
+		],
+		[
+			"an unavailable window with numbers",
+			(m) => {
+				claudeWindow(m, "fiveHour").state = "unavailable";
+			},
+		],
+		[
+			"a stale window in fresh data",
+			(m) => {
+				claudeWindow(m, "fiveHour").state = "stale";
+			},
+		],
 	])("rejects a message with %s", (_, change) => {
 		const m = message();
 		change(m);
@@ -99,5 +169,31 @@ describe("parseUsageMessage", () => {
 
 	it.each(["", "not json", "null", "[]", '"text"'])("rejects %j", (data) => {
 		expect(parseUsageMessage(data)).toBeNull();
+	});
+});
+
+describe("parseUsageMessage, consistent values", () => {
+	it("accepts reset, stale and unavailable windows that follow the model", () => {
+		const s = sampleSnapshot("codexReset", "codexStaleLow");
+		const m = {
+			generatedAt: s.generatedAt,
+			tools: {
+				claude: { usage: s.tools.claude },
+				codex: { usage: s.tools.codex },
+			},
+		};
+		expect(parseUsageMessage(JSON.stringify(m))).toEqual(s);
+		const half = sampleSnapshot("claudeOk", "codexHalf");
+		expect(
+			parseUsageMessage(
+				JSON.stringify({
+					generatedAt: half.generatedAt,
+					tools: {
+						claude: { usage: half.tools.claude },
+						codex: { usage: half.tools.codex },
+					},
+				}),
+			),
+		).toEqual(half);
 	});
 });

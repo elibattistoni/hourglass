@@ -65,6 +65,20 @@ describe("UsageStream", () => {
 		expect(stream.getState().snapshot).toBe(good);
 	});
 
+	it("keeps the last good data when a message has an impossible reset time", () => {
+		const { stream } = started();
+		const source = FakeSource.latest();
+		source.send(usageMessage());
+		const good = stream.getState().snapshot;
+		const bad = JSON.parse(usageMessage());
+		bad.tools.claude.usage.windows.fiveHour.resetsAt = -1e20;
+		source.send(JSON.stringify(bad));
+		expect(stream.getState().snapshot).toBe(good);
+		expect(stream.getState().snapshot?.tools.claude).toMatchObject({
+			windows: { fiveHour: { state: "ok", usedPercent: 9 } },
+		});
+	});
+
 	it("suggests starting the server after 10 s without data", () => {
 		const { stream } = started();
 		vi.advanceTimersByTime(SLOW_AFTER_MS - 1);

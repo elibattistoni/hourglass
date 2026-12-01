@@ -281,6 +281,19 @@ describe("static files", () => {
 		expect(res.body).not.toContain("SECRET");
 	});
 
+	it("doesn't serve a hidden file through a link inside the folder", async () => {
+		await symlink(join(web, ".env"), join(web, "env.txt"));
+		await mkdir(join(web, ".hidden"));
+		await writeFile(join(web, ".hidden", "x.txt"), "SECRET=2");
+		await symlink(join(web, ".hidden"), join(web, "shown"));
+		const { port } = await start({ webRoot: web });
+		for (const path of ["/env.txt", "/shown/x.txt"]) {
+			const res = await request(port, path);
+			expect(res.status, path).toBe(404);
+			expect(res.body, path).not.toContain("SECRET");
+		}
+	});
+
 	it("doesn't follow a link that leads outside the folder", async () => {
 		await symlink(join(dir, "outside.txt"), join(web, "link.txt"));
 		await symlink(dir, join(web, "linked-dir"));

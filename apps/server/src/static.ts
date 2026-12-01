@@ -70,6 +70,9 @@ export async function serveStatic(
 			realpath(path),
 		]);
 		if (!realFile.startsWith(realRoot + sep)) return notFound();
+		// Same hidden-file rule for where a link inside the build leads.
+		const inside = realFile.slice(realRoot.length + 1).split(sep);
+		if (inside.some((segment) => segment.startsWith("."))) return notFound();
 		const file = await open(
 			realFile,
 			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,

@@ -9,7 +9,7 @@ import {
 	type UsageSnapshot,
 	type View,
 } from "@ai-usage-monitor/ui";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { DEMO_TOKENS, demoSnapshot } from "./demo";
 import { UsageStream } from "./stream";
 import { applyTheme, browserStorage, loadTheme, saveTheme } from "./theme";
@@ -37,27 +37,47 @@ export function viewFromHash(hash: string): View {
 	return id === "claude" || id === "codex" ? id : "glance";
 }
 
+/** Marks a history entry whose detail view was opened from the cards. */
+const OPENED_FROM_CARDS = "ai-usage-monitor:opened-from-cards";
+
+function openedFromCards(): boolean {
+	const state: unknown = history.state;
+	return (
+		typeof state === "object" &&
+		state !== null &&
+		(state as Record<string, unknown>)[OPENED_FROM_CARDS] === true
+	);
+}
+
+/**
+ * The open view, from the URL hash. Opening a detail view adds a history
+ * entry that remembers it was opened from the cards, so Back can go back to
+ * them without touching other entries; a detail view reached any other way
+ * (a typed or bookmarked URL, a hash change) gets a new cards entry instead.
+ * Each entry carries its own origin, so the browser's Back and Forward can't
+ * confuse it.
+ */
 function useHashView(): [View, (tool: ToolId) => void, () => void] {
 	const [view, setView] = useState(() => viewFromHash(location.hash));
-	// Whether the open detail view was opened here, so Back can go back in
-	// history instead of adding an entry.
-	const openedHere = useRef(false);
 	useEffect(() => {
 		const sync = () => setView(viewFromHash(location.hash));
 		addEventListener("hashchange", sync);
-		return () => removeEventListener("hashchange", sync);
+		addEventListener("popstate", sync);
+		return () => {
+			removeEventListener("hashchange", sync);
+			removeEventListener("popstate", sync);
+		};
 	}, []);
 	const open = (tool: ToolId) => {
-		openedHere.current = true;
-		location.hash = tool;
+		history.pushState({ [OPENED_FROM_CARDS]: true }, "", `#${tool}`);
+		setView(tool);
 	};
 	const back = () => {
-		if (openedHere.current) {
-			openedHere.current = false;
+		if (openedFromCards()) {
 			history.back();
 			return;
 		}
-		history.replaceState(null, "", location.pathname + location.search);
+		history.pushState(null, "", location.pathname + location.search);
 		setView("glance");
 	};
 	return [view, open, back];

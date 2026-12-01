@@ -141,6 +141,68 @@ describe("LiveApp", () => {
 		);
 	});
 
+	describe("browser history (Codex review, PR #8)", () => {
+		/** Runs a navigation, then lets jsdom's history traversal finish. */
+		async function nav(step: () => void) {
+			await act(async () => {
+				step();
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			});
+		}
+		const title = () => screen.getByRole("heading", { level: 1 }).textContent;
+		const backButton = () => screen.getByRole("button", { name: "Back" });
+
+		beforeEach(() => {
+			// jsdom traverses history on real timers.
+			vi.useRealTimers();
+		});
+
+		it("keeps the detail entry through Back, Forward and Back again", async () => {
+			render(<LiveApp />);
+			send();
+			await nav(() =>
+				fireEvent.click(screen.getByRole("button", { name: "Details, Codex" })),
+			);
+			expect(location.hash).toBe("#codex");
+			await nav(() => fireEvent.click(backButton()));
+			expect(title()).toBe("Usage limits");
+			await nav(() => history.forward());
+			expect(title()).toBe("Codex usage");
+			await nav(() => fireEvent.click(backButton()));
+			expect(title()).toBe("Usage limits");
+			// The Codex entry is still there for the browser's Forward.
+			await nav(() => history.forward());
+			expect(location.hash).toBe("#codex");
+			expect(title()).toBe("Codex usage");
+		});
+
+		it("goes to the cards, not an earlier detail view, after the hash changed", async () => {
+			render(<LiveApp />);
+			send();
+			await nav(() =>
+				fireEvent.click(screen.getByRole("button", { name: "Details, Codex" })),
+			);
+			await nav(() => {
+				location.hash = "claude";
+			});
+			expect(title()).toBe("Claude Code usage");
+			await nav(() => fireEvent.click(backButton()));
+			expect(title()).toBe("Usage limits");
+			expect(location.hash).toBe("");
+		});
+
+		it("adds an entry when Back starts from a detail view opened by URL", async () => {
+			setHash("#claude");
+			render(<LiveApp />);
+			send();
+			await nav(() => fireEvent.click(backButton()));
+			expect(title()).toBe("Usage limits");
+			// The browser's Back still returns to the detail view.
+			await nav(() => history.back());
+			expect(title()).toBe("Claude Code usage");
+		});
+	});
+
 	it("Refresh opens a new connection for fresh numbers", () => {
 		const { container } = render(<LiveApp />);
 		send();

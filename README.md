@@ -244,9 +244,9 @@ pnpm --filter @ai-usage-monitor/web build:demo # static demo with fake data in a
 ```
 
 With `pnpm dev`, `http://127.0.0.1:5173/gallery.html` shows every state at the mockup's widths, in
-light and dark (dev only, not in the build). The card layout has changed since the mockup
-(`docs/ui-design.md`, "Changes after the implementation review"), so the gallery is the reference
-now.
+light and dark (dev only, not in the build). The cards changed from rings to bars after the design
+reviews (`docs/ui-design.md`, "Review history"), so the gallery, not `docs/ui-mockup.html`, is the
+visual reference now.
 
 How it works:
 
@@ -260,13 +260,18 @@ How it works:
   4, 8, 16, then every 30 s, back to 1 s after a message. `Retry now` connects at once.
 - **Navigation:** `#claude` / `#codex` name the open detail view. Opening one moves focus to `Back`;
   `Back` returns focus to that tool's `Details` button.
-- **Tooltips:** relative times show the exact time on hover and keyboard focus (`Tip`), shifted
-  sideways to stay inside the window.
-- **Refresh:** the button in the glance header opens a new connection (`UsageStream.refresh`), so
-  the server reads the sources again and answers at once; `refreshing` spins the icon until the
-  answer arrives. It can't get numbers newer than the files hold. In demo mode it rebuilds the fake
-  data.
-- **Theme:** `System | Light | Dark` (monitor, sun and moon icons) in the glance header. `apps/web/src/theme.ts` saves the choice
+- **Tooltips:** relative times and compact token counts show the exact value on hover and keyboard
+  focus (`Tip`), shifted sideways to stay inside the window. Closed tooltips are `display: none`, so
+  they can't widen a narrow page. The header icons show their names through `[data-label]` (CSS).
+- **Re-read local data:** the circular-arrow button opens a new connection
+  (`UsageStream.refresh`), so the server reads the sources again and answers at once; `refreshing`
+  spins the icon until the answer arrives. It can't get numbers newer than the files hold, nor make
+  the capture time newer. In demo mode it rebuilds the fake data.
+- **Tokens:** `UsageMonitor` takes `tokens` per tool. A tool missing from it shows "Token counts are
+  unavailable in this version" (the live app, until the core task exists); an empty list, "No token
+  counts yet".
+- **Theme:** `System | Light | Dark` (monitor, sun and moon icons) in the glance header.
+  `apps/web/src/theme.ts` saves the choice
   in `localStorage` (`ai-usage-monitor:theme`; nothing saved for System) and sets `data-theme` on
   `<html>`, before the first render so the page doesn't flash the other theme. `UsageMonitor` shows
   the switch only when given `onThemeChange`, so the popover can leave it out.

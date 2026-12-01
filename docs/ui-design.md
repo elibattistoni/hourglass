@@ -1,21 +1,23 @@
 # UI design: glance and detail views
 
-The design for the dashboard (`apps/web`, R0.1) and the menu-bar popover (R0.2). The mockup
-[`ui-mockup.html`](ui-mockup.html) shows every view and state below in light and dark; open it in a
-browser. It is a design reference, not the app: its sample data and formatting functions are there
-only to show the rules. **Since the first implementation review the app differs from the mockup**
-(see "Changes after the implementation review"): this document wins, and the dev gallery
-(`/gallery.html`, README "Dashboard") shows the current design.
+The design for the dashboard (`apps/web`, R0.1) and the menu-bar popover (R0.2). **The dev gallery
+(`/gallery.html` on `pnpm dev`, README "Dashboard") shows the current design** in every state, light
+and dark. The mockup [`ui-mockup.html`](ui-mockup.html) is the first design (rings) and is kept for
+history: since the senior design review (see "Review history") the cards use bars, and this
+document wins where the two differ.
 
 ## Principles
 
-- **Answer one question in a second:** how much of each limit is used, and when does it reset?
-- **Both limits always in the same place and the same shape.** No number whose meaning changes.
+- **Answer one question in a second:** can I keep working, and until when? Per limit: how much is
+  used, how much is left, when it resets.
+- **Both limits always in the same place and the same shape**, in the same order in both cards, so
+  the same window can be compared across tools. No number whose meaning changes.
 - **Summary first, detail one click away.** Nothing important is only in the detail view.
-- **Never show less used than there is** (beyond floating-point noise, see "Numbers and times"). Rounding, stale data and resets err on the safe side, like
-  the core model does.
+- **Never show less used than there is** (beyond floating-point noise, see "Numbers and times").
+  Rounding, stale data and resets err on the safe side, like the core model does.
 - **Say why when there's no number**, and what to do about it.
-- **Colour is never the only signal.** Every level and state also has a word.
+- **Colour only where attention is needed, and never alone.** Healthy limits are neutral; amber and
+  red always come with a word.
 
 ## Data
 
@@ -23,101 +25,93 @@ The UI gets everything from `GET /api/events` (see the README, "Local server"). 
 carries `{ generatedAt, tools: { claude, codex } }`, each tool `{ usage: ToolUsage, glance }`. The UI
 uses `usage` only; the server's `glance` field (the window that runs out first) is not used by the
 UI. The UI reads no files and calls no other endpoint. Tokens by model come from the core task
-"tokens by model, today and this week"; until that exists the detail view shows its empty state.
+"tokens by model, today and this week"; until that exists the detail view says they are unavailable
+in this version.
 
 ## Glance view (dashboard)
 
-The page header says `AI usage`; on the right the theme switch (three icons: monitor, sun, moon,
-see "Light and dark"), the connection state (`Live`, `Connecting…`,
-`Reconnecting in 8 s · Retry now`) and a **Refresh** button (circular arrow). Below it, one card per
-tool, always Claude then Codex. A tool with no data keeps its card and says why (see States).
+A centred, top-aligned column of about 1000 px with 32 px gutters (16 px on small screens). The
+header says **`Usage limits`** (26 px); on the right the connection state (`Connected`,
+`Connecting…`, `Reconnecting in 8 s · Retry now`), the **re-read** button (circular arrow) and the
+theme switch (monitor, sun, moon; see "Light and dark"). They wrap below the title when there is no
+room. Below, one card per tool, always **Claude Code** then **Codex**, side by side from 880 px and
+stacked below that. A tool with no data keeps its card and says why (see States).
 
-**Refresh** asks for fresh numbers now: the page opens a new connection, and the server reads the
-sources again and answers at once. It can't get numbers newer than the files hold (they change
-when Claude Code or Codex replies, and the server already re-reads on every change and every
-30 s); it updates `as of` and confirms the numbers are current. The icon spins until the answer
-arrives (at least 600 ms). In demo mode it makes the fake data again. Not in the detail view or
-the popover.
+**Connected** describes the link to the local server, not the data: data can be old while the
+connection is fine, so each card shows its own capture time.
 
-Widths: the cards sit side by side from 880 px and stack below that. Each card picks its ring size
-from **its own width**, not the window's (a CSS container query on the card): 272 px while it has
-at least 360 px of content, otherwise 128 px (see "Narrow card"). Nothing overlaps at any width
-from 320 px up.
+**Re-read local data** (the circular arrow) opens a new connection, so the server reads the sources
+again and answers at once. It can't get numbers newer than the files hold (they change when Claude
+Code or Codex replies, and the server already re-reads on every change and every 30 s), and it
+can't make old data look new: the capture time comes from the files. The icon spins until the
+answer arrives (at least 600 ms). In demo mode it makes the fake data again. Not in the detail view
+or the popover.
 
 ```
-Claude                                as of 2 min ago
+Claude Code                                Captured 2 min ago
 
-                    ╭────────────╮
-                   │  ╭──────╮  │
-                   │  │      │  │
-                   │  ╰──────╯  │
-                    ╰────────────╯
-
-      ◎ 5-hour limit             ◉ Weekly limit
-      9% used                    41% used
-      resets in 2h 14m           resets Wed 16:00
-                                             Details ›
+5-hour limit                                          9% used
+━━━━━━─────────────────────────────────────────────────────
+91% left                                     Resets in 2h 14m
+─────────────────────────────────────────────────────────────
+Weekly limit                                         41% used
+━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────
+59% left                                     Resets Wed 16:00
+                                                    Details ›
 ```
 
-- **Head:** tool name, a plan chip when the source reports one (e.g. `plus`), the data age on the
-  right (`as of 2 min ago`, from `capturedAt`).
-- **Rings:** two concentric rings, **outer = 5 hours, inner = week**. Each ring fills clockwise from
-  the top with the percentage **used**, with **flat ends**: round ends would add half the stroke
-  width at each end, so 97% could look like a closed ring. 0% draws no arc, 100% a full circle.
-  272 px, centred at the top of the card. Base colours: 5 hours blue-teal, week violet; amber or
-  red replace them when the limit is low or critical.
-- **Ring tooltip:** hovering a ring shows its limit and percentage used (`5-hour limit` /
-  **`9% used`**) below the pointer, outlined in the ring's colour (amber or red at a level). Mouse
-  only: the same values are in the text below.
-- **The two limits below the rings,** in two columns (5-hour left, weekly right, at most 440 px
-  wide in all) that **share their rows**, so both reset times stay on one line even when only one
-  limit has a level word; when neither has one, that row is left out:
-  - the legend icon and the label (`5-hour limit`, `Weekly limit`; `5 hours` / `Week` alone were
-    unclear);
-  - the percentage used, large, **in its ring's colour** (teal, violet, or the level's amber or
-    red; grey when the data is old), followed by a small `used`;
-  - the level word when there is one (`Low`, `Almost out`, `Limit reached`), as an outlined pill;
-  - the reset time, 13 px, with the time itself emphasised: `resets in **2h 14m**`,
-    `resets **Wed 16:00**` (it answers the second question, "until when?").
-- **Legend icon:** a 16 px copy of the two rings with this row's ring drawn in its colour (2.5 px)
-  and the other in grey (1.25 px). It names the ring by position, so it still works when both rings
-  are red, and in greyscale (5 hours teal and week violet have almost the same lightness).
+- **Head:** tool name (19 px), a plan chip when the source reports one (e.g. `plus`), `Old data`
+  when stale, and `Captured 2 min ago` on the right (from `capturedAt`). On a narrow card the
+  capture time wraps to its own line instead of overflowing.
+- **Two rows, 5-hour then weekly,** each full width, separated by one quiet line:
+  - the label (`5-hour limit`, `Weekly limit`, 15 px), the level word when there is one, and the
+    percentage used on the right (30 px, followed by a small `used`);
+  - a 6 px bar on a shared track of the same length for every limit, filled with the percentage
+    used (equal lengths compare more accurately than rings, whose outer arc was longer for the same
+    percentage);
+  - below it, `91% left` on the left and the reset on the right (`Resets in 2h 14m`,
+    `Resets Wed 16:00`), 13 px; the line wraps before it shortens.
+- **Colour:** one blue-teal fill for every healthy limit (each bar has its own label) and the
+  normal text colour for healthy numbers. At a level the bar, the number and the word turn amber or
+  red: `Low remaining` from 75% shown used, `Almost out` from 90, `Limit reached` at 100. (`Low`
+  alone next to `78% used` read as low usage.) The level word is a tinted pill.
 - **Footer:** a hint when needed (stale data, a reset), and `Details ›` on the right. The whole card
   is not a click target, so text stays selectable.
-- **Tab title:** `AI usage`, led by any limit that needs attention, e.g.
-  `Codex 5h low · AI usage`, `Claude week limit reached · AI usage`.
+- **Tab title:** `Usage limits`, led by any limit that needs attention, e.g.
+  `Codex 5h low remaining · Usage limits`, `Claude Code week limit reached · Usage limits`.
 
 ## Detail view
 
 Replaces the glance view (same on the dashboard and in the popover). On the dashboard the URL hash
 names the tool (`#claude`, `#codex`) so a reload or a bookmark keeps it.
 
-- **Top line:** `‹ Back` (small) on the left, the connection state on the right. No `AI usage`
-  header: that is the glance view's title.
-- **Title:** `Claude usage` or `Codex usage`, one line.
-- **Limits:** one panel per limit (side by side from about 600 px): name and level word, the
-  percentage used, a **bar** (filled part = used), and a smaller line with what's left and the exact
-  reset: `22% left · resets today, 14:40, in 1h 25m`. Bars, not rings, because this view is for
-  reading exact values.
-- **Data:** `Captured` (`today, 13:13 · 2 min ago`), `Plan` (`not reported` when `null`), and
-  `From`, which says where the numbers come from and when they refresh, because it explains why they
-  can lag. Only "each time … replies" is bold; the line is at most 62 characters wide:
-  - Claude: `Claude Code's status line, each time Claude Code replies. Use on claude.ai or another
-    computer shows up only after that.`
-  - Codex: `Codex's session logs, each time Codex replies. Use in ChatGPT or on another computer
-    shows up only after that.`
+- **Top line:** `‹ Back` on the left, the connection state on the right. No `Usage limits` header:
+  that is the glance view's title.
+- **Title:** `Claude Code usage` or `Codex usage` (26 px).
+- **Limits:** the same rows as on the glance (same order, bar direction, wording and rounding), one
+  panel each, side by side from about 600 px. The reset line adds the exact date:
+  `Resets in 1h 25m (today, 14:40)`; after a reset, `Reset today, 12:40. New numbers come with the
+  next reply.`; a limit without data says `The last reading had no value for this limit.`
+- **Data source:** `Captured` (`today, 13:13 · 2 min ago`, plus `Old data` when stale), `Plan`
+  (`not reported` when `null`), and `Source`, which says where the numbers come from and when they
+  update, because it explains why they can lag. The middle sentence is bold; lines are at most about
+  62 characters:
+  - Claude Code: `From Claude Code's status line. The reading updates after Claude Code replies.
+    Use on claude.ai or another computer shows up in the next reading after that.`
+  - Codex: `From Codex's session logs. The reading updates after Codex replies. Use in ChatGPT or
+    on another computer shows up in the next reading after that.`
 - **Tokens by model:** a table with one row per model, columns `Today` and `This week`, a total row,
   and a thin bar under each model name showing its share of the week. At most about 560 px wide.
-  Numbers are compact (`1.24M`, `310k`, `950`) with the exact number on hover. Empty state:
-  `No token counts yet`. What counts as a token (input, output, cache reads) is decided in the core
-  task.
+  Numbers are compact (`1.24M`, `310k`, `950`) with the exact number in a tooltip on hover, keyboard
+  focus and tap. While this build has no token counts at all: `Token counts are unavailable in this
+  version.` When a source supplies counts but has none yet: `No token counts yet`. What counts as a
+  token (input, output, cache reads) is decided in the core task.
 
 ## Narrow card and menu-bar popover (R0.2)
 
-**Narrow card** (under 360 px of content): the same layout with 128 px rings and the percentages
-at 22 px, so it fits the 320 px popover.
-
-**Popover:** 320 px wide, same components and states, cards stacked, so every card is narrow. The
+The rows stay two full-width rows down to 320 px; only the space shrinks (16 px gutters, 18 px card
+padding, 28 px percentages under 520 px of page). **Popover:** 320 px wide, same components and
+states, cards stacked, 12 px gutters, no theme switch or re-read button (it follows its host). The
 detail view is the same as on the dashboard, in one column.
 
 ## Numbers and times
@@ -125,20 +119,20 @@ detail view is the same as on the dashboard, in one column.
 | Rule | Decision | Examples |
 |---|---|---|
 | Percentage used | **Round up** to a whole number, so it doesn't show less used than there is. `0%` only for exactly 0; anything above 0 and below 1 shows `1%`. One deliberate exception: from 1 up, a value within `4 × Number.EPSILON × n` of a whole number `n` shows as `n`, because it can't be told apart from floating-point noise (so `74.00000000000001` shows 74%). Anything further away rounds up, so a real fraction above a threshold still triggers the level. Use the shared helper `shownUsedPercent` (`packages/core/src/display.ts`, takes the normalized 0–100 value) rather than re-implementing it; the status line uses it too. | 40.2 → `41%`, 0.4 → `1%`, 1e-7 → `1%`, 74.0000001 → `75%` (Low), 99.1 → `100%`, 57.00000000000001 → `57%` |
-| Percentage left (detail only) | `100 −` the shown percentage used, so the two always add up to 100. | 41% used → `59% left` |
-| Levels | From the **shown** percentage used: from 75 **low** (amber, `Low`), from 90 **critical** (red, `Almost out`), 100 is `Limit reached` (red). | 74 → normal, 75 → low, 90 → critical |
-| Reset under 24 h | Relative, hours and whole minutes. The cutoffs here and below are **elapsed time** (seconds between now and the reset), not calendar days. | `resets in 2h 14m`, `in 2h`, `in 42m`, `in <1m`; 1 s before 24 h: `resets in 23h 59m` |
+| Percentage left | `100 −` the shown percentage used, so the two always add up to 100. On the glance and in the detail view. | 41% used → `59% left` |
+| Levels | From the **shown** percentage used: from 75 **low** (amber, `Low remaining`), from 90 **critical** (red, `Almost out`), 100 is `Limit reached` (red). | 74 → normal, 75 → low, 90 → critical |
+| Reset under 24 h | Relative, hours and whole minutes. The cutoffs here and below are **elapsed time** (seconds between now and the reset), not calendar days. Capitalised where it starts a line (`Resets …`). | `resets in 2h 14m`, `in 2h`, `in 42m`, `in <1m`; 1 s before 24 h: `resets in 23h 59m` |
 | Reset from 24 h | Weekday and time (24-hour clock); the date is added from 6 days away, so the same weekday next week isn't ambiguous. | From Tue 1 Dec 13:15: exactly 24 h → `resets Wed 13:15`; 5d 19h 45m → `resets Mon 09:00`; 1 s before 6 days → `resets Mon 13:14`; exactly 6 days → `resets Mon 7 Dec 13:15` |
-| Reset unknown | `resetsAt` is `null`. Core's parsers already turn a reset time a JavaScript `Date` can't hold (beyond ±8.64e12 s, e.g. `1e20` or `-1e20`) into `null`, **before** deciding whether a window has reset, so such a value can't show `NaN` or a false reset. The UI does the same check wherever it formats a time (cards, detail, tooltips). | `reset time unknown` |
+| Reset unknown | `resetsAt` is `null`. The percentage used and left still show. Core's parsers already turn a reset time a JavaScript `Date` can't hold (beyond ±8.64e12 s, e.g. `1e20` or `-1e20`) into `null`, **before** deciding whether a window has reset, so such a value can't show `NaN` or a false reset. The UI does the same check wherever it formats a time (cards, detail, tooltips). | `reset time unknown` |
 | Dates in the detail view | `today` and `tomorrow` by name, else weekday, day and month. `today`/`tomorrow` compare **local calendar dates**; durations use the difference in seconds. Both take the **same current time** as a parameter (the mockup uses a fixed sample time), so they can't disagree after midnight. | `today, 14:40`, `tomorrow, 16:00`, `Sat 5 Dec, 21:12` |
-| Data age | `just now` under a minute, then minutes, hours, days. | `as of 2 min ago`, `as of 3 h ago` |
-| Exact times | Every relative time (reset, data age) shows the exact one in a tooltip on hover **and on keyboard focus** (a plain `title` isn't reachable by keyboard), **below** the text so it doesn't cover the number above it. The detail view also prints the exact reset date, for touch screens. | `Wednesday 2 December 2026, 16:00` |
+| Capture time | When the tool captured the numbers: `just now` under a minute, then minutes, hours, days. | `Captured 2 min ago`, `Captured 3 h ago` |
+| Exact times | Every relative time (reset, capture time) shows the exact one in a tooltip on hover **and on keyboard focus** (a plain `title` isn't reachable by keyboard), **below** the text so it doesn't cover the number above it. The detail view also prints the exact reset date, for touch screens. | `Wednesday 2 December 2026, 16:00` |
 
 Relative times update every 30 s on the client, from the browser clock (same computer as the
 server).
 
 Values from the server (times, plan names, model names) are inserted as **text**, never as HTML.
-React does that by default; the mockup's `innerHTML` is only for its own fixed sample data.
+React does that by default; the mockup's `innerHTML` was only for its own fixed sample data.
 
 ## States
 
@@ -146,9 +140,9 @@ Page level (the connection):
 
 | State | When | What it shows |
 |---|---|---|
-| **Connecting** | Page loaded, no `usage` message yet. | Header `Connecting…`, cards with grey placeholders for the rings and rows (a shimmer, none with reduced motion). After 10 s: `Still connecting. Is the server running?` with the start command. |
-| **Live** | Messages arriving. | Header `Live` with a small dot. |
-| **Disconnected** | `EventSource` errored or closed after data had arrived. | Banner **Lost connection** `to the local server. Numbers below are from` **13:14** (the time of the last message received), in the glance **and** the detail view. Header `Reconnecting in 8 s · Retry now`. Cards keep full contrast and take the page colour as their surface; no fading, which made text fail contrast (2.3:1) and made the Details button look disabled. |
+| **Connecting** | Page loaded, no `usage` message yet. | Header `Connecting…`, cards with grey placeholders in the shape of the rows (a shimmer, none with reduced motion). After 10 s: `Still connecting. Is the server running?` with the start command. |
+| **Connected** | Messages arriving. | Header `Connected` with a small dot (the data itself can be old: see each card's capture time). |
+| **Disconnected** | `EventSource` errored or closed after data had arrived. | Banner **Lost connection** `to the local server. Last local update:` **13:14** (when this page last heard from the server, distinct from each tool's capture time), in the glance **and** the detail view. Header `Reconnecting in 8 s · Retry now`. Cards keep full contrast and take the page colour as their surface; no fading, which made text fail contrast (2.3:1) and made the Details button look disabled. |
 
 Reconnecting: `EventSource` retries a dropped connection by itself, but gives up for good after an
 error status (e.g. 503 at the 16-stream limit). When `readyState` is `CLOSED`, the page creates a new
@@ -156,33 +150,33 @@ one after 1 s, then 2, 4, 8, 16, 30 s (the cap), and resets the delay after the 
 `Retry now` connects at once. While disconnected, the page still turns a window into **reset** when
 its reset time passes, using the core rule, so it never shows an old high number after a reset.
 
-The mockup shows every state below, including the disconnected and stale detail views, Codex logs
-without limit data, and a 320 px connecting popover whose placeholders have the same shape as the
-loaded cards.
+The dev gallery shows every state below, including the disconnected and stale detail views, Codex
+logs without limit data, a stale card with a plan at 320 px, and a 320 px connecting popover.
 
 Tool level (`usage.state`):
 
 | State | What it shows |
 |---|---|
 | **ok** | The normal card. |
-| **stale** (data older than 1 hour) | Chip `Old data` (bold, dashed outline) in the head, `as of 3 h ago`, numbers grey, rings and bars at full colour (faded arcs fell to 1.8:1), and a hint: `Updates when Claude Code replies.` Level words stay. In the detail view, `Old data` sits next to `Captured`, not in place of the level word. |
-| **unavailable · no-source** | No rings. Claude: `Claude limits not set up` and how to add the status line (README, "Status line"). Codex: `No Codex data on this computer`, `No session logs in ~/.codex. Use Codex once, or set CODEX_HOME.` |
-| **unavailable · no-quota-data** | No rings. Claude: `No limit data yet`, `Claude Code reports limits after the first reply in a session, on Pro, Max and Ultra.` Codex: `No limit data in the Codex logs yet`, `They arrive with Codex's next reply.` |
+| **stale** (data older than 1 hour) | Chip `Old data` (bold, dashed outline) next to `Captured 3 h ago`, numbers grey, bars at full colour, and a hint: `Updates when Claude Code replies.` Level words stay. In the detail view, `Old data` sits next to `Captured`, not in place of the level word. |
+| **unavailable · no-source** | No rows. Claude Code: `Claude Code limits not set up` and how to add the status line (README, "Status line"). Codex: `No Codex data on this computer`, `No session logs in ~/.codex. Use Codex once, or set CODEX_HOME.` |
+| **unavailable · no-quota-data** | No rows. Claude Code: `No limit data yet`, `Claude Code reports limits after the first reply in a session, on Pro, Max and Ultra.` Codex: `No limit data in the Codex logs yet`, `They arrive with Codex's next reply.` |
 
 Window level (`windows[kind].state`):
 
 | State | What it shows |
 |---|---|
-| **ok** | Ring, percentage, reset time. |
+| **ok** | Percentage used, bar, percentage left, reset time. An observed `0% used` has an empty bar and no pill. |
 | **stale** | As the tool's stale state. |
-| **reset** (reset time passed since capture) | `0% used`, an empty ring with a thin edge, a neutral `Reset` pill in the level-word slot, and `reset at` **12:40** instead of the reset time. The pill is what tells a reset from a limit that is simply unused (both show 0%). Card hint: `New numbers come with the next reply.` |
-| **unavailable** | A thin dotted circle instead of the ring, `no data` (faint grey, 4.75:1) instead of the percentage, no reset time. |
+| **reset** (reset time passed since capture) | `0% used`, `100% left`, an empty bar, a neutral `Reset` pill in the level-word slot, and `Reset at 12:40` instead of the reset time. The pill is what tells a reset from a limit that is simply unused (both show 0%). Card hint: `New numbers come with the next reply.` |
+| **unavailable** | `No data` (muted grey) instead of the percentage, an outlined track with no fill, and no percentage left or reset time. |
 
 ## Light and dark
 
 The page follows the system setting (`prefers-color-scheme`) by default. A `System | Light | Dark`
 switch in the glance header (three 16 px icons: monitor, sun, moon, each named for screen readers and
-on hover; the pressed one inverted) forces one theme; the choice is
+with a visible label on hover and keyboard focus; the pressed one inverted) forces one theme; the
+choice is
 remembered in the browser and `System` goes back to following the system. It is only in the glance
 view, and not in the popover, which follows its host. Added after the design review, on Elisa's
 request. Colours are tokens with a light and a dark value (the mockup's `.app` block is the
@@ -192,26 +186,32 @@ reference):
 |---|---|---|---|
 | page / card | `#f6f7f9` / `#ffffff` | `#0f1216` / `#171b21` | backgrounds |
 | text / muted | `#151a21` / `#5a6371` | `#e8ebf0` / `#9ba4b1` | main and secondary text |
-| faint | `#697482` | `#929caa` | `no data`, legend's grey ring, dotted and empty-ring edges; as text only on cards (4.75:1 light; 4.43:1 on the light page is too low) |
-| track | `#e7eaef` | `#262c35` | empty part of rings and bars |
-| 5 hours / week | `#2f6f8f` / `#6b5bd6` | `#5aa6c8` / `#a597f0` | ring and bar fill |
+| faint | `#697482` | `#929caa` | outline of a bar without data; not for text (4.43:1 on the light page) |
+| track | `#e7eaef` | `#262c35` | empty part of bars |
+| fill | `#2f6f8f` | `#5aa6c8` | bar fill of every healthy limit, links |
 | low (fill / text) | `#a96900` / `#8a5300` | `#e8a93a` / `#f0b54d` | amber level |
 | critical (fill / text) | `#c93a30` / `#a8261d` | `#ff6f61` / `#ff8a7e` | red level |
 
-Contrast targets (WCAG AA), checked in the design review: 4.5:1 for text, 3:1 for rings, bars,
-pills and legend icons against what's behind them, in both themes. The light amber was darkened to
-`#a96900` for that (3.70:1 against the track).
+Contrast targets (WCAG AA): 4.5:1 for text, 3:1 for bars and pills against what's behind them, in
+both themes. Checked after the senior design review on cards and on the page colour (disconnected
+cards): the level words on their tinted pills 4.97–8.06:1, `% left` and reset times 5.67–7.46:1,
+level numbers 5.90–10.21:1, the bar fill 4.59–5.17:1 against the track. The light amber was
+darkened to `#a96900` in the first design review (3.70:1 against the track).
 
-Type scale: percentages 30 px / 650 (22 px on a narrow card), card titles 16 px / 650, labels
-14 px / 550, reset times 13 px with the time at 600, hints and detail facts 14 px, level words and
-status chips 12 px / 650, section labels 12 px / 600 uppercase, plan chip 12 px / 400. Nothing
+Type scale: page and detail titles 26 px / 700 (22 px on small screens), tool names 19 px / 700,
+percentages 30 px / 700 (28 px on small screens), limit labels 15 px / 600, `% left`, reset and
+capture times 13 px, hints and detail facts 14 px, level words and status chips 12 px / 650,
+section labels 12 px / 600 uppercase, plan chip 12 px / 400. Nothing
 below 12 px. Fonts are the system font (`system-ui`), with tabular figures for numbers: no web fonts
 to download, and nothing outside the app's own files, as the server's CSP requires.
 
 ## Accessibility
 
-- Rings, bars and legend icons are decorative (`aria-hidden`); the text next to them carries every
-  value, so screen readers read `5 hours, 9% used, resets in 2h 14m`.
+- Bars are decorative (`aria-hidden`); the text carries every value, so screen readers read
+  `5-hour limit, 9% used, 91% left, Resets in 2h 14m`.
+- Every `Details` button has its own name (`Details, Claude Code`, `Details, Codex`). The theme and
+  re-read icons are named (`System`, `Light`, `Dark`, `Re-read local data`) and show that name on
+  hover and keyboard focus.
 - The connection state is a `status` region, so `Lost connection` is announced; the 30-second
   updates are not.
 - `Details` and `Back` are real buttons with visible focus. Motion respects `prefers-reduced-motion`.
@@ -236,3 +236,13 @@ to download, and nothing outside the app's own files, as the server's CSP requir
   ring's colour; a tooltip on each ring; exact-time tooltips below the text; more space throughout
   (page sides 32 px, 16 px under 520 px; cards 28 × 32 px padding, 24 px apart; detail sections
   36 px apart). The mockup still shows the earlier card layout.
+- **Senior design review (ChatGPT, 1 Dec 2026; Notion task "Review the R0.1 usage dashboard design
+  — glance and detail views"):** all of it applied, on Elisa's go. Bars instead of rings (equal
+  lengths on a shared baseline; ring keys and ring tooltips removed); `% left` on the glance; one
+  teal fill and neutral healthy numbers, colour only at a level; `Usage limits`, `Claude Code`,
+  `Low remaining`, `Connected`, `Captured … ago`, `Last local update`; the capture time wraps on
+  narrow cards (also a Codex PR finding); `Data source` / `Source` with reworded source lines; an
+  honest token state; exact token counts on focus and tap; tighter, more regular spacing (16 px
+  between cards, 22–24 px card padding, about 1000 px wide). Two choices kept with the review's
+  allowance: icons for the theme switch, with visible labels on hover and focus; the re-read
+  button, named for what it does.

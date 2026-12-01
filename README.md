@@ -172,7 +172,8 @@ estimates.
 - **Codex** counts cached input inside `input_tokens`; core splits it out to match Claude's counts.
   The model comes from the last `turn_context` before a reply (`unknown` before the first, or when
   its name can't be shown). codex-cli 0.172.0 writes a `token_usage_record` per reply (`usage`,
-  `response_id`, `thread_id`); these are the source, keyed by thread and `response_id`. In real
+  `response_id`, `thread_id`); these are the source, keyed by thread and `response_id`, and the
+  switch to them happens on the first well-formed record of the file's own thread. In real
   logs they match the `token_count` events exactly (571 replies, same output total). The file's
   owner is its **first** `session_meta` (Codex writes the new file's own header first, also for
   subagents; resume appends to the same file; archive moves it).
@@ -185,7 +186,8 @@ estimates.
 - **Older Codex logs** (no records) use `token_count` events: `last_token_usage` per reply, and an
   event whose `total_token_usage` equals the previous one in the file is a repeat (6 of 538 in real
   logs). A session upgraded midway keeps its old-format beginning; the switch to records happens
-  only on a well-formed record, so a malformed one can't silence the rest of the file. A fork made
+  only on a well-formed record of the file's own thread, so a malformed or foreign one can't silence
+  the rest of the file. A fork made
   by a Codex version without records counts nothing (better than counting the parent twice).
 - **Strict input:** timestamps must carry an offset (`Z` or `±hh:mm`), otherwise `Date.parse`
   would guess local time; ids are printable ASCII up to 200 characters (kept only in memory, to spot
@@ -216,6 +218,12 @@ estimates.
   its old start (logs are only ever appended to). A single line over 8 MB that is still being
   written is scanned again on each read until its end arrives (both tools write a line at once).
   In old-format Codex logs a future-dated repeat can hide the next real event.
+- **Accepted Codex limits** (codex-cli 0.172.0): an incomplete response without a response id
+  writes no usage record (`record_incomplete_response_usage`), so its tokens are missing; it never
+  happened in real logs (0 of 23 files where the records don't add up to the final running total),
+  and filling the gap from running totals would count every reply twice if Codex ever wrote a
+  record after its event. A compaction run by a newly chosen model just before that model's first
+  turn is listed under the previous model (totals stay right).
 - **The server doesn't watch `~/.claude/projects`:** Claude Code writes to it several times a
   second while replying, and every update re-reads all Codex logs for the quota. Token counts
   refresh with the status-line snapshot (after each Claude Code reply), Codex log changes and the

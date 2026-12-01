@@ -162,6 +162,44 @@ body {
 	letter-spacing: -0.01em;
 	margin: 0;
 }
+.head-tools {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	flex-wrap: wrap;
+}
+/* Theme switch: System / Light / Dark. */
+.seg {
+	display: inline-flex;
+	margin: 0;
+	padding: 0;
+	min-inline-size: 0;
+	border: 1px solid var(--a-line);
+	border-radius: 8px;
+	overflow: hidden;
+	font-size: 12px;
+	line-height: 16px;
+}
+.seg button {
+	font: inherit;
+	background: var(--a-surface);
+	color: var(--a-muted);
+	border: 0;
+	padding: 3px 10px;
+	cursor: pointer;
+}
+.seg button + button {
+	border-left: 1px solid var(--a-line);
+}
+.seg button[aria-pressed="true"] {
+	background: var(--a-text);
+	color: var(--a-bg);
+	font-weight: 600;
+}
+.seg button:focus-visible {
+	outline: 2px solid var(--a-focus);
+	outline-offset: -2px;
+}
 .conn {
 	display: inline-flex;
 	align-items: center;

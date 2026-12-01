@@ -22,6 +22,7 @@ import {
 import { DetailView, type TokenRow } from "./detail";
 import { LEVEL_WORD, windowDisplay } from "./format";
 import type { UsageSnapshot } from "./snapshot";
+import { type ThemePreference, ThemeSwitch } from "./ThemeSwitch";
 
 /** `glance`, or the tool whose detail view is open. */
 export type View = "glance" | ToolId;
@@ -40,6 +41,13 @@ export interface UsageMonitorProps {
 	tokens?: Partial<Record<ToolId, readonly TokenRow[]>>;
 	/** Tighter padding, for the popover. */
 	compact?: boolean;
+	/**
+	 * The theme switch in the glance header (System / Light / Dark). Left out
+	 * when `onThemeChange` is missing, e.g. in the popover, which follows its
+	 * host. The caller applies the theme (`data-theme`, see styles.css).
+	 */
+	theme?: ThemePreference;
+	onThemeChange?: (theme: ThemePreference) => void;
 }
 
 /**
@@ -88,6 +96,8 @@ export function UsageMonitor({
 	onRetry,
 	tokens,
 	compact = false,
+	theme = "system",
+	onThemeChange,
 }: UsageMonitorProps) {
 	const rootRef = useRef<HTMLElement>(null);
 	const shownView = useRef(view);
@@ -130,7 +140,12 @@ export function UsageMonitor({
 			<>
 				<header className="apphead">
 					<h1>{APP_TITLE}</h1>
-					<ConnectionStatus connection={connection} onRetry={onRetry} />
+					<div className="head-tools">
+						{onThemeChange !== undefined && (
+							<ThemeSwitch theme={theme} onChange={onThemeChange} />
+						)}
+						<ConnectionStatus connection={connection} onRetry={onRetry} />
+					</div>
 				</header>
 				{connection.state === "disconnected" && (
 					<LostBanner lastMessageAt={connection.lastMessageAt} now={now} />

@@ -351,6 +351,16 @@ describe("snapshot file format", () => {
 			"a capture time that is a string",
 			`{"captured_at":"${T_12_00}","rate_limits":${JSON.stringify(BOTH)}}`,
 		],
+		// A Date can't hold these; the UI refuses them, and refusing the whole
+		// message would hide Codex too (Codex review, PR #8).
+		[
+			"a capture time far in the past",
+			`{"captured_at":-1e20,"rate_limits":${JSON.stringify(BOTH)}}`,
+		],
+		[
+			"a capture time far in the future",
+			`{"captured_at":1e20,"rate_limits":${JSON.stringify(BOTH)}}`,
+		],
 		["no windows", `{"captured_at":${T_12_00},"rate_limits":{}}`],
 		["rate_limits missing", `{"captured_at":${T_12_00}}`],
 		["a JSON array", "[]"],

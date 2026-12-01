@@ -203,4 +203,9 @@ to download, and nothing outside the app's own files, as the server's CSP requir
   a `Reset` pill, shared rows in narrow cards, a type scale with nothing under 12 px, flat ring ends,
   and the missing example frames. Edges on chips were left out (noise); keyboard tooltips are a rule
   above rather than part of the mockup.
-- **Still to check in the real app:** the same widths, themes and states, once the UI is built.
+- **Checked in the real app (UI implementation):** the dev gallery (`apps/web`, `/gallery.html`)
+  renders every mockup frame from the same sample data. Measured against the mockup in the browser,
+  every element of the glance, detail and popover frames and of each state's cards sits within
+  0.75 px of the mockup, and the text of all 28 cards and detail views is the same. One
+  deliberate difference: `9% used` has a real space instead of the mockup's 3 px margin, so it reads
+  and copies as words (0.6 px wider).

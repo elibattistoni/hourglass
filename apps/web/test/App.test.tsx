@@ -26,6 +26,11 @@ function send(...args: Parameters<typeof usageMessage>) {
 	act(() => FakeSource.latest().send(usageMessage(...args)));
 }
 
+const card = (c: HTMLElement, name: string) =>
+	[...c.querySelectorAll<HTMLElement>(".card")].find(
+		(el) => el.querySelector("h2")?.textContent === name,
+	) as HTMLElement;
+
 const cardNames = (c: HTMLElement) =>
 	[...c.querySelectorAll(".card h2")].map((h) => h.textContent);
 
@@ -136,6 +141,17 @@ describe("LiveApp", () => {
 		);
 	});
 
+	it("Refresh opens a new connection for fresh numbers", () => {
+		const { container } = render(<LiveApp />);
+		send();
+		const first = FakeSource.latest();
+		fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+		expect(first.closed).toBe(true);
+		expect(FakeSource.created).toHaveLength(2);
+		send("claudeStale", "codexLow");
+		expect(card(container, "Claude").querySelector(".chip-old")).not.toBeNull();
+	});
+
 	it("closes the connection when unmounted", () => {
 		const { unmount } = render(<LiveApp />);
 		const source = FakeSource.latest();
@@ -184,6 +200,20 @@ describe("DemoApp", () => {
 		expect(screen.getByRole("status").textContent).toBe("Live");
 		expect(container.querySelectorAll(".tok tbody tr")).toHaveLength(4);
 		expect(container.querySelectorAll(".lim")).toHaveLength(2);
+	});
+
+	it("Refresh makes the fake data again for the current time", () => {
+		const { container } = render(<DemoApp />);
+		const reset = () =>
+			container.querySelector(".li .wr .tip-target")?.textContent;
+		expect(reset()).toBe("resets in 2h 14m");
+		act(() => {
+			vi.advanceTimersByTime(10 * 60_000);
+		});
+		expect(reset()).toBe("resets in 2h 4m");
+		fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+		expect(reset()).toBe("resets in 2h 14m");
+		expect(FakeSource.created).toHaveLength(0);
 	});
 
 	it("shows both cards with current-looking reset times", () => {

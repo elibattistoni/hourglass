@@ -48,7 +48,9 @@ function Frame(props: FrameProps & { picked: Theme }) {
 	// frames have none, like the popover.
 	const [own, setOwn] = useState<ThemePreference>("system");
 	const frameTheme = own === "system" ? (props.theme ?? props.picked) : own;
-	const themeProps = props.compact ? {} : { theme: own, onThemeChange: setOwn };
+	const themeProps = props.compact
+		? {}
+		: { theme: own, onThemeChange: setOwn, onRefresh: () => {} };
 	return (
 		<figure className="shot">
 			<figcaption>{props.caption}</figcaption>

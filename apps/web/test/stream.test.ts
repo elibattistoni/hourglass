@@ -42,6 +42,7 @@ describe("UsageStream", () => {
 		expect(stream.getState()).toEqual({
 			snapshot: null,
 			connection: { state: "connecting", slow: false },
+			refreshing: false,
 		});
 	});
 
@@ -209,6 +210,40 @@ describe("UsageStream", () => {
 		stream.stop();
 		vi.advanceTimersByTime(60_000);
 		expect(FakeSource.created).toHaveLength(2);
+	});
+
+	it("refresh reconnects at once, staying live, and is refreshing until the next message", () => {
+		const { stream } = started();
+		const first = FakeSource.latest();
+		first.send(usageMessage());
+		stream.refresh();
+		expect(first.closed).toBe(true);
+		expect(FakeSource.created).toHaveLength(2);
+		expect(stream.getState()).toMatchObject({
+			refreshing: true,
+			connection: { state: "live" },
+		});
+		FakeSource.latest().send(usageMessage("claudeStale", "codexLow"));
+		expect(stream.getState().refreshing).toBe(false);
+		expect(stream.getState().snapshot?.tools.claude.state).toBe("stale");
+	});
+
+	it("stops refreshing when the attempt fails, with or without data", () => {
+		const { stream } = started();
+		stream.refresh();
+		FakeSource.latest().fail(true);
+		expect(stream.getState()).toMatchObject({
+			refreshing: false,
+			connection: { state: "connecting" },
+		});
+		vi.runOnlyPendingTimers();
+		FakeSource.latest().send(usageMessage());
+		stream.refresh();
+		FakeSource.latest().fail(false);
+		expect(stream.getState()).toMatchObject({
+			refreshing: false,
+			connection: { state: "disconnected" },
+		});
 	});
 
 	it("stops notifying an unsubscribed listener", () => {

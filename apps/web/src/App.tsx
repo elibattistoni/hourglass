@@ -67,6 +67,8 @@ interface Source {
 	snapshot: UsageSnapshot | null;
 	connection: Connection;
 	retry: () => void;
+	refresh: () => void;
+	refreshing: boolean;
 	tokens: Partial<Record<ToolId, readonly TokenRow[]>>;
 }
 
@@ -77,14 +79,27 @@ function useLiveSource(url: string): Source {
 		return () => stream.stop();
 	}, [stream]);
 	const state = useSyncExternalStore(stream.subscribe, stream.getState);
-	return { ...state, retry: stream.retryNow, tokens: {} };
+	return {
+		...state,
+		retry: stream.retryNow,
+		refresh: stream.refresh,
+		tokens: {},
+	};
 }
 
 const LIVE: Connection = { state: "live" };
 
 function useDemoSource(): Source {
-	const [snapshot] = useState(() => demoSnapshot(nowSeconds()));
-	return { snapshot, connection: LIVE, retry: () => {}, tokens: DEMO_TOKENS };
+	const [snapshot, setSnapshot] = useState(() => demoSnapshot(nowSeconds()));
+	return {
+		snapshot,
+		connection: LIVE,
+		retry: () => {},
+		// Fake data made again for the current time.
+		refresh: () => setSnapshot(demoSnapshot(nowSeconds())),
+		refreshing: false,
+		tokens: DEMO_TOKENS,
+	};
 }
 
 /** The theme switch's choice: applied to the page and remembered. */
@@ -122,6 +137,8 @@ function Dashboard({ source }: { source: Source }) {
 			tokens={source.tokens}
 			theme={theme}
 			onThemeChange={setTheme}
+			onRefresh={source.refresh}
+			refreshing={source.refreshing}
 		/>
 	);
 }

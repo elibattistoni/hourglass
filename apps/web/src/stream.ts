@@ -17,6 +17,8 @@ import {
 export interface StreamState {
 	snapshot: UsageSnapshot | null;
 	connection: Connection;
+	/** A refresh asked for fresh numbers that haven't arrived yet. */
+	refreshing: boolean;
 }
 
 /** The part of `EventSource` this uses. */
@@ -57,6 +59,7 @@ export class UsageStream {
 	private state: StreamState = {
 		snapshot: null,
 		connection: { state: "connecting", slow: false },
+		refreshing: false,
 	};
 	private readonly listeners = new Set<() => void>();
 	private source: EventSourceLike | null = null;
@@ -102,6 +105,16 @@ export class UsageStream {
 		this.connect();
 	};
 
+	/**
+	 * Fresh numbers now: a new connection makes the server read the sources
+	 * again and send them at once. `refreshing` is true until they arrive (or
+	 * the attempt fails).
+	 */
+	refresh = (): void => {
+		this.update({ refreshing: true });
+		this.retryNow();
+	};
+
 	subscribe = (listener: () => void): (() => void) => {
 		this.listeners.add(listener);
 		return () => {
@@ -138,7 +151,7 @@ export class UsageStream {
 			this.env.clearTimeout(this.slowTimer);
 			this.slowTimer = null;
 		}
-		this.update({ snapshot, connection: { state: "live" } });
+		this.update({ snapshot, connection: { state: "live" }, refreshing: false });
 	}
 
 	private onError(source: EventSourceLike): void {
@@ -157,13 +170,18 @@ export class UsageStream {
 				this.connect();
 			}, delay);
 		}
-		if (this.state.snapshot === null) return; // stays "connecting"
+		if (this.state.snapshot === null) {
+			// Stays "connecting".
+			if (this.state.refreshing) this.update({ refreshing: false });
+			return;
+		}
 		this.update({
 			connection: {
 				state: "disconnected",
 				lastMessageAt: this.lastMessageAt,
 				retryAt,
 			},
+			refreshing: false,
 		});
 	}
 

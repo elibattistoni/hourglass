@@ -429,8 +429,10 @@ body {
 .lrow + .lrow {
 	border-top: 1px solid var(--a-line);
 }
+/* With the card gap and the footer's padding, 36 px between the last reset time and Details: its
+   tooltip (8 px gap + 24 px) can't cover the button while the pointer moves onto it. */
 .lrows .lrow:last-child {
-	padding-bottom: 8px;
+	padding-bottom: 16px;
 }
 .lrow-top {
 	display: flex;
@@ -516,7 +518,7 @@ body {
 	justify-content: space-between;
 	gap: 10px;
 	flex-wrap: wrap;
-	padding-top: 4px;
+	padding-top: 12px;
 }
 .hint {
 	font-size: 14px;

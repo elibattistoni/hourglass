@@ -7,8 +7,8 @@ runs out first highlighted; details one click away.
 **Status:** R0.1. The R0.0 feasibility spike is done; only its glance script (`spike/glance.py`) is
 left. The TypeScript monorepo is being built: `packages/core` has the usage model and the Codex and
 Claude parsers; `packages/statusline` is the status-line script; `apps/server` is the local server
-(JSON endpoint and live updates; the dashboard UI comes next, designed in
-[`docs/ui-design.md`](docs/ui-design.md) with a mockup in `docs/ui-mockup.html`). Planning and
+(JSON endpoint and live updates); `packages/ui` and `apps/web` are the dashboard, built from
+[`docs/ui-design.md`](docs/ui-design.md) and the mockup in `docs/ui-mockup.html`. Planning and
 decisions live in Notion.
 
 ## Privacy by design
@@ -66,10 +66,17 @@ pnpm install
 pnpm test        # Vitest, all packages
 pnpm typecheck   # tsc --noEmit, all packages
 pnpm lint        # Biome (Markdown is excluded: it would pad tables)
-pnpm build       # tsc to packages/*/dist
+pnpm build       # tsc to packages/*/dist, Vite to apps/web/dist
 ```
 
-Dev tool versions are pinned exactly and were at least 12 days old when added.
+Dependency versions are pinned exactly and were at least 12 days old when added. Packages pulled in
+indirectly that were newer than that are held back with `pnpm.overrides` in the root `package.json`
+(added 1 Dec 2026 for jsdom's and Testing Library's dependencies; they can go once those versions
+are 12 days old, from 13 Dec). `vite` is a root dev dependency too, so Vitest and the web app share
+one copy.
+
+Vitest runs two projects: `node` (core, status line, server) and `dom` (`packages/ui` and `apps/web`,
+in jsdom, a simulated browser).
 
 ## Core usage model (`packages/core`)
 
@@ -149,8 +156,7 @@ Tests import `@ai-usage-monitor/core` from source (a Vitest alias, and `paths` i
 
 ## Local server (`apps/server`)
 
-Serves the usage as JSON and pushes live updates; it will also serve the built dashboard
-(`apps/web/dist`) once that exists. Plain `node:http`, no dependencies besides core.
+Serves the usage as JSON, pushes live updates and serves the built dashboard (`apps/web/dist`). Plain `node:http`, no dependencies besides core.
 
 ```sh
 pnpm build
@@ -162,7 +168,7 @@ AI_USAGE_MONITOR_PORT=5000 pnpm --filter @ai-usage-monitor/server start   # 1024
 |---|---|
 | `GET /api/usage` | `{ generatedAt, tools: { claude, codex } }`, each `{ usage, glance }`: the core model (`ToolUsage`) plus the window that runs out first. Never cached. |
 | `GET /api/events` | Server-sent events: an `event: usage` message with the same JSON when a page connects, when a source file changes, and every 30 s. Use `EventSource` in the browser (see below for reconnecting). |
-| `GET /…` | Files of the built UI; `/` is `index.html`. Until it exists, a 404 that points to `/api/usage`. |
+| `GET /…` | Files of the built UI; `/` is `index.html`. Without a build, a 404 that points to `/api/usage`. |
 
 The dashboard uses only `/api/events`: its first message arrives on connect, so it needs no separate
 `/api/usage` call. Using both could show older numbers, because a slow `/api/usage` answer can
@@ -218,6 +224,65 @@ Live updates:
 - `/api/usage` requests that arrive together share one read (every read parses all Codex logs).
 - macOS reports file changes with some delay, and sometimes reports changes made just before the
   watch started; tests wait for that before acting.
+
+## Dashboard (`apps/web`, `packages/ui`)
+
+The glance and detail views from [`docs/ui-design.md`](docs/ui-design.md), in React.
+
+- **`packages/ui`**: the components (`UsageMonitor` is the whole UI), the display rules
+  (`format.ts`: rounding, levels, reset times, dates) and `styles.css`. Components receive data and
+  callbacks and read nothing, so the R0.2 popover can use them unchanged. No build step: the apps
+  import its TypeScript source.
+- **`apps/web`**: the Vite app. In local mode it connects to `/api/events` (`src/stream.ts`); in demo
+  mode it shows fake data relative to the time the page opens.
+
+```sh
+pnpm build                                     # builds apps/web/dist, which the server serves
+pnpm --filter @ai-usage-monitor/server start   # then open http://127.0.0.1:4747/
+pnpm --filter @ai-usage-monitor/web dev        # Vite dev server on :5173, /api proxied to :4747
+pnpm --filter @ai-usage-monitor/web build:demo # static demo with fake data in apps/web/dist-demo
+```
+
+With `pnpm --filter @ai-usage-monitor/web dev`, `http://127.0.0.1:5173/gallery.html` shows every state at the mockup's widths, in
+light and dark (dev only, not in the build). The cards changed from rings to bars after the design
+reviews (`docs/ui-design.md`, "Review history"), so the gallery, not `docs/ui-mockup.html`, is the
+visual reference now.
+
+How it works:
+
+- **Data:** only `usage` from `/api/events` messages, checked field by field
+  (`parseUsageMessage`); a malformed message is ignored and the last good data stays.
+- **Time:** one `now` for the whole view, updated every 30 s and on each message. Between messages
+  (and while disconnected) `usageAt` from core moves the data age, stale state and resets on with
+  the clock, so an old high number never stays after its reset time.
+- **Reconnecting:** while `EventSource` retries by itself the header says `Reconnecting…`; once it
+  gives up (`readyState` `CLOSED`, e.g. a 503 at the stream limit) a new one is created after 1, 2,
+  4, 8, 16, then every 30 s, back to 1 s after a message. `Retry now` connects at once.
+- **Navigation:** `#claude` / `#codex` name the open detail view. Opening one moves focus to `Back`;
+  `Back` returns focus to that tool's `Details` button.
+- **Tooltips:** relative times and compact token counts show the exact value on hover and keyboard
+  focus (`Tip`), shifted sideways to stay inside the window. Closed tooltips are `display: none`, so
+  they can't widen a narrow page. The header icons show their names through `[data-label]` (CSS).
+- **Re-read local data:** the circular-arrow button opens a new connection
+  (`UsageStream.refresh`), so the server reads the sources again and answers at once; `refreshing`
+  spins the icon until the answer arrives. It can't get numbers newer than the files hold, nor make
+  the capture time newer. In demo mode it rebuilds the fake data.
+- **Tokens:** `UsageMonitor` takes `tokens` per tool. A tool missing from it shows "Token counts are
+  unavailable in this version" (the live app, until the core task exists); an empty list, "No token
+  counts yet".
+- **Theme:** `System | Light | Dark` (monitor, sun and moon icons) in the glance header.
+  `apps/web/src/theme.ts` saves the choice
+  in `localStorage` (`ai-usage-monitor:theme`; nothing saved for System) and sets `data-theme` on
+  `<html>`, before the first render so the page doesn't flash the other theme. `UsageMonitor` shows
+  the switch only when given `onThemeChange`, so the popover can leave it out.
+- **CSP:** the server allows only its own files. The build has no inline script or style; React sets
+  the bar widths through the DOM (`element.style`), which the CSP allows.
+- **Tests:** `packages/ui/test` covers every state in `docs/ui-design.md`; `apps/web/test` the
+  reconnect rules (fake `EventSource` and timers) and the app wiring.
+
+The browser extension used for checks navigates as a cross-site request, which the server refuses
+(403, "Cross-site request refused"). Open the page by typing the address, or navigate from inside
+the page (`location.href = "/"`).
 
 ## Status line
 

@@ -164,7 +164,9 @@ export function parseClaudeSnapshot(text: string): QuotaReading | null {
 	} catch {
 		return null;
 	}
-	if (!isObject(data) || !isFiniteNumber(data.captured_at)) return null;
+	// A time a Date can hold: anything else would show as NaN, and the UI
+	// refuses it, which would hide the other tool's numbers too.
+	if (!isObject(data) || !isTimestamp(data.captured_at)) return null;
 	if (!isObject(data.rate_limits)) return null;
 	const windows = windowsOf(data.rate_limits);
 	return hasWindow(windows)

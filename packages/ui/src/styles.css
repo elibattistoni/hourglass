@@ -1,0 +1,785 @@
+/*
+ * Styles for the glance and detail views; docs/ui-design.md has the rules.
+ * Colours are tokens with a light and a dark value, following the system
+ * setting. `data-theme` on any element forces one theme inside it (the theme
+ * switch sets it on <html>; the dev gallery on each frame).
+ */
+:root,
+[data-theme="light"] {
+	--a-sans:
+		system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+		sans-serif;
+	--a-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	--a-bg: #f6f7f9;
+	--a-surface: #ffffff;
+	--a-line: #e1e5ea;
+	--a-text: #151a21;
+	--a-muted: #5a6371;
+	--a-faint: #697482;
+	--a-track: #e7eaef;
+	--a-ok: #2f6f8f;
+	--a-low: #a96900;
+	--a-low-text: #8a5300;
+	--a-crit: #c93a30;
+	--a-crit-text: #a8261d;
+	--a-chip: #eef1f5;
+	--a-banner: #fff4e0;
+	--a-banner-line: #f0d29a;
+	--a-skel: #e9ecf1;
+	--a-focus: #2f6f8f;
+	--a-tip: #151a21;
+	--a-tip-text: #ffffff;
+	color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		--a-bg: #0f1216;
+		--a-surface: #171b21;
+		--a-line: #262c35;
+		--a-text: #e8ebf0;
+		--a-muted: #9ba4b1;
+		--a-faint: #929caa;
+		--a-track: #262c35;
+		--a-ok: #5aa6c8;
+		--a-low: #e8a93a;
+		--a-low-text: #f0b54d;
+		--a-crit: #ff6f61;
+		--a-crit-text: #ff8a7e;
+		--a-chip: #222831;
+		--a-banner: #2a2113;
+		--a-banner-line: #5a4419;
+		--a-skel: #232831;
+		--a-focus: #5aa6c8;
+		--a-tip: #e8ebf0;
+		--a-tip-text: #0f1216;
+		color-scheme: dark;
+	}
+}
+[data-theme="dark"] {
+	--a-bg: #0f1216;
+	--a-surface: #171b21;
+	--a-line: #262c35;
+	--a-text: #e8ebf0;
+	--a-muted: #9ba4b1;
+	--a-faint: #929caa;
+	--a-track: #262c35;
+	--a-ok: #5aa6c8;
+	--a-low: #e8a93a;
+	--a-low-text: #f0b54d;
+	--a-crit: #ff6f61;
+	--a-crit-text: #ff8a7e;
+	--a-chip: #222831;
+	--a-banner: #2a2113;
+	--a-banner-line: #5a4419;
+	--a-skel: #232831;
+	--a-focus: #5aa6c8;
+	--a-tip: #e8ebf0;
+	--a-tip-text: #0f1216;
+	color-scheme: dark;
+}
+
+body {
+	margin: 0;
+	background: var(--a-bg);
+	color: var(--a-text);
+}
+
+/* The page: a centred, top-aligned column, about 1000 px of content, 32 px gutters (16 px on
+   small screens). */
+.app {
+	--fill: var(--a-ok);
+	--value: var(--a-text);
+	--gutter: 32px;
+	container-type: inline-size;
+	box-sizing: border-box;
+	max-width: calc(1000px + 2 * var(--gutter));
+	min-height: 100vh;
+	margin: 0 auto;
+	background: var(--a-bg);
+	color: var(--a-text);
+	font-family: var(--a-sans);
+	font-size: 14px;
+	line-height: 1.45;
+	font-variant-numeric: tabular-nums;
+}
+.app *,
+.app *::before,
+.app *::after {
+	box-sizing: border-box;
+}
+.app code {
+	font-family: var(--a-mono);
+	font-size: 12px;
+	background: var(--a-chip);
+	padding: 1px 5px;
+	border-radius: 4px;
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* Level and state set two variables; components read only those. One blue-teal fill for every
+   healthy limit (each bar has its own label), amber and red with a word at a level. Healthy
+   numbers use the normal text colour, so colour marks only the row that needs attention. */
+.lvl-low {
+	--fill: var(--a-low);
+	--value: var(--a-low-text);
+}
+.lvl-critical,
+.lvl-out {
+	--fill: var(--a-crit);
+	--value: var(--a-crit-text);
+}
+.st-unavailable {
+	--value: var(--a-muted);
+}
+/* Old numbers are grey; bars keep their colour. */
+.is-stale {
+	--value: var(--a-muted);
+}
+
+/* Header: title on the left; connection, re-read and theme on the right (they wrap below the
+   title when there is no room). */
+.apphead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px 16px;
+	padding: 32px var(--gutter) 0;
+	flex-wrap: wrap;
+}
+/* Focused only from code (after Back while loading): no ring for a heading that isn't a control. */
+.apphead h1:focus {
+	outline: none;
+}
+.apphead h1 {
+	font-size: 26px;
+	line-height: 32px;
+	font-weight: 700;
+	letter-spacing: -0.015em;
+	margin: 0;
+}
+.head-tools {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+.conn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	color: var(--a-muted);
+	white-space: nowrap;
+}
+.dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--a-ok);
+}
+.conn-off .dot {
+	background: var(--a-low);
+}
+.conn-wait .dot {
+	background: var(--a-faint);
+}
+
+/* Theme switch (monitor, sun, moon) and the re-read button: 16 px icons with a label on hover
+   and keyboard focus. */
+.icon {
+	display: block;
+	width: 16px;
+	height: 16px;
+}
+.seg {
+	display: inline-flex;
+	margin: 0;
+	padding: 0;
+	min-inline-size: 0;
+	border: 1px solid var(--a-line);
+	border-radius: 8px;
+}
+.seg button,
+.iconbtn {
+	background: var(--a-surface);
+	color: var(--a-muted);
+	border: 0;
+	padding: 5px 9px;
+	cursor: pointer;
+}
+.seg button:first-child {
+	border-radius: 7px 0 0 7px;
+}
+.seg button:last-child {
+	border-radius: 0 7px 7px 0;
+}
+.seg button + button {
+	border-left: 1px solid var(--a-line);
+}
+.seg button[aria-pressed="true"] {
+	background: var(--a-text);
+	color: var(--a-bg);
+}
+.seg button:hover:not([aria-pressed="true"]),
+.iconbtn:hover {
+	color: var(--a-text);
+}
+.iconbtn {
+	border: 1px solid var(--a-line);
+	border-radius: 8px;
+	padding: 5px 7px;
+}
+.seg button:focus-visible,
+.iconbtn:focus-visible {
+	outline: 2px solid var(--a-focus);
+	outline-offset: 2px;
+	position: relative;
+	z-index: 1;
+}
+[data-label] {
+	position: relative;
+}
+[data-label]:hover::after,
+[data-label]:focus-visible::after {
+	content: attr(data-label);
+	position: absolute;
+	top: calc(100% + 8px);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 10;
+	padding: 4px 8px;
+	border-radius: 6px;
+	background: var(--a-tip);
+	color: var(--a-tip-text);
+	font: 400 12px / 16px var(--a-sans);
+	white-space: nowrap;
+	pointer-events: none;
+}
+/* The last control's label sits right-aligned, so it stays inside the page: the re-read button
+   when it is last (a host without the theme switch), else the last theme icon (Dark). Lower
+   specificity first, so the order passes noDescendingSpecificity. */
+.head-tools > [data-label]:last-child:hover::after,
+.head-tools > [data-label]:last-child:focus-visible::after {
+	left: auto;
+	right: 0;
+	transform: none;
+}
+.head-tools > :last-child [data-label]:last-child:hover::after,
+.head-tools > :last-child [data-label]:last-child:focus-visible::after {
+	left: auto;
+	right: 0;
+	transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.iconbtn[aria-busy="true"] .icon {
+		animation: aum-spin 0.8s linear infinite;
+	}
+	@keyframes aum-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+}
+
+.linkbtn,
+.details,
+.back {
+	font: inherit;
+	color: var(--a-ok);
+	background: none;
+	border: 0;
+	padding: 2px 0;
+	cursor: pointer;
+}
+.linkbtn {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.details,
+.back {
+	font-size: 14px;
+	font-weight: 550;
+}
+.details {
+	margin-left: auto;
+}
+.details:hover,
+.back:hover {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.linkbtn:focus-visible,
+.details:focus-visible,
+.back:focus-visible,
+.tip-target:focus-visible {
+	outline: 2px solid var(--a-focus);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+.banner {
+	margin: 20px var(--gutter) 0;
+	padding: 10px 14px;
+	border: 1px solid var(--a-banner-line);
+	background: var(--a-banner);
+	border-radius: 8px;
+	font-size: 13px;
+}
+.banner strong {
+	font-weight: 650;
+}
+.detail .banner {
+	margin: 0;
+}
+
+/* Cards: Claude Code first, Codex second; side by side only when both still fit comfortably. */
+.cards {
+	display: grid;
+	gap: 16px;
+	padding: 24px var(--gutter) 40px;
+	align-items: start;
+}
+@container (min-width: 880px) {
+	.cards {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+.card {
+	background: var(--a-surface);
+	border: 1px solid var(--a-line);
+	border-radius: 12px;
+	padding: 22px 24px 18px;
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+	margin: 0;
+}
+/* Disconnected: cards keep full contrast; the page colour as surface says "not live". */
+.dimmed .card {
+	background: var(--a-bg);
+}
+/* Name, plan, Old data on the left; the capture time on the right, or on its own line below
+   the name when the row is too narrow. */
+.card-head {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	min-width: 0;
+}
+.card-head h2 {
+	font-size: 19px;
+	line-height: 26px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	margin: 0;
+}
+.chip {
+	font-size: 12px;
+	line-height: 16px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	background: var(--a-chip);
+	color: var(--a-muted);
+	white-space: nowrap;
+}
+/* The plan comes from the source (up to 32 characters): it may break rather than overflow a
+   320 px card. */
+.card-head .chip:not(.chip-old) {
+	min-width: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+/* Old data: dashed outline, so freshness doesn't rely on colour. */
+.chip-old {
+	color: var(--a-text);
+	font-weight: 650;
+	background: transparent;
+	outline: 1px dashed var(--a-muted);
+	outline-offset: -1px;
+}
+.age {
+	margin-left: auto;
+	font-size: 13px;
+	color: var(--a-muted);
+	white-space: nowrap;
+}
+
+/* A limit row:
+     5-hour limit  [Low remaining]        78% used
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     22% left                     Resets in 1h 25m
+   The same on the glance and in the detail view; one quiet divider between the two rows. */
+.lrows {
+	display: grid;
+}
+.lrow {
+	display: grid;
+	padding: 16px 0;
+}
+.lrow + .lrow {
+	border-top: 1px solid var(--a-line);
+}
+/* With the card gap and the footer's padding, 36 px between the last reset time and Details: its
+   tooltip (8 px gap + 24 px) can't cover the button while the pointer moves onto it. */
+.lrows .lrow:last-child {
+	padding-bottom: 16px;
+}
+.lrow-top {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+}
+.lrow-label {
+	font-size: 15px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.badge {
+	align-self: center;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 650;
+	padding: 2px 8px;
+	border-radius: 6px;
+	color: var(--value);
+	background: color-mix(in srgb, var(--fill) 14%, transparent);
+	white-space: nowrap;
+}
+.badge-reset {
+	color: var(--a-muted);
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--a-muted);
+}
+.wv {
+	margin-left: auto;
+	font-size: 13px;
+	color: var(--a-muted);
+	white-space: nowrap;
+}
+.num {
+	font-size: 30px;
+	line-height: 1;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	color: var(--value);
+}
+/* Muted, not faint: faint fell to 4.43:1 on a disconnected card (page colour). */
+.nodata {
+	font-size: 14px;
+	color: var(--a-muted);
+}
+.bar {
+	height: 6px;
+	margin: 10px 0 8px;
+	border-radius: 3px;
+	background: var(--a-track);
+	position: relative;
+	overflow: hidden;
+}
+.bar > span {
+	position: absolute;
+	inset: 0 auto 0 0;
+	border-radius: 3px;
+	background: var(--fill);
+}
+/* No data: an outlined track and no fill. */
+.bar-none {
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--a-faint);
+}
+.lrow-meta {
+	display: flex;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 2px 16px;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--a-muted);
+}
+.lrow-meta .wr {
+	margin-left: auto;
+	text-align: right;
+}
+
+.card-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+	padding-top: 12px;
+}
+.hint {
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--a-muted);
+	margin: 0;
+}
+.slow-hint {
+	padding: 0 var(--gutter) 32px;
+}
+.detail .slow-hint {
+	padding: 0;
+}
+.empty {
+	display: grid;
+	gap: 4px;
+	padding: 8px 0 4px;
+}
+.empty b {
+	font-size: 15px;
+}
+.empty p {
+	margin: 0;
+	color: var(--a-muted);
+	font-size: 13px;
+	max-width: 46ch;
+}
+
+/* Connecting: placeholders in the same footprint as the rows. */
+.skel {
+	background: var(--a-skel);
+	border-radius: 6px;
+}
+.skel-row .lrow-top {
+	justify-content: space-between;
+}
+.skel-label {
+	height: 18px;
+	width: 40%;
+}
+.skel-value {
+	height: 30px;
+	width: 22%;
+}
+.skel-bar {
+	height: 6px;
+	margin: 10px 0 8px;
+}
+.skel-reset {
+	height: 14px;
+	width: 55%;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.skel {
+		background: linear-gradient(
+			90deg,
+			var(--a-skel) 0 40%,
+			color-mix(in srgb, var(--a-skel) 50%, var(--a-surface)) 50%,
+			var(--a-skel) 60% 100%
+		);
+		background-size: 300% 100%;
+		animation: aum-shimmer 1.6s linear infinite;
+	}
+	@keyframes aum-shimmer {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: 0 0;
+		}
+	}
+}
+
+/* Tooltips: the exact value behind a relative or compact one, on hover and keyboard focus,
+   below the text so they don't cover the number above it. */
+.tip {
+	position: relative;
+}
+.tip-text {
+	position: absolute;
+	top: calc(100% + 8px);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 10;
+	padding: 4px 8px;
+	border-radius: 6px;
+	background: var(--a-tip);
+	color: var(--a-tip-text);
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 400;
+	white-space: nowrap;
+	/* Not just invisible: a hidden tooltip near the edge would still widen the page. */
+	display: none;
+}
+/* The pointer can move from the text onto the tooltip (WCAG 1.4.13): this strip covers the
+   8 px gap, so crossing it doesn't count as leaving. */
+.tip-text::before {
+	content: "";
+	position: absolute;
+	inset: -8px 0 100%;
+}
+.tip-text[data-open] {
+	display: block;
+}
+
+/* Detail view */
+.detail {
+	padding: 28px var(--gutter) 48px;
+	display: grid;
+	gap: 32px;
+}
+.detail-top {
+	display: grid;
+	gap: 12px;
+}
+.detail-nav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+.detail-title {
+	font-size: 26px;
+	line-height: 32px;
+	font-weight: 700;
+	letter-spacing: -0.015em;
+	margin: 0;
+}
+.section-label {
+	font-size: 12px;
+	line-height: 16px;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--a-muted);
+	margin: 0 0 12px;
+	font-weight: 600;
+}
+.lims {
+	display: grid;
+	gap: 16px;
+}
+@container (min-width: 600px) {
+	.lims {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+.lim {
+	background: var(--a-surface);
+	border: 1px solid var(--a-line);
+	border-radius: 12px;
+	padding: 4px 20px 6px;
+}
+.lim .lrow {
+	padding: 14px 0 12px;
+}
+dl.facts {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 10px 24px;
+	margin: 0;
+	font-size: 14px;
+	line-height: 20px;
+}
+/* About 60 characters per line. */
+dl.facts .from {
+	max-width: 62ch;
+}
+dl.facts strong {
+	font-weight: 600;
+}
+dl.facts dt {
+	color: var(--a-muted);
+}
+dl.facts dd {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.tokwrap {
+	overflow-x: auto;
+	max-width: 560px;
+}
+.tok {
+	width: 100%;
+	border-collapse: collapse;
+	font: inherit;
+	font-size: 13px;
+	color: var(--a-text);
+}
+.tok th {
+	text-align: right;
+	font-weight: 500;
+	color: var(--a-muted);
+	padding: 4px 0 8px 16px;
+}
+.tok td {
+	text-align: right;
+	padding: 9px 0 9px 16px;
+	border-top: 1px solid var(--a-line);
+}
+.tok .model {
+	text-align: left;
+	padding-left: 0;
+}
+.tok .total td {
+	font-weight: 650;
+}
+.share {
+	display: block;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--a-ok);
+	margin-top: 4px;
+}
+
+/* Small screens (phone, popover): the same rows, less space at the sides. */
+@container (max-width: 520px) {
+	/* On the children: a container query can't restyle the container (.app) itself. */
+	.apphead,
+	.banner,
+	.cards,
+	.slow-hint,
+	.detail {
+		--gutter: 16px;
+	}
+	.apphead {
+		padding-top: 20px;
+	}
+	.apphead h1,
+	.detail-title {
+		font-size: 22px;
+		line-height: 28px;
+	}
+	.card {
+		padding: 18px 18px 14px;
+	}
+	.num {
+		font-size: 28px;
+	}
+	.detail {
+		padding-top: 20px;
+		gap: 26px;
+	}
+}
+/* Popover: tighter still. */
+.compact .apphead,
+.compact .banner,
+.compact .cards,
+.compact .slow-hint,
+.compact .detail {
+	--gutter: 12px;
+}
+.compact .apphead {
+	padding-top: 14px;
+}
+.compact .card {
+	padding: 14px 16px 12px;
+}
+.compact .detail {
+	padding-top: 14px;
+	gap: 22px;
+}

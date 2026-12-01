@@ -151,6 +151,44 @@ export function toToolUsage(
 	};
 }
 
+/**
+ * The same usage seen at a later time `now`, with the rules of
+ * {@link toToolUsage}: the data age grows, the data turns stale after the
+ * threshold, and a window whose reset time has passed becomes `reset`. A UI
+ * uses it to keep states current between updates, e.g. while disconnected,
+ * so it never shows an old high number after a reset.
+ *
+ * A window already `reset` stays reset, even when `now` is earlier than the
+ * time it was computed at (e.g. a clock set back): its numbers before the
+ * reset are gone.
+ */
+export function usageAt(
+	usage: ToolUsage,
+	now: number,
+	options: NormalizeOptions = {},
+): ToolUsage {
+	if (usage.state === "unavailable") return usage;
+	const raw: Partial<Record<WindowKind, RawWindow>> = {};
+	for (const kind of WINDOW_KINDS) {
+		const window = usage.windows[kind];
+		if (window.state === "unavailable" || window.usedPercent === null) continue;
+		raw[kind] = { usedPercent: window.usedPercent, resetsAt: window.resetsAt };
+	}
+	const next = toToolUsage(
+		usage.tool,
+		{ capturedAt: usage.capturedAt, plan: usage.plan, windows: raw },
+		now,
+		options,
+	);
+	if (next.state === "unavailable") return next;
+	for (const kind of WINDOW_KINDS) {
+		if (usage.windows[kind].state === "reset") {
+			next.windows[kind] = usage.windows[kind];
+		}
+	}
+	return next;
+}
+
 export interface Glance {
 	/** Lowest remaining percentage across available windows. */
 	leftPercent: number;

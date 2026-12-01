@@ -18,4 +18,31 @@ export default defineConfig({
 			},
 		],
 	},
+	test: {
+		projects: [
+			{
+				extends: true,
+				test: {
+					name: "node",
+					include: [
+						"packages/{core,statusline}/test/**/*.test.ts",
+						"apps/server/test/**/*.test.ts",
+					],
+				},
+			},
+			{
+				// React components and the web app, in a simulated browser (jsdom).
+				extends: true,
+				test: {
+					name: "dom",
+					include: [
+						"packages/ui/test/**/*.test.{ts,tsx}",
+						"apps/web/test/**/*.test.{ts,tsx}",
+					],
+					environment: "jsdom",
+					setupFiles: ["./packages/ui/test/setup.ts"],
+				},
+			},
+		],
+	},
 });

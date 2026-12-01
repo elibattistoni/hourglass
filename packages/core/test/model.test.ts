@@ -4,6 +4,7 @@ import {
 	glance,
 	type QuotaReading,
 	toToolUsage,
+	usageAt,
 } from "../src/index.js";
 
 const NOW = 1_796_040_000;
@@ -133,5 +134,76 @@ describe("glance", () => {
 		expect(
 			glance(toToolUsage("codex", reading({ windows: {} }), NOW)),
 		).toBeNull();
+	});
+});
+
+describe("usageAt", () => {
+	it("moves the age on and turns the data stale after the threshold", () => {
+		const usage = toToolUsage("codex", reading(), NOW);
+		const later = usageAt(usage, NOW + DEFAULT_STALE_AFTER_SECONDS);
+		expect(later).toMatchObject({
+			state: "stale",
+			ageSeconds: DEFAULT_STALE_AFTER_SECONDS + 120,
+			capturedAt: NOW - 120,
+			plan: "plus",
+		});
+		if (later.state === "unavailable") throw new Error("expected data");
+		expect(later.windows.weekly).toMatchObject({
+			state: "stale",
+			usedPercent: 60,
+		});
+	});
+
+	it("turns a window into reset once its reset time passes", () => {
+		const soon = reading({
+			windows: {
+				fiveHour: { usedPercent: 25, resetsAt: NOW + 600 },
+				weekly: { usedPercent: 60, resetsAt: NOW + 86_400 },
+			},
+		});
+		const usage = toToolUsage("claude", soon, NOW);
+		expect(usageAt(usage, NOW + 599)).toMatchObject({
+			windows: { fiveHour: { state: "ok", usedPercent: 25 } },
+		});
+		const later = usageAt(usage, NOW + 600);
+		if (later.state === "unavailable") throw new Error("expected data");
+		expect(later.windows.fiveHour).toEqual({
+			kind: "fiveHour",
+			state: "reset",
+			usedPercent: 0,
+			leftPercent: 100,
+			resetsAt: NOW + 600,
+		});
+		expect(later.windows.weekly).toMatchObject({
+			state: "ok",
+			usedPercent: 60,
+		});
+	});
+
+	it("keeps a reset window reset when the clock goes back", () => {
+		const usage = toToolUsage("claude", reading(), NOW + 3_600);
+		const earlier = usageAt(usage, NOW);
+		if (earlier.state === "unavailable") throw new Error("expected data");
+		expect(earlier.windows.fiveHour).toMatchObject({
+			state: "reset",
+			usedPercent: 0,
+		});
+	});
+
+	it("keeps unavailable windows and tools as they are", () => {
+		const half = toToolUsage(
+			"codex",
+			reading({ windows: { fiveHour: { usedPercent: 40, resetsAt: null } } }),
+			NOW,
+		);
+		const later = usageAt(half, NOW + 60);
+		if (later.state === "unavailable") throw new Error("expected data");
+		expect(later.windows.weekly.state).toBe("unavailable");
+		expect(later.windows.fiveHour).toMatchObject({
+			state: "ok",
+			resetsAt: null,
+		});
+		const none = toToolUsage("codex", "no-source", NOW);
+		expect(usageAt(none, NOW + 60)).toEqual(none);
 	});
 });

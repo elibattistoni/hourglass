@@ -17,6 +17,7 @@ export {
 } from "./codex.js";
 export { shownUsedPercent } from "./display.js";
 export type { FileSource } from "./files.js";
+export { isTimestamp, MAX_TIMESTAMP_SECONDS } from "./guards.js";
 export {
 	type AvailableUsage,
 	CLOCK_SKEW_TOLERANCE_SECONDS,
@@ -33,6 +34,7 @@ export {
 	toToolUsage,
 	type UnavailableReason,
 	type UnavailableUsage,
+	usageAt,
 	WINDOW_KINDS,
 	type WindowKind,
 	type WindowState,

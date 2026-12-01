@@ -128,9 +128,12 @@ export function UsageMonitor({
 		shownView.current = view;
 		const root = rootRef.current;
 		if (previous === view || root === null) return;
+		// Before the first data the cards are placeholders without Details,
+		// so focus goes to the page heading rather than nowhere.
 		const target =
 			view === "glance"
-				? root.querySelector<HTMLElement>(`[data-open="${previous}"]`)
+				? (root.querySelector<HTMLElement>(`[data-open="${previous}"]`) ??
+					root.querySelector<HTMLElement>(".apphead h1"))
 				: root.querySelector<HTMLElement>("[data-back]");
 		target?.focus();
 	}, [view]);
@@ -162,7 +165,8 @@ export function UsageMonitor({
 		body = (
 			<>
 				<header className="apphead">
-					<h1>{APP_TITLE}</h1>
+					{/* Focusable from code only: where focus lands after Back while loading. */}
+					<h1 tabIndex={-1}>{APP_TITLE}</h1>
 					<div className="head-tools">
 						<ConnectionStatus connection={connection} onRetry={onRetry} />
 						{onRefresh !== undefined && (

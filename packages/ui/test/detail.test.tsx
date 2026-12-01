@@ -216,6 +216,19 @@ describe("moving between views", () => {
 		expect(document.activeElement?.getAttribute("data-open")).toBe("codex");
 	});
 
+	it("focuses the page heading when Back runs before any data (no Details yet)", () => {
+		// Codex review, PR #8: focus used to fall to the document body.
+		const { rerenderWith } = renderMonitor({
+			view: "codex",
+			snapshot: null,
+			connection: { state: "connecting", slow: false },
+		});
+		rerenderWith({ view: "glance" });
+		expect(document.activeElement?.tagName).toBe("H1");
+		expect(document.activeElement?.textContent).toBe("Usage limits");
+		expect((document.activeElement as HTMLElement).tabIndex).toBe(-1);
+	});
+
 	it("doesn't move focus on the first render or on data updates", () => {
 		const { rerenderWith } = renderMonitor({ view: "claude" });
 		expect(document.activeElement).toBe(document.body);

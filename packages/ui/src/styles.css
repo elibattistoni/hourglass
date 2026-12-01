@@ -156,6 +156,10 @@ body {
 	padding: 32px var(--gutter) 0;
 	flex-wrap: wrap;
 }
+/* Focused only from code (after Back while loading): no ring for a heading that isn't a control. */
+.apphead h1:focus {
+	outline: none;
+}
 .apphead h1 {
 	font-size: 26px;
 	line-height: 32px;

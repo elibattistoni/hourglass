@@ -98,7 +98,7 @@ export async function runStatusLine(
 		return { line: formatStatusLine(payload, now, null), saveError: null };
 	}
 	// Show the merged numbers, so the line matches the snapshot (e.g. a window
-	// dropped after its reset shows as 100% left). If reading the snapshot
+	// dropped after its reset shows as 0% used). If reading the snapshot
 	// fails, show the payload's own.
 	let shown = quota;
 	try {

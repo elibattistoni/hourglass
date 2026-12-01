@@ -14,13 +14,7 @@ export const REPLIER: Record<ToolId, string> = {
 	codex: "Codex",
 };
 
-/** Row labels on a card. */
-export const ROW_LABEL: Record<WindowKind, string> = {
-	fiveHour: "5 hours",
-	weekly: "Week",
-};
-
-/** Panel labels in the detail view. */
+/** Limit names, on the cards, in tooltips and in the detail view. */
 export const LIMIT_LABEL: Record<WindowKind, string> = {
 	fiveHour: "5-hour limit",
 	weekly: "Weekly limit",

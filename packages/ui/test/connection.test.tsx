@@ -56,7 +56,7 @@ describe("disconnected", () => {
 		expect(container.querySelector(".app")?.classList).toContain("dimmed");
 		expect(
 			text(card(container, "Claude").querySelector(".li") as Element),
-		).toBe("5 hours 9% used resets in 2h 14m");
+		).toBe("5-hour limit 9% used resets in 2h 14m");
 	});
 
 	it("keeps the banner in the detail view", () => {

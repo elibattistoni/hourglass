@@ -153,7 +153,7 @@ body {
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	padding: 14px 18px 0;
+	padding: 28px 32px 0;
 	flex-wrap: wrap;
 }
 .apphead h1 {
@@ -168,7 +168,12 @@ body {
 	gap: 14px;
 	flex-wrap: wrap;
 }
-/* Theme switch: System / Light / Dark. */
+/* Theme switch (monitor, sun, moon) and the Refresh button: 16 px icons. */
+.icon {
+	display: block;
+	width: 16px;
+	height: 16px;
+}
 .seg {
 	display: inline-flex;
 	margin: 0;
@@ -177,15 +182,12 @@ body {
 	border: 1px solid var(--a-line);
 	border-radius: 8px;
 	overflow: hidden;
-	font-size: 12px;
-	line-height: 16px;
 }
 .seg button {
-	font: inherit;
 	background: var(--a-surface);
 	color: var(--a-muted);
 	border: 0;
-	padding: 3px 10px;
+	padding: 5px 9px;
 	cursor: pointer;
 }
 .seg button + button {
@@ -194,11 +196,36 @@ body {
 .seg button[aria-pressed="true"] {
 	background: var(--a-text);
 	color: var(--a-bg);
-	font-weight: 600;
+}
+.seg button:hover:not([aria-pressed="true"]),
+.iconbtn:hover {
+	color: var(--a-text);
 }
 .seg button:focus-visible {
 	outline: 2px solid var(--a-focus);
 	outline-offset: -2px;
+}
+.iconbtn {
+	background: var(--a-surface);
+	color: var(--a-muted);
+	border: 1px solid var(--a-line);
+	border-radius: 8px;
+	padding: 5px 7px;
+	cursor: pointer;
+}
+.iconbtn:focus-visible {
+	outline: 2px solid var(--a-focus);
+	outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.iconbtn[aria-busy="true"] .icon {
+		animation: aum-spin 0.8s linear infinite;
+	}
+	@keyframes aum-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
 }
 .conn {
 	display: inline-flex;
@@ -256,7 +283,7 @@ body {
 	border-radius: 4px;
 }
 .banner {
-	margin: 12px 18px 0;
+	margin: 20px 32px 0;
 	padding: 9px 12px;
 	border: 1px solid var(--a-banner-line);
 	background: var(--a-banner);
@@ -273,8 +300,8 @@ body {
 /* Cards */
 .cards {
 	display: grid;
-	gap: 14px;
-	padding: 14px 18px 18px;
+	gap: 24px;
+	padding: 24px 32px 40px;
 }
 /* Two cards side by side only when each still gets the wide layout (about 410 px per card). */
 @container (min-width: 880px) {
@@ -287,10 +314,10 @@ body {
 	container-type: inline-size;
 	background: var(--a-surface);
 	border: 1px solid var(--a-line);
-	border-radius: 12px;
-	padding: 18px 22px 14px;
+	border-radius: 14px;
+	padding: 28px 32px 24px;
 	display: grid;
-	gap: 18px;
+	gap: 28px;
 	min-width: 0;
 	margin: 0;
 }
@@ -336,7 +363,7 @@ body {
 /* Detail view limit: label + number, bar, reset time. */
 .win {
 	display: grid;
-	gap: 6px;
+	gap: 12px;
 }
 .win-top {
 	display: flex;
@@ -398,32 +425,39 @@ body {
 	box-shadow: inset 0 0 0 1px var(--a-faint);
 }
 
-/* Limits on a card. A wide card: rings left, one row per limit
-     label        number
-     level word   reset time
-   A card with under 360 px of content (popover, phone, half-width window): rings on top, the two
-   limits below in two columns that share their rows (label, number, level word, reset), so the
-   values line up even when only one limit has a level word. */
+/* Limits on a card: the rings centred on top (272 px; 128 px on a card with under 360 px of
+   content: popover, phone), the two limits below in two columns that share their rows (label,
+   number, level word, reset), so the values line up even when only one limit has a level word. */
 .lv {
 	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: center;
 	gap: 28px;
-	align-items: center;
 }
 .lgrid {
 	display: grid;
-	gap: 20px;
-	max-width: 340px;
+	width: 100%;
+	max-width: 440px;
+	grid-template-columns: 1fr 1fr;
+	grid-template-rows: repeat(4, auto);
+	gap: 6px 32px;
+}
+.lgrid.no-badge {
+	grid-template-rows: repeat(3, auto);
 }
 .li {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	grid-template-areas: "label value" "badge reset";
-	column-gap: 12px;
-	row-gap: 4px;
+	grid-row: span 4;
+	grid-template-rows: subgrid;
+	grid-template-areas: "label" "value" "badge" "reset";
 	align-items: baseline;
+	justify-items: start;
 }
-/* Plain text with an inline key, so the label sits on the number's baseline. */
+.no-badge .li {
+	grid-row: span 3;
+	grid-template-areas: "label" "value" "reset";
+}
+/* Plain text with an inline key. */
 .li .label {
 	grid-area: label;
 	white-space: nowrap;
@@ -431,11 +465,8 @@ body {
 	font-weight: 550;
 	color: var(--a-muted);
 }
-/* Indented by key width + gap (16 + 8), so the badge lines up with the label text. */
 .li .badge {
 	grid-area: badge;
-	justify-self: start;
-	margin-left: 24px;
 }
 .badge-reset {
 	color: var(--a-muted);
@@ -443,17 +474,24 @@ body {
 }
 .li .wv {
 	grid-area: value;
-	justify-self: end;
+	margin-left: 0;
+}
+/* The big number takes its ring's colour (teal, violet, or the level's amber or red); old data
+   stays grey. */
+.li:not(.is-stale) .num {
+	color: var(--fill);
 }
 .li .wr {
 	grid-area: reset;
-	justify-self: end;
 	white-space: nowrap;
+}
+.ring-wrap {
+	position: relative;
 }
 .ring,
 .skel.skel-ring {
-	width: 136px;
-	height: 136px;
+	width: 272px;
+	height: 272px;
 	display: block;
 }
 .skel.skel-ring {
@@ -462,6 +500,7 @@ body {
 .skel-li {
 	display: grid;
 	gap: 6px;
+	grid-row: span 4;
 }
 .skel-value {
 	height: 22px;
@@ -473,11 +512,33 @@ body {
 .skel-bar {
 	height: 8px;
 }
+/* A ring's tooltip: its limit and % used, outlined in the ring's colour, below the pointer. */
+.ring-tip {
+	position: absolute;
+	z-index: 10;
+	transform: translate(-50%, 18px);
+	display: grid;
+	gap: 2px;
+	padding: 6px 10px;
+	border: 1.5px solid var(--fill);
+	border-radius: 8px;
+	background: var(--a-surface);
+	color: var(--a-text);
+	white-space: nowrap;
+	pointer-events: none;
+	box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+}
+.ring-tip-label {
+	font-size: 12px;
+	color: var(--a-muted);
+}
+.ring-tip-value {
+	font-size: 14px;
+	font-weight: 650;
+}
 @container (max-width: 359px) {
 	.lv {
-		grid-template-columns: minmax(0, 1fr);
-		justify-items: center;
-		gap: 12px;
+		gap: 14px;
 	}
 	.ring,
 	.skel.skel-ring {
@@ -485,46 +546,31 @@ body {
 		height: 128px;
 	}
 	.lgrid {
-		width: 100%;
 		max-width: none;
-		grid-template-columns: 1fr 1fr;
-		grid-template-rows: repeat(4, auto);
 		gap: 4px 12px;
-	}
-	.lgrid.no-badge {
-		grid-template-rows: repeat(3, auto);
-	}
-	.li {
-		grid-row: span 4;
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: subgrid;
-		grid-template-areas: "label" "value" "badge" "reset";
-	}
-	.no-badge .li {
-		grid-row: span 3;
-		grid-template-areas: "label" "value" "reset";
-	}
-	.skel-li {
-		grid-row: span 4;
-	}
-	.li .badge {
-		margin-left: 0;
-	}
-	.li .wv,
-	.li .wr {
-		justify-self: start;
-		margin-left: 0;
 	}
 	.num {
 		font-size: 22px;
 	}
 }
 /* Popover: tighter padding. */
+.compact .apphead {
+	padding: 14px 16px 0;
+}
+.compact .banner {
+	margin: 12px 12px 0;
+}
 .compact .cards {
 	padding: 12px;
+	gap: 12px;
 }
 .compact .card {
-	padding: 14px 16px 12px;
+	padding: 16px 16px 12px;
+	gap: 18px;
+}
+.compact .detail {
+	padding: 14px 16px 20px;
+	gap: 22px;
 }
 .ring circle {
 	fill: none;
@@ -586,7 +632,7 @@ body {
 	margin: 0;
 }
 .slow-hint {
-	padding: 0 18px 16px;
+	padding: 0 32px 32px;
 }
 .empty {
 	display: grid;
@@ -628,13 +674,14 @@ body {
 	}
 }
 
-/* Tooltips: the exact time behind a relative one, on hover and keyboard focus. */
+/* Tooltips: the exact time behind a relative one, on hover and keyboard focus, below the text
+   so they don't cover the number above it. */
 .tip {
 	position: relative;
 }
 .tip-text {
 	position: absolute;
-	bottom: calc(100% + 6px);
+	top: calc(100% + 8px);
 	left: 50%;
 	transform: translateX(-50%);
 	z-index: 10;
@@ -647,21 +694,22 @@ body {
 	font-weight: 400;
 	white-space: nowrap;
 	pointer-events: none;
-	visibility: hidden;
+	/* Not just invisible: a hidden tooltip near the edge would still widen the page. */
+	display: none;
 }
 .tip-text[data-open] {
-	visibility: visible;
+	display: block;
 }
 
 /* Detail view */
 .detail {
-	padding: 14px 18px 20px;
+	padding: 28px 32px 48px;
 	display: grid;
-	gap: 18px;
+	gap: 36px;
 }
 .detail-top {
 	display: grid;
-	gap: 6px;
+	gap: 12px;
 }
 .detail-nav {
 	display: flex;
@@ -684,12 +732,12 @@ body {
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
 	color: var(--a-muted);
-	margin: 0 0 8px;
+	margin: 0 0 14px;
 	font-weight: 600;
 }
 .lims {
 	display: grid;
-	gap: 10px;
+	gap: 16px;
 }
 @container (min-width: 600px) {
 	.lims {
@@ -699,13 +747,13 @@ body {
 .lim {
 	background: var(--a-surface);
 	border: 1px solid var(--a-line);
-	border-radius: 10px;
-	padding: 12px 14px;
+	border-radius: 12px;
+	padding: 20px 22px;
 }
 dl.facts {
 	display: grid;
 	grid-template-columns: max-content 1fr;
-	gap: 6px 16px;
+	gap: 12px 28px;
 	margin: 0;
 	font-size: 14px;
 	line-height: 20px;
@@ -738,11 +786,11 @@ dl.facts dd {
 	text-align: right;
 	font-weight: 500;
 	color: var(--a-muted);
-	padding: 4px 0 6px 12px;
+	padding: 4px 0 10px 16px;
 }
 .tok td {
 	text-align: right;
-	padding: 6px 0 6px 12px;
+	padding: 10px 0 10px 16px;
 	border-top: 1px solid var(--a-line);
 }
 .tok .model {
@@ -758,4 +806,29 @@ dl.facts dd {
 	border-radius: 2px;
 	background: var(--a-ok);
 	margin-top: 4px;
+}
+
+/* Small screens (phone): keep the space, but less of it at the sides. */
+@container (max-width: 520px) {
+	.apphead {
+		padding: 20px 16px 0;
+	}
+	.banner {
+		margin: 16px 16px 0;
+	}
+	.cards {
+		padding: 16px 16px 28px;
+		gap: 16px;
+	}
+	.card {
+		padding: 22px 20px 18px;
+		gap: 22px;
+	}
+	.slow-hint {
+		padding: 0 16px 24px;
+	}
+	.detail {
+		padding: 20px 16px 32px;
+		gap: 28px;
+	}
 }

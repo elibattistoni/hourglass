@@ -28,13 +28,13 @@ describe("glance view, live", () => {
 		expect(names).toEqual(["Claude", "Codex"]);
 		const claude = rows(card(container, "Claude")).map(text);
 		expect(claude).toEqual([
-			"5 hours 9% used resets in 2h 14m",
-			"Week 41% used resets Wed 16:00",
+			"5-hour limit 9% used resets in 2h 14m",
+			"Weekly limit 41% used resets Wed 16:00",
 		]);
 		const codex = rows(card(container, "Codex")).map(text);
 		expect(codex).toEqual([
-			"5 hours 78% used Low resets in 1h 25m",
-			"Week 36% used resets Sat 21:12",
+			"5-hour limit 78% used Low resets in 1h 25m",
+			"Weekly limit 36% used resets Sat 21:12",
 		]);
 	});
 
@@ -72,8 +72,8 @@ describe("glance view, live", () => {
 			"100 100",
 		);
 		expect(rows(codex).map(text)).toEqual([
-			"5 hours 100% used Limit reached resets in 48m",
-			"Week 92% used Almost out resets Mon 09:00",
+			"5-hour limit 100% used Limit reached resets in 48m",
+			"Weekly limit 92% used Almost out resets Mon 09:00",
 		]);
 		expect(rows(codex)[0]?.classList).toContain("lvl-out");
 		expect(rows(codex)[1]?.classList).toContain("lvl-critical");
@@ -94,7 +94,40 @@ describe("glance view, live", () => {
 		);
 		const { container } = renderMonitor({ snapshot });
 		expect(text(rows(card(container, "Claude"))[0] as HTMLElement)).toBe(
-			"5 hours 75% used Low resets in 2h 14m",
+			"5-hour limit 75% used Low resets in 2h 14m",
+		);
+	});
+
+	it("shows a ring's limit and % used on hover, outlined in its colour", () => {
+		const { container } = renderMonitor();
+		const codex = card(container, "Codex");
+		const groups = codex.querySelectorAll("svg.ring g");
+		expect(codex.querySelector(".ring-tip")).toBeNull();
+		fireEvent.mouseMove(groups[0] as Element, { clientX: 40, clientY: 30 });
+		const tip = codex.querySelector<HTMLElement>(".ring-tip");
+		expect(text(tip as HTMLElement)).toBe("5-hour limit 78% used");
+		// The low level's amber, set through these classes (styles.css).
+		expect(tip?.classList).toContain("lvl-low");
+		expect(tip?.style.left).toBe("40px");
+		expect(tip?.style.top).toBe("30px");
+		fireEvent.mouseMove(groups[1] as Element, { clientX: 50, clientY: 60 });
+		expect(text(codex.querySelector(".ring-tip") as HTMLElement)).toBe(
+			"Weekly limit 36% used",
+		);
+		expect(codex.querySelector(".ring-tip")?.classList).toContain("k-weekly");
+		fireEvent.mouseLeave(groups[1] as Element);
+		expect(codex.querySelector(".ring-tip")).toBeNull();
+	});
+
+	it("says no data in the tooltip of a missing limit", () => {
+		const { container } = renderMonitor({
+			snapshot: sampleSnapshot("claudeOk", "codexHalf"),
+		});
+		const codex = card(container, "Codex");
+		const weekly = codex.querySelectorAll("svg.ring g")[1] as Element;
+		fireEvent.mouseMove(weekly, { clientX: 1, clientY: 1 });
+		expect(text(codex.querySelector(".ring-tip") as HTMLElement)).toBe(
+			"Weekly limit no data",
 		);
 	});
 
@@ -177,7 +210,7 @@ describe("glance view, tool and window states", () => {
 		const codex = card(container, "Codex");
 		expect(codex.querySelector(".chip-old")?.textContent).toBe("Old data");
 		expect(text(rows(codex)[0] as HTMLElement)).toBe(
-			"5 hours 81% used Low resets in 1h 25m",
+			"5-hour limit 81% used Low resets in 1h 25m",
 		);
 		expect(rows(codex)[0]?.classList).toContain("is-stale");
 		expect(text(codex.querySelector(".hint") as Element)).toBe(
@@ -195,8 +228,8 @@ describe("glance view, tool and window states", () => {
 		});
 		const codex = card(container, "Codex");
 		expect(rows(codex).map(text)).toEqual([
-			"5 hours 0% used Reset reset at 12:40",
-			"Week 53% used resets Sat 21:12",
+			"5-hour limit 0% used Reset reset at 12:40",
+			"Weekly limit 53% used resets Sat 21:12",
 		]);
 		expect(codex.querySelector(".badge")?.classList).toContain("badge-reset");
 		const r = ring(codex);
@@ -213,8 +246,8 @@ describe("glance view, tool and window states", () => {
 		});
 		const codex = card(container, "Codex");
 		expect(rows(codex).map(text)).toEqual([
-			"5 hours 40% used resets in 2h 55m",
-			"Week no data",
+			"5-hour limit 40% used resets in 2h 55m",
+			"Weekly limit no data",
 		]);
 		expect(rows(codex)[1]?.classList).toContain("st-unavailable");
 		const r = ring(codex);
@@ -238,7 +271,7 @@ describe("glance view, tool and window states", () => {
 		);
 		const { container } = renderMonitor({ snapshot });
 		const row = rows(card(container, "Claude"))[0] as HTMLElement;
-		expect(text(row)).toBe("5 hours 9% used reset time unknown");
+		expect(text(row)).toBe("5-hour limit 9% used reset time unknown");
 		expect(row.querySelector("[role=tooltip]")).toBeNull();
 	});
 
@@ -291,7 +324,7 @@ describe("glance view, as time passes", () => {
 		rerenderWith({ now: SAMPLE_NOW + 30 * 60 });
 		const claude = card(container, "Claude");
 		expect(text(rows(claude)[0] as HTMLElement)).toBe(
-			"5 hours 9% used resets in 1h 44m",
+			"5-hour limit 9% used resets in 1h 44m",
 		);
 		expect(text(claude.querySelector(".age") as Element)).toBe(
 			"as of 32 min ago",
@@ -305,7 +338,7 @@ describe("glance view, as time passes", () => {
 		rerenderWith({ now: at(1, 14, 3) });
 		const codex = card(container, "Codex");
 		expect(text(rows(codex)[0] as HTMLElement)).toBe(
-			"5 hours 0% used Reset reset at 14:03",
+			"5-hour limit 0% used Reset reset at 14:03",
 		);
 	});
 

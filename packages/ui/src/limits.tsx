@@ -5,7 +5,8 @@ import {
 	WINDOW_KINDS,
 	type WindowKind,
 } from "@ai-usage-monitor/core";
-import { ROW_LABEL } from "./copy";
+import { type MouseEvent, useRef, useState } from "react";
+import { LIMIT_LABEL } from "./copy";
 import { exactTime, resetText, windowDisplay } from "./format";
 import { Tip } from "./Tip";
 
@@ -20,50 +21,106 @@ const RADIUS: Record<WindowKind, number> = { fiveHour: 42, weekly: 29 };
 /** Half the ring's stroke width: where an empty ring's edges go. */
 const HALF_STROKE = 4.5;
 
+/** Which ring the pointer is over, and where (relative to the rings). */
+interface RingHover {
+	kind: WindowKind;
+	x: number;
+	y: number;
+}
+
 /**
  * Two concentric rings, outer 5 hours, inner week, each filled clockwise from
  * the top with the percentage used. `pathLength` 100 makes the dash length
- * the percentage. Decorative: the rows next to it carry every value.
+ * the percentage. Hovering a ring shows its limit and % used in a tooltip
+ * outlined in the ring's colour. Decorative for screen readers: the rows
+ * carry every value.
  */
 export function Rings({
 	windows,
 }: {
 	windows: Record<WindowKind, QuotaWindow>;
 }) {
+	const [hover, setHover] = useState<RingHover | null>(null);
+	const wrapRef = useRef<HTMLDivElement>(null);
+	const track = (kind: WindowKind) => ({
+		onMouseMove: (event: MouseEvent) => {
+			const box = wrapRef.current?.getBoundingClientRect();
+			if (box === undefined) return;
+			setHover({
+				kind,
+				x: event.clientX - box.left,
+				y: event.clientY - box.top,
+			});
+		},
+		onMouseLeave: () => setHover(null),
+	});
+	const hovered = hover === null ? null : windows[hover.kind];
+	const hoveredDisplay = hovered === null ? null : windowDisplay(hovered);
 	return (
-		<svg className="ring" viewBox="0 0 100 100" aria-hidden="true">
-			{WINDOW_KINDS.map((kind) => {
-				const window = windows[kind];
-				const { shown, level } = windowDisplay(window);
-				const r = RADIUS[kind];
-				if (shown === null) {
+		<div className="ring-wrap" ref={wrapRef}>
+			<svg className="ring" viewBox="0 0 100 100" aria-hidden="true">
+				{WINDOW_KINDS.map((kind) => {
+					const window = windows[kind];
+					const { shown, level } = windowDisplay(window);
+					const r = RADIUS[kind];
 					return (
-						<circle key={kind} className="track-none" cx="50" cy="50" r={r} />
+						// biome-ignore lint/a11y/noStaticElementInteractions: hover only repeats the % used that the rows show as text
+						<g
+							key={kind}
+							className={limitClasses(window, level)}
+							{...track(kind)}
+						>
+							{shown === null ? (
+								<circle className="track-none" cx="50" cy="50" r={r} />
+							) : (
+								<circle className="track" cx="50" cy="50" r={r} />
+							)}
+							{shown === 0 && (
+								// An empty track is the whole graphic, so it gets thin edges.
+								<>
+									<circle
+										className="edge"
+										cx="50"
+										cy="50"
+										r={r - HALF_STROKE}
+									/>
+									<circle
+										className="edge"
+										cx="50"
+										cy="50"
+										r={r + HALF_STROKE}
+									/>
+								</>
+							)}
+							{shown !== null && shown > 0 && (
+								<circle
+									className="arc"
+									cx="50"
+									cy="50"
+									r={r}
+									pathLength={100}
+									strokeDasharray={`${shown} 100`}
+								/>
+							)}
+						</g>
 					);
-				}
-				return (
-					<g key={kind} className={limitClasses(window, level)}>
-						<circle className="track" cx="50" cy="50" r={r} />
-						{shown === 0 ? (
-							// An empty track is the whole graphic, so it gets thin edges.
-							<>
-								<circle className="edge" cx="50" cy="50" r={r - HALF_STROKE} />
-								<circle className="edge" cx="50" cy="50" r={r + HALF_STROKE} />
-							</>
-						) : (
-							<circle
-								className="arc"
-								cx="50"
-								cy="50"
-								r={r}
-								pathLength={100}
-								strokeDasharray={`${shown} 100`}
-							/>
-						)}
-					</g>
-				);
-			})}
-		</svg>
+				})}
+			</svg>
+			{hover !== null && hovered !== null && hoveredDisplay !== null && (
+				<div
+					className={`ring-tip ${limitClasses(hovered, hoveredDisplay.level)}`}
+					style={{ left: hover.x, top: hover.y }}
+					aria-hidden="true"
+				>
+					<span className="ring-tip-label">{LIMIT_LABEL[hover.kind]}</span>
+					<span className="ring-tip-value">
+						{hoveredDisplay.shown === null
+							? "no data"
+							: `${hoveredDisplay.shown}% used`}
+					</span>
+				</div>
+			)}
+		</div>
 	);
 }
 
@@ -133,7 +190,7 @@ export function LimitRow({
 		<div className={`li ${limitClasses(window, level)}`}>
 			<span className="label">
 				<LegendKey kind={window.kind} />
-				{ROW_LABEL[window.kind]}
+				{LIMIT_LABEL[window.kind]}
 			</span>
 			<span className="wv">
 				{shown === null ? (

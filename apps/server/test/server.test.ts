@@ -282,6 +282,17 @@ describe("static files", () => {
 		expect(res.body).not.toContain("SECRET");
 	});
 
+	it("serves a link to a normal file inside the folder", async () => {
+		await symlink(join(web, "assets", "app.js"), join(web, "alias.js"));
+		await symlink(join(web, "assets"), join(web, "assets-alias"));
+		const { port } = await start({ webRoot: web });
+		for (const path of ["/alias.js", "/assets-alias/app.js"]) {
+			const res = await request(port, path);
+			expect(res.status, path).toBe(200);
+			expect(res.body, path).toBe("console.log(1)");
+		}
+	});
+
 	it("doesn't serve a hidden file through a link inside the folder", async () => {
 		await symlink(join(web, ".env"), join(web, "env.txt"));
 		await mkdir(join(web, ".hidden"));

@@ -50,6 +50,13 @@ describe("portFrom", () => {
 		expect(portFrom("65535")).toBe(65535);
 	});
 
+	it("refuses ports browsers block", () => {
+		for (const value of ["1719", "2049", "5060", "6000", "6667", "10080"]) {
+			expect(portFrom(value), value).toBeNull();
+		}
+		expect(portFrom("6001")).toBe(6001);
+	});
+
 	it("refuses anything else, including port 80", () => {
 		for (const value of [
 			"0",

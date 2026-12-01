@@ -3,7 +3,9 @@
 The design for the dashboard (`apps/web`, R0.1) and the menu-bar popover (R0.2). The mockup
 [`ui-mockup.html`](ui-mockup.html) shows every view and state below in light and dark; open it in a
 browser. It is a design reference, not the app: its sample data and formatting functions are there
-only to show the rules.
+only to show the rules. **Since the first implementation review the app differs from the mockup**
+(see "Changes after the implementation review"): this document wins, and the dev gallery
+(`/gallery.html`, README "Dashboard") shows the current design.
 
 ## Principles
 
@@ -25,25 +27,36 @@ UI. The UI reads no files and calls no other endpoint. Tokens by model come from
 
 ## Glance view (dashboard)
 
-The page header says `AI usage` with the theme switch (`System | Light | Dark`, see "Light and
-dark") and the connection state on the right (`Live`, `Connecting…`,
-`Reconnecting in 8 s · Retry now`). Below it, one card per tool, always Claude then Codex. A tool
-with no data keeps its card and says why (see States).
+The page header says `AI usage`; on the right the theme switch (three icons: monitor, sun, moon,
+see "Light and dark"), the connection state (`Live`, `Connecting…`,
+`Reconnecting in 8 s · Retry now`) and a **Refresh** button (circular arrow). Below it, one card per
+tool, always Claude then Codex. A tool with no data keeps its card and says why (see States).
 
-Widths: the cards sit side by side from 880 px (each card is then about 410 px wide) and stack
-below that. Each card picks its layout from **its own width**, not the window's (a CSS container
-query on the card): the wide layout below while it has at least 360 px of content, otherwise the
-narrow layout (see "Narrow card"). So a half-width window shows stacked wide cards, and a phone or
-the popover shows narrow ones. Nothing overlaps at any width from 320 px up.
+**Refresh** asks for fresh numbers now: the page opens a new connection, and the server reads the
+sources again and answers at once. It can't get numbers newer than the files hold (they change
+when Claude Code or Codex replies, and the server already re-reads on every change and every
+30 s); it updates `as of` and confirms the numbers are current. The icon spins until the answer
+arrives (at least 600 ms). In demo mode it makes the fake data again. Not in the detail view or
+the popover.
+
+Widths: the cards sit side by side from 880 px and stack below that. Each card picks its ring size
+from **its own width**, not the window's (a CSS container query on the card): 272 px while it has
+at least 360 px of content, otherwise 128 px (see "Narrow card"). Nothing overlaps at any width
+from 320 px up.
 
 ```
-Claude                                     as of 2 min ago
+Claude                                as of 2 min ago
 
-  ╭──────╮     ◎ 5 hours                     9% used
- │ ╭──╮ │                                resets in 2h 14m
- │ ╰──╯ │     ◉ Week                       41% used
-  ╰──────╯                                resets Wed 16:00
-                                                Details ›
+                    ╭────────────╮
+                   │  ╭──────╮  │
+                   │  │      │  │
+                   │  ╰──────╯  │
+                    ╰────────────╯
+
+      ◎ 5-hour limit             ◉ Weekly limit
+      9% used                    41% used
+      resets in 2h 14m           resets Wed 16:00
+                                             Details ›
 ```
 
 - **Head:** tool name, a plan chip when the source reports one (e.g. `plus`), the data age on the
@@ -51,15 +64,20 @@ Claude                                     as of 2 min ago
 - **Rings:** two concentric rings, **outer = 5 hours, inner = week**. Each ring fills clockwise from
   the top with the percentage **used**, with **flat ends**: round ends would add half the stroke
   width at each end, so 97% could look like a closed ring. 0% draws no arc, 100% a full circle.
-  136 px on a wide card. Base colours: 5 hours blue-teal, week violet; amber or red replace them
-  when the limit is low or critical.
-- **One row per limit, next to the rings,** in a two-by-two grid, at most 340 px wide so the number
-  stays near its label on a full-width card:
-  - top left: the legend icon and the label (`5 hours`, `Week`), on one line;
-  - top right: the percentage used, large, followed by a small `used`;
-  - bottom left: the level word when there is one (`Low`, `Almost out`, `Limit reached`), as an
-    outlined pill lined up with the label text;
-  - bottom right: the reset time, 13 px, with the time itself emphasised: `resets in **2h 14m**`,
+  272 px, centred at the top of the card. Base colours: 5 hours blue-teal, week violet; amber or
+  red replace them when the limit is low or critical.
+- **Ring tooltip:** hovering a ring shows its limit and percentage used (`5-hour limit` /
+  **`9% used`**) below the pointer, outlined in the ring's colour (amber or red at a level). Mouse
+  only: the same values are in the text below.
+- **The two limits below the rings,** in two columns (5-hour left, weekly right, at most 440 px
+  wide in all) that **share their rows**, so both reset times stay on one line even when only one
+  limit has a level word; when neither has one, that row is left out:
+  - the legend icon and the label (`5-hour limit`, `Weekly limit`; `5 hours` / `Week` alone were
+    unclear);
+  - the percentage used, large, **in its ring's colour** (teal, violet, or the level's amber or
+    red; grey when the data is old), followed by a small `used`;
+  - the level word when there is one (`Low`, `Almost out`, `Limit reached`), as an outlined pill;
+  - the reset time, 13 px, with the time itself emphasised: `resets in **2h 14m**`,
     `resets **Wed 16:00**` (it answers the second question, "until when?").
 - **Legend icon:** a 16 px copy of the two rings with this row's ring drawn in its colour (2.5 px)
   and the other in grey (1.25 px). It names the ring by position, so it still works when both rings
@@ -96,11 +114,8 @@ names the tool (`#claude`, `#codex`) so a reload or a bookmark keeps it.
 
 ## Narrow card and menu-bar popover (R0.2)
 
-**Narrow card** (under 360 px of content): the rings get their own row, centred, 128 px (slightly
-smaller than the wide card's 136 px), with 12 px to the labels below. The two limits sit in two
-columns (5 hours left, week right) that **share their rows**: label, percentage used (22 px), level
-word, reset time. So both reset times stay on one line even when only one limit has a level word;
-when neither has one, that row is left out.
+**Narrow card** (under 360 px of content): the same layout with 128 px rings and the percentages
+at 22 px, so it fits the 320 px popover.
 
 **Popover:** 320 px wide, same components and states, cards stacked, so every card is narrow. The
 detail view is the same as on the dashboard, in one column.
@@ -117,7 +132,7 @@ detail view is the same as on the dashboard, in one column.
 | Reset unknown | `resetsAt` is `null`. Core's parsers already turn a reset time a JavaScript `Date` can't hold (beyond ±8.64e12 s, e.g. `1e20` or `-1e20`) into `null`, **before** deciding whether a window has reset, so such a value can't show `NaN` or a false reset. The UI does the same check wherever it formats a time (cards, detail, tooltips). | `reset time unknown` |
 | Dates in the detail view | `today` and `tomorrow` by name, else weekday, day and month. `today`/`tomorrow` compare **local calendar dates**; durations use the difference in seconds. Both take the **same current time** as a parameter (the mockup uses a fixed sample time), so they can't disagree after midnight. | `today, 14:40`, `tomorrow, 16:00`, `Sat 5 Dec, 21:12` |
 | Data age | `just now` under a minute, then minutes, hours, days. | `as of 2 min ago`, `as of 3 h ago` |
-| Exact times | Every relative time (reset, data age) shows the exact one in a tooltip on hover **and on keyboard focus** (a plain `title` isn't reachable by keyboard). The detail view also prints the exact reset date, for touch screens. | `Wednesday 2 December 2026, 16:00` |
+| Exact times | Every relative time (reset, data age) shows the exact one in a tooltip on hover **and on keyboard focus** (a plain `title` isn't reachable by keyboard), **below** the text so it doesn't cover the number above it. The detail view also prints the exact reset date, for touch screens. | `Wednesday 2 December 2026, 16:00` |
 
 Relative times update every 30 s on the client, from the browser clock (same computer as the
 server).
@@ -166,7 +181,8 @@ Window level (`windows[kind].state`):
 ## Light and dark
 
 The page follows the system setting (`prefers-color-scheme`) by default. A `System | Light | Dark`
-switch in the glance header (12 px, the pressed option inverted) forces one theme; the choice is
+switch in the glance header (three 16 px icons: monitor, sun, moon, each named for screen readers and
+on hover; the pressed one inverted) forces one theme; the choice is
 remembered in the browser and `System` goes back to following the system. It is only in the glance
 view, and not in the popover, which follows its host. Added after the design review, on Elisa's
 request. Colours are tokens with a light and a dark value (the mockup's `.app` block is the
@@ -214,3 +230,9 @@ to download, and nothing outside the app's own files, as the server's CSP requir
   0.75 px of the mockup, and the text of all 28 cards and detail views is the same. One
   deliberate difference: `9% used` has a real space instead of the mockup's 3 px margin, so it reads
   and copies as words (0.6 px wider).
+- **Changes after the implementation review (Elisa, PR #8):** theme switch with icons; a Refresh
+  button; labels `5-hour limit` / `Weekly limit`; rings doubled to 272 px and centred, with the
+  limits in two columns below (the narrow layout, now used at every width); percentages in their
+  ring's colour; a tooltip on each ring; exact-time tooltips below the text; more space throughout
+  (page sides 32 px, 16 px under 520 px; cards 28 × 32 px padding, 24 px apart; detail sections
+  36 px apart). The mockup still shows the earlier card layout.

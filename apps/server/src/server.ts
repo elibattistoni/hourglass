@@ -222,7 +222,7 @@ export async function startServer(
 		options.debounceMs ?? 250,
 	);
 	const timer = setInterval(() => {
-		watcher.retryMissing();
+		watcher.refresh();
 		void push();
 	}, options.refreshIntervalMs ?? 30_000);
 	timer.unref();

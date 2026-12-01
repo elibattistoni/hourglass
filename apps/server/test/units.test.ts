@@ -1,4 +1,13 @@
-import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { watch } from "node:fs";
+import {
+	cp,
+	mkdir,
+	mkdtemp,
+	rename,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -175,9 +184,72 @@ describe("watchSources", () => {
 			10,
 		);
 		await mkdir(later);
-		watcher.retryMissing();
+		watcher.refresh();
 		await delay(100);
 		await writeFile(join(later, "f"), "1");
+		await delay(300);
+		expect(calls).toBeGreaterThan(0);
+	});
+
+	it("restarts the watcher when a watched folder is replaced", async () => {
+		const folder = join(dir, "cache");
+		await mkdir(folder);
+		const started: string[] = [];
+		const counting = (path: string, options: { recursive: boolean }) => {
+			started.push(path);
+			return watch(path, options);
+		};
+		watcher = watchSources(
+			[{ path: folder, recursive: false }],
+			() => {},
+			10,
+			counting,
+		);
+		watcher.refresh(); // same folder: keeps its watcher
+		expect(started).toEqual([folder]);
+		await rename(folder, join(dir, "old"));
+		await mkdir(folder);
+		watcher.refresh();
+		expect(started).toEqual([folder, folder]);
+	});
+
+	it("still sees changes after a watched folder is replaced", async () => {
+		const folder = join(dir, "cache");
+		await mkdir(folder);
+		await delay(300); // macOS can report the mkdir late, as a change
+		let calls = 0;
+		watcher = watchSources(
+			[{ path: folder, recursive: false }],
+			() => calls++,
+			10,
+		);
+		await rm(folder, { recursive: true });
+		await mkdir(folder);
+		watcher.refresh();
+		await delay(300);
+		calls = 0;
+		await writeFile(join(folder, "f"), "1");
+		await delay(300);
+		expect(calls).toBeGreaterThan(0);
+	});
+
+	it("stops watching a folder that is gone and watches it again later", async () => {
+		const folder = join(dir, "gone");
+		await mkdir(folder);
+		await delay(300);
+		let calls = 0;
+		watcher = watchSources(
+			[{ path: folder, recursive: false }],
+			() => calls++,
+			10,
+		);
+		await rm(folder, { recursive: true });
+		watcher.refresh();
+		await mkdir(folder);
+		watcher.refresh();
+		await delay(300);
+		calls = 0;
+		await writeFile(join(folder, "f"), "1");
 		await delay(300);
 		expect(calls).toBeGreaterThan(0);
 	});

@@ -99,11 +99,12 @@ export function localPeriods(now: number): Periods {
 }
 
 /**
- * Sums entries per model for today and this week. Entries before the week
- * starts or after `notAfter` are ignored; entries with the same key count
- * once, with the highest value of each count (a later copy of a reply can
- * only be more complete). Sorted by this week's {@link countedTokens}, highest
- * first, then by model name.
+ * Sums entries per model for today and this week. Entries with the same key
+ * are one reply logged more than once: they count once, at the earliest
+ * copy's time, with the highest value of each count (a later copy can only
+ * be more complete). Then replies before the week starts or after `notAfter`
+ * are left out. Sorted by this week's {@link countedTokens}, highest first,
+ * then by model name.
  */
 export function tokensByModel(
 	entries: Iterable<TokenEntry>,
@@ -111,11 +112,10 @@ export function tokensByModel(
 	notAfter: number,
 ): ModelTokens[] {
 	const byKey = new Map<string, TokenEntry>();
-	const unique: TokenEntry[] = [];
+	const replies: TokenEntry[] = [];
 	for (const entry of entries) {
-		if (entry.at < periods.weekStart || entry.at > notAfter) continue;
 		if (entry.key === null) {
-			unique.push(entry);
+			replies.push(entry);
 			continue;
 		}
 		const seen = byKey.get(entry.key);
@@ -123,23 +123,28 @@ export function tokensByModel(
 			entry.key,
 			seen === undefined
 				? entry
-				: { ...seen, counts: max(seen.counts, entry.counts) },
+				: {
+						...seen,
+						at: Math.min(seen.at, entry.at),
+						counts: max(seen.counts, entry.counts),
+					},
 		);
 	}
-	unique.push(...byKey.values());
+	for (const reply of byKey.values()) replies.push(reply);
 
 	const byModel = new Map<string, ModelTokens>();
-	for (const entry of unique) {
-		const sums = byModel.get(entry.model) ?? {
-			model: entry.model,
+	for (const reply of replies) {
+		if (reply.at < periods.weekStart || reply.at > notAfter) continue;
+		const sums = byModel.get(reply.model) ?? {
+			model: reply.model,
 			today: ZERO_TOKENS,
 			week: ZERO_TOKENS,
 		};
-		sums.week = add(sums.week, entry.counts);
-		if (entry.at >= periods.dayStart) {
-			sums.today = add(sums.today, entry.counts);
+		sums.week = add(sums.week, reply.counts);
+		if (reply.at >= periods.dayStart) {
+			sums.today = add(sums.today, reply.counts);
 		}
-		byModel.set(entry.model, sums);
+		byModel.set(reply.model, sums);
 	}
 	return [...byModel.values()].sort(
 		(a, b) =>
@@ -148,20 +153,45 @@ export function tokensByModel(
 	);
 }
 
+/** Size, modification time and identity of a file. */
+export interface LogStat {
+	size: number;
+	mtimeMs: number;
+	/**
+	 * Identifies the file itself, not its path (device and inode on Node):
+	 * it changes when another file is moved to the same path.
+	 */
+	id: string;
+}
+
 /** A {@link FileSource} that can also read a growing log from where it left off. */
 export interface LogSource extends FileSource {
-	/** Size in bytes and modification time (ms) of a regular file. */
-	stat(path: string): Promise<{ size: number; mtimeMs: number }>;
+	/** Size, modification time and identity of a regular file. */
+	stat(path: string): Promise<LogStat>;
 	/**
-	 * The complete lines from byte `offset` on: the text up to and including
-	 * the last line break, and the byte offset just after it. A line still
-	 * being written is left for the next call. Rejects like `readText`.
+	 * Complete lines from byte `offset` on, reading at most about `maxBytes`:
+	 * the text up to and including the last line break read, the byte offset
+	 * just after it, and the file's size and identity as seen by this read. A
+	 * line still being written is left for the next call; a single line longer
+	 * than `maxBytes` is skipped (`text` empty, `end` after it). Rejects like
+	 * `readText`.
 	 */
 	readLines(
 		path: string,
 		offset: number,
-	): Promise<{ text: string; end: number }>;
+		maxBytes: number,
+	): Promise<{ text: string; end: number; size: number; id: string }>;
 }
+
+/** The most text one read turns into lines, so a huge log can't fill the memory at once. */
+export const MAX_READ_BYTES = 8 * 1024 * 1024;
+
+/**
+ * How long the copies of one reply can be apart. Entries this much older than
+ * the week are kept, so a reply whose first copy is just before Monday 00:00
+ * still counts at that copy's time.
+ */
+const REPLY_SPAN_SECONDS = 60 * 60;
 
 /**
  * Turns new log text into entries. `state` belongs to one file and carries
@@ -172,17 +202,28 @@ export type TokenLogParser<S> = (text: string, state: S) => TokenEntry[];
 interface CachedLog<S> {
 	size: number;
 	mtimeMs: number;
+	id: string;
 	/** Bytes already parsed. */
 	offset: number;
 	state: S;
 	entries: TokenEntry[];
 }
 
+/** The file is gone (deleted, or archived to another path since listing). */
+function isMissing(error: unknown): boolean {
+	const code = (error as { code?: unknown } | null)?.code;
+	return code === "ENOENT" || code === "ENOTDIR";
+}
+
+/** Thrown when a file was replaced between `stat` and the read. */
+class ReplacedError extends Error {}
+
 /**
  * Reads token entries from all `.jsonl` logs under some folders, keeping what
  * it has parsed between calls: an unchanged file is not read again, and a
  * grown one only from where the last call stopped. Logs are append-only; a
- * file that got smaller is read again from the start.
+ * file that got smaller or was replaced by another file is read again from
+ * the start.
  */
 export class TokenLogReader<S> {
 	private readonly cache = new Map<string, CachedLog<S>>();
@@ -195,9 +236,12 @@ export class TokenLogReader<S> {
 	) {}
 
 	/**
-	 * Entries logged at or after `since` (Unix seconds). A file last modified
-	 * before `since` can't hold any and is skipped without being read.
-	 * Calls run one at a time, so they never share a half-updated cache.
+	 * Entries logged at or after `since` (Unix seconds), plus those up to an
+	 * hour earlier (see {@link REPLY_SPAN_SECONDS}). A file last modified
+	 * before `since` can't hold any and is skipped without being read. A file
+	 * that disappears is skipped; any other read error rejects, so incomplete
+	 * counts never look complete. Calls run one at a time, so they never share
+	 * a half-updated cache.
 	 */
 	read(dirs: readonly string[], since: number): Promise<TokenEntry[]> {
 		const run = this.queue.then(() => this.readNow(dirs, since));
@@ -219,7 +263,8 @@ export class TokenLogReader<S> {
 		const result: TokenEntry[] = [];
 		for (const path of [...paths].sort()) {
 			const log = await this.update(path, since);
-			if (log !== null) result.push(...log.entries);
+			// A loop, not push(...entries): spreading a long list overflows the stack.
+			if (log !== null) for (const entry of log.entries) result.push(entry);
 		}
 		return result;
 	}
@@ -230,35 +275,54 @@ export class TokenLogReader<S> {
 	): Promise<CachedLog<S> | null> {
 		let log = this.cache.get(path);
 		try {
-			const { size, mtimeMs } = await this.files.stat(path);
+			const { size, mtimeMs, id } = await this.files.stat(path);
 			if (mtimeMs / 1000 < since) {
 				this.cache.delete(path);
 				return null;
 			}
-			if (log === undefined || size < log.offset) {
+			if (log === undefined || id !== log.id || size < log.size) {
 				log = {
 					size: 0,
 					mtimeMs: 0,
+					id,
 					offset: 0,
 					state: this.newState(),
 					entries: [],
 				};
 			}
 			if (size !== log.size || mtimeMs !== log.mtimeMs) {
-				const { text, end } = await this.files.readLines(path, log.offset);
-				log.entries.push(...this.parse(text, log.state));
-				log.offset = end;
-				log.size = size;
+				await this.readNewLines(path, log);
+				log.size = Math.max(size, log.offset);
 				log.mtimeMs = mtimeMs;
 			}
-		} catch {
-			// Removed or replaced since listing; the next call reads it again.
+		} catch (error) {
 			this.cache.delete(path);
-			return null;
+			// Gone, or replaced mid-read: the next call starts it afresh.
+			if (isMissing(error) || error instanceof ReplacedError) return null;
+			throw error;
 		}
-		log.entries = log.entries.filter((entry) => entry.at >= since);
+		const keepFrom = since - REPLY_SPAN_SECONDS;
+		log.entries = log.entries.filter((entry) => entry.at >= keepFrom);
 		this.cache.set(path, log);
 		return log;
+	}
+
+	/** Parses the file from `log.offset` to its last complete line. */
+	private async readNewLines(path: string, log: CachedLog<S>): Promise<void> {
+		for (;;) {
+			const chunk = await this.files.readLines(
+				path,
+				log.offset,
+				MAX_READ_BYTES,
+			);
+			if (chunk.id !== log.id) throw new ReplacedError(path);
+			for (const entry of this.parse(chunk.text, log.state)) {
+				log.entries.push(entry);
+			}
+			if (chunk.end <= log.offset) return; // no complete line yet
+			log.offset = chunk.end;
+			if (log.offset >= chunk.size) return;
+		}
 	}
 }
 

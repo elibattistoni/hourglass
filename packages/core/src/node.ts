@@ -39,6 +39,14 @@ async function openRegular(path: string) {
 	}
 }
 
+/** Device and inode: the same for a file however it is renamed. */
+function fileId(stats: { dev: number; ino: number }): string {
+	return `${stats.dev}:${stats.ino}`;
+}
+
+/** How far ahead to look per read when skipping an over-long line. */
+const SKIP_STEP_BYTES = 1024 * 1024;
+
 export const nodeFiles: LogSource = {
 	async listFiles(dir) {
 		try {
@@ -69,32 +77,52 @@ export const nodeFiles: LogSource = {
 	async stat(path) {
 		const { file, stats } = await openRegular(path);
 		await file.close();
-		return { size: stats.size, mtimeMs: stats.mtimeMs };
+		return { size: stats.size, mtimeMs: stats.mtimeMs, id: fileId(stats) };
 	},
-	async readLines(path, offset) {
+	async readLines(path, offset, maxBytes) {
 		const { file, stats } = await openRegular(path);
+		const id = fileId(stats);
+		const size = stats.size;
 		try {
-			const length = Math.max(0, stats.size - offset);
-			const buffer = Buffer.alloc(length);
-			let read = 0;
-			while (read < length) {
-				const { bytesRead } = await file.read(
-					buffer,
-					read,
-					length - read,
-					offset + read,
-				);
-				if (bytesRead === 0) break;
-				read += bytesRead;
-			}
+			const read = async (at: number, length: number) => {
+				const buffer = Buffer.alloc(Math.max(0, Math.min(length, size - at)));
+				let filled = 0;
+				while (filled < buffer.length) {
+					const { bytesRead } = await file.read(
+						buffer,
+						filled,
+						buffer.length - filled,
+						at + filled,
+					);
+					if (bytesRead === 0) break;
+					filled += bytesRead;
+				}
+				return buffer.subarray(0, filled);
+			};
+			const chunk = await read(offset, maxBytes);
 			// Up to the last line break, so a line being written (and a UTF-8
 			// character cut in half) waits for the next call.
-			const lastBreak = buffer.subarray(0, read).lastIndexOf(0x0a);
-			if (lastBreak < 0) return { text: "", end: offset };
-			return {
-				text: buffer.subarray(0, lastBreak + 1).toString("utf8"),
-				end: offset + lastBreak + 1,
-			};
+			const lastBreak = chunk.lastIndexOf(0x0a);
+			if (lastBreak >= 0) {
+				return {
+					text: chunk.subarray(0, lastBreak + 1).toString("utf8"),
+					end: offset + lastBreak + 1,
+					size,
+					id,
+				};
+			}
+			if (chunk.length < maxBytes) return { text: "", end: offset, size, id };
+			// One line longer than maxBytes: skip it, up to its line break.
+			for (let at = offset + chunk.length; at < size; ) {
+				const more = await read(at, SKIP_STEP_BYTES);
+				if (more.length === 0) break;
+				const lineBreak = more.indexOf(0x0a);
+				if (lineBreak >= 0)
+					return { text: "", end: at + lineBreak + 1, size, id };
+				at += more.length;
+			}
+			// Its end isn't written yet: try again on the next call.
+			return { text: "", end: offset, size, id };
 		} finally {
 			await file.close();
 		}

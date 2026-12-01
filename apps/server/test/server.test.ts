@@ -429,6 +429,34 @@ describe("live updates (/api/events)", () => {
 		events.close();
 	});
 
+	it("still reads again for a change when the read before it failed", async () => {
+		let reads = 0;
+		const watched = join(dir, "watched");
+		await mkdir(watched);
+		await delay(300); // macOS can report the mkdir late, as a change
+		const { port } = await start({
+			readUsage: async () => {
+				const n = ++reads;
+				if (n === 1) {
+					await delay(300);
+					throw new Error("read failed");
+				}
+				return fakePayload(n);
+			},
+			watchTargets: [{ path: watched, recursive: false }],
+			debounceMs: 10,
+		});
+		const events = await openEvents(port);
+		await delay(100);
+		await writeFile(join(watched, "f"), "x");
+		// No timer tick within the test (default 30 s): only the queued read
+		// can produce this.
+		expect(await within(events.next(), 3000)).toMatchObject({
+			generatedAt: 2,
+		});
+		events.close();
+	});
+
 	it("limits how many streams can be open", async () => {
 		const { port } = await start({ maxEventClients: 1 });
 		const first = await openEvents(port);

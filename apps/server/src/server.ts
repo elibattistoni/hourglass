@@ -126,16 +126,17 @@ export async function startServer(
 			return;
 		}
 		pushing = true;
-		try {
-			do {
-				pushAgain = false;
-				if (events.size > 0) events.send("usage", await options.readUsage());
-			} while (pushAgain);
-		} catch (error) {
-			log(`Reading usage failed: ${String(error)}`);
-		} finally {
-			pushing = false;
-		}
+		do {
+			pushAgain = false;
+			if (events.size === 0) continue;
+			try {
+				events.send("usage", await options.readUsage());
+			} catch (error) {
+				// Log and go on: a change queued during this read still runs.
+				log(`Reading usage failed: ${String(error)}`);
+			}
+		} while (pushAgain);
+		pushing = false;
 	};
 
 	let port = options.port;

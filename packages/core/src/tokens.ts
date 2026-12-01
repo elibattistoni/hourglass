@@ -102,8 +102,8 @@ export function localPeriods(now: number): Periods {
  * Sums entries per model for today and this week. Entries with the same key
  * are one reply logged more than once: they count once, at the earliest
  * copy's time, with the highest value of each count (a later copy can only
- * be more complete). Then replies before the week starts or after `notAfter`
- * are left out. Sorted by this week's {@link countedTokens}, highest first,
+ * be more complete). Entries after `notAfter` are left out first, replies
+ * before the week starts after merging. Sorted by this week's {@link countedTokens}, highest first,
  * then by model name.
  */
 export function tokensByModel(
@@ -114,6 +114,8 @@ export function tokensByModel(
 	const byKey = new Map<string, TokenEntry>();
 	const replies: TokenEntry[] = [];
 	for (const entry of entries) {
+		// Before merging, so a future-dated copy can't add its counts.
+		if (entry.at > notAfter) continue;
 		if (entry.key === null) {
 			replies.push(entry);
 			continue;
@@ -134,7 +136,7 @@ export function tokensByModel(
 
 	const byModel = new Map<string, ModelTokens>();
 	for (const reply of replies) {
-		if (reply.at < periods.weekStart || reply.at > notAfter) continue;
+		if (reply.at < periods.weekStart) continue;
 		const sums = byModel.get(reply.model) ?? {
 			model: reply.model,
 			today: ZERO_TOKENS,
@@ -171,7 +173,8 @@ export interface LogSource extends FileSource {
 	/**
 	 * Complete lines from byte `offset` on, reading at most about `maxBytes`:
 	 * the text up to and including the last line break read, the byte offset
-	 * just after it, and the file's size and identity as seen by this read. A
+	 * just after it, and the file's size, modification time and identity as
+	 * seen by this read (before reading). A
 	 * line still being written is left for the next call; a single line longer
 	 * than `maxBytes` is skipped (`text` empty, `end` after it). Rejects like
 	 * `readText`.
@@ -180,7 +183,7 @@ export interface LogSource extends FileSource {
 		path: string,
 		offset: number,
 		maxBytes: number,
-	): Promise<{ text: string; end: number; size: number; id: string }>;
+	): Promise<{ text: string; end: number } & LogStat>;
 }
 
 /** The most text one read turns into lines, so a huge log can't fill the memory at once. */
@@ -215,6 +218,12 @@ function isMissing(error: unknown): boolean {
 	return code === "ENOENT" || code === "ENOTDIR";
 }
 
+/** Which entries a read keeps (Unix seconds, inclusive). */
+interface Range {
+	from: number;
+	until: number;
+}
+
 /** Thrown when a file was replaced between `stat` and the read. */
 class ReplacedError extends Error {}
 
@@ -236,22 +245,28 @@ export class TokenLogReader<S> {
 	) {}
 
 	/**
-	 * Entries logged at or after `since` (Unix seconds), plus those up to an
-	 * hour earlier (see {@link REPLY_SPAN_SECONDS}). A file last modified
-	 * before `since` can't hold any and is skipped without being read. A file
-	 * that disappears is skipped; any other read error rejects, so incomplete
-	 * counts never look complete. Calls run one at a time, so they never share
-	 * a half-updated cache.
+	 * Entries logged from an hour before `since` (Unix seconds; see
+	 * {@link REPLY_SPAN_SECONDS}) up to `until`; entries outside are dropped
+	 * as each stretch is parsed. A file last modified before that hour can't
+	 * hold any and is skipped without being read. A file that disappears is
+	 * skipped; any other read error rejects, so incomplete counts never look
+	 * complete. Calls run one at a time, so they never share a half-updated
+	 * cache.
 	 */
-	read(dirs: readonly string[], since: number): Promise<TokenEntry[]> {
-		const run = this.queue.then(() => this.readNow(dirs, since));
+	read(
+		dirs: readonly string[],
+		since: number,
+		until = Number.POSITIVE_INFINITY,
+	): Promise<TokenEntry[]> {
+		const range = { from: since - REPLY_SPAN_SECONDS, until };
+		const run = this.queue.then(() => this.readNow(dirs, range));
 		this.queue = run.catch(() => undefined);
 		return run;
 	}
 
 	private async readNow(
 		dirs: readonly string[],
-		since: number,
+		range: Range,
 	): Promise<TokenEntry[]> {
 		const listed = await Promise.all(
 			dirs.map((dir) => this.files.listFiles(trimSlash(dir))),
@@ -262,53 +277,80 @@ export class TokenLogReader<S> {
 		}
 		const result: TokenEntry[] = [];
 		for (const path of [...paths].sort()) {
-			const log = await this.update(path, since);
+			const log = await this.update(path, range);
 			// A loop, not push(...entries): spreading a long list overflows the stack.
 			if (log !== null) for (const entry of log.entries) result.push(entry);
 		}
 		return result;
 	}
 
+	/**
+	 * Brings one file's cached entries up to date. A file replaced while it
+	 * was read is read once more from the start; if that is replaced too, the
+	 * read fails rather than leave the file out.
+	 */
 	private async update(
 		path: string,
-		since: number,
+		range: Range,
 	): Promise<CachedLog<S> | null> {
-		let log = this.cache.get(path);
 		try {
-			const { size, mtimeMs, id } = await this.files.stat(path);
-			if (mtimeMs / 1000 < since) {
+			try {
+				return await this.updateOnce(path, range);
+			} catch (error) {
+				if (!(error instanceof ReplacedError)) throw error;
 				this.cache.delete(path);
-				return null;
-			}
-			if (log === undefined || id !== log.id || size < log.size) {
-				log = {
-					size: 0,
-					mtimeMs: 0,
-					id,
-					offset: 0,
-					state: this.newState(),
-					entries: [],
-				};
-			}
-			if (size !== log.size || mtimeMs !== log.mtimeMs) {
-				await this.readNewLines(path, log);
-				log.size = Math.max(size, log.offset);
-				log.mtimeMs = mtimeMs;
+				return await this.updateOnce(path, range);
 			}
 		} catch (error) {
 			this.cache.delete(path);
-			// Gone, or replaced mid-read: the next call starts it afresh.
-			if (isMissing(error) || error instanceof ReplacedError) return null;
+			// Gone (deleted, or archived since listing): the next call won't list it.
+			if (isMissing(error)) return null;
 			throw error;
 		}
-		const keepFrom = since - REPLY_SPAN_SECONDS;
-		log.entries = log.entries.filter((entry) => entry.at >= keepFrom);
+	}
+
+	private async updateOnce(
+		path: string,
+		range: Range,
+	): Promise<CachedLog<S> | null> {
+		const { size, mtimeMs, id } = await this.files.stat(path);
+		if (mtimeMs / 1000 < range.from) {
+			this.cache.delete(path);
+			return null;
+		}
+		let log = this.cache.get(path);
+		const rewritten =
+			log !== undefined && size === log.size && mtimeMs !== log.mtimeMs;
+		if (log === undefined || id !== log.id || size < log.size || rewritten) {
+			log = {
+				size: 0,
+				mtimeMs: 0,
+				id,
+				offset: 0,
+				state: this.newState(),
+				entries: [],
+			};
+		}
+		if (size !== log.size || mtimeMs !== log.mtimeMs) {
+			await this.readNewLines(path, log, range);
+		}
 		this.cache.set(path, log);
 		return log;
 	}
 
-	/** Parses the file from `log.offset` to its last complete line. */
-	private async readNewLines(path: string, log: CachedLog<S>): Promise<void> {
+	/**
+	 * Parses the file from `log.offset` to its last complete line, keeping
+	 * only entries in `range`. Size and modification time are recorded as the
+	 * last read saw them, so a write during the read shows up next time.
+	 */
+	private async readNewLines(
+		path: string,
+		log: CachedLog<S>,
+		range: Range,
+	): Promise<void> {
+		const inRange = (entry: TokenEntry) =>
+			entry.at >= range.from && entry.at <= range.until;
+		log.entries = log.entries.filter(inRange);
 		for (;;) {
 			const chunk = await this.files.readLines(
 				path,
@@ -317,8 +359,10 @@ export class TokenLogReader<S> {
 			);
 			if (chunk.id !== log.id) throw new ReplacedError(path);
 			for (const entry of this.parse(chunk.text, log.state)) {
-				log.entries.push(entry);
+				if (inRange(entry)) log.entries.push(entry);
 			}
+			log.size = chunk.size;
+			log.mtimeMs = chunk.mtimeMs;
 			if (chunk.end <= log.offset) return; // no complete line yet
 			log.offset = chunk.end;
 			if (log.offset >= chunk.size) return;
@@ -337,6 +381,7 @@ export async function readTokensByModel<S>(
 	now: number,
 ): Promise<ModelTokens[]> {
 	const periods = localPeriods(now);
-	const entries = await reader.read(dirs, periods.weekStart);
-	return tokensByModel(entries, periods, now + CLOCK_SKEW_TOLERANCE_SECONDS);
+	const notAfter = now + CLOCK_SKEW_TOLERANCE_SECONDS;
+	const entries = await reader.read(dirs, periods.weekStart, notAfter);
+	return tokensByModel(entries, periods, notAfter);
 }

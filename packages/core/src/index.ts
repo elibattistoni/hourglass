@@ -56,6 +56,7 @@ export {
 	countedTokens,
 	type LogSource,
 	localPeriods,
+	MAX_READ_BYTES,
 	type ModelTokens,
 	type Periods,
 	readTokensByModel,

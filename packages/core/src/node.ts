@@ -82,7 +82,7 @@ export const nodeFiles: LogSource = {
 	async readLines(path, offset, maxBytes) {
 		const { file, stats } = await openRegular(path);
 		const id = fileId(stats);
-		const size = stats.size;
+		const { size, mtimeMs } = stats;
 		try {
 			const read = async (at: number, length: number) => {
 				const buffer = Buffer.alloc(Math.max(0, Math.min(length, size - at)));
@@ -108,21 +108,23 @@ export const nodeFiles: LogSource = {
 					text: chunk.subarray(0, lastBreak + 1).toString("utf8"),
 					end: offset + lastBreak + 1,
 					size,
+					mtimeMs,
 					id,
 				};
 			}
-			if (chunk.length < maxBytes) return { text: "", end: offset, size, id };
+			if (chunk.length < maxBytes)
+				return { text: "", end: offset, size, mtimeMs, id };
 			// One line longer than maxBytes: skip it, up to its line break.
 			for (let at = offset + chunk.length; at < size; ) {
 				const more = await read(at, SKIP_STEP_BYTES);
 				if (more.length === 0) break;
 				const lineBreak = more.indexOf(0x0a);
 				if (lineBreak >= 0)
-					return { text: "", end: at + lineBreak + 1, size, id };
+					return { text: "", end: at + lineBreak + 1, size, mtimeMs, id };
 				at += more.length;
 			}
 			// Its end isn't written yet: try again on the next call.
-			return { text: "", end: offset, size, id };
+			return { text: "", end: offset, size, mtimeMs, id };
 		} finally {
 			await file.close();
 		}

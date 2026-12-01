@@ -15,9 +15,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	claudeTokenReader,
+	codexLogDirs,
 	codexTokenReader,
 	countedTokens,
 	localPeriods,
+	MAX_READ_BYTES,
 	type Periods,
 	readTokensByModel,
 	type TokenCounts,
@@ -157,6 +159,18 @@ describe("tokensByModel", () => {
 		expect(rows).toEqual([]);
 	});
 
+	it("doesn't let a future-dated copy add its counts", () => {
+		const rows = tokensByModel(
+			[
+				entry(1500, "a", counts(1, 10), "r1"),
+				entry(3000, "a", counts(1, 99), "r1"),
+			],
+			PERIODS,
+			NOT_AFTER,
+		);
+		expect(rows[0]?.week).toEqual(counts(1, 10));
+	});
+
 	it("counts every entry without a key", () => {
 		const rows = tokensByModel(
 			[entry(1500, "a", counts(1)), entry(1500, "a", counts(1))],
@@ -281,7 +295,8 @@ describe("TokenLogReader with real files", () => {
 		expect(outputs(await reader.read([dir], since))).toEqual([10, 20]);
 
 		await rm(removed);
-		await utimes(old, since - 10, since - 10);
+		// Older than the hour kept before `since`.
+		await utimes(old, since - 7200, since - 7200);
 		const readLines = vi.spyOn(nodeFiles, "readLines");
 		expect(await reader.read([dir], since)).toEqual([]);
 		expect(readLines).not.toHaveBeenCalled();
@@ -525,12 +540,19 @@ describe("TokenLogReader edge cases", () => {
 	});
 
 	it("rejects when a file can't be read, instead of leaving it out", async () => {
-		const path = join(dir, "s.jsonl");
-		await writeFile(path, claudeLine("m1", 10));
-		await chmod(path, 0o000);
-		const reader = claudeTokenReader(nodeFiles);
-		await expect(reader.read([dir], since)).rejects.toThrow();
-		await chmod(path, 0o600);
+		await writeFile(join(dir, "s.jsonl"), claudeLine("m1", 10));
+		let failing = true;
+		const files = {
+			...nodeFiles,
+			readLines: async (path: string, offset: number, max: number) => {
+				if (failing)
+					throw Object.assign(new Error("I/O error"), { code: "EIO" });
+				return nodeFiles.readLines(path, offset, max);
+			},
+		};
+		const reader = claudeTokenReader(files);
+		await expect(reader.read([dir], since)).rejects.toThrow("I/O error");
+		failing = false;
 		expect(outputs(await reader.read([dir], since))).toEqual([10]);
 	});
 
@@ -545,20 +567,95 @@ describe("TokenLogReader edge cases", () => {
 		expect(await claudeTokenReader(files).read([dir], since)).toEqual([]);
 	});
 
-	it("starts again when the file is replaced between stat and read", async () => {
+	it("reads a file replaced between stat and read once more, in the same call", async () => {
 		await writeFile(join(dir, "s.jsonl"), claudeLine("m1", 10));
-		let swapped = true;
+		let swaps = 1;
 		const files = {
 			...nodeFiles,
 			readLines: async (path: string, offset: number, max: number) => {
 				const result = await nodeFiles.readLines(path, offset, max);
-				return swapped ? { ...result, id: "other" } : result;
+				return swaps-- > 0 ? { ...result, id: "other" } : result;
 			},
 		};
-		const reader = claudeTokenReader(files);
-		expect(await reader.read([dir], since)).toEqual([]);
-		swapped = false;
-		expect(outputs(await reader.read([dir], since))).toEqual([10]);
+		expect(outputs(await claudeTokenReader(files).read([dir], since))).toEqual([
+			10,
+		]);
+	});
+
+	it("rejects when the file keeps being replaced", async () => {
+		await writeFile(join(dir, "s.jsonl"), claudeLine("m1", 10));
+		const files = {
+			...nodeFiles,
+			readLines: async (path: string, offset: number, max: number) => ({
+				...(await nodeFiles.readLines(path, offset, max)),
+				id: "other",
+			}),
+		};
+		await expect(claudeTokenReader(files).read([dir], since)).rejects.toThrow();
+	});
+
+	it("reads a file again from the start when rewritten at the same size", async () => {
+		const path = join(dir, "s.jsonl");
+		await writeFile(path, claudeLine("m1", 10));
+		const reader = claudeTokenReader(nodeFiles);
+		await reader.read([dir], since);
+		await writeFile(path, claudeLine("m2", 20));
+		const later = Date.now() / 1000 + 5;
+		await utimes(path, later, later);
+		expect(outputs(await reader.read([dir], since))).toEqual([20]);
+	});
+
+	it("reads a file last written less than an hour before `since`", async () => {
+		const path = join(dir, "s.jsonl");
+		await writeFile(
+			path,
+			claudeLine("m1", 10, new Date((since - 60) * 1000).toISOString()),
+		);
+		await utimes(path, since - 30, since - 30);
+		expect(
+			outputs(await claudeTokenReader(nodeFiles).read([dir], since)),
+		).toEqual([10]);
+	});
+
+	it("drops entries dated after `until`", async () => {
+		await writeFile(
+			join(dir, "s.jsonl"),
+			claudeLine("m1", 10) +
+				claudeLine("m2", 20, new Date((NOW + 86400) * 1000).toISOString()),
+		);
+		expect(
+			outputs(await claudeTokenReader(nodeFiles).read([dir], since, NOW)),
+		).toEqual([10]);
+	});
+
+	it("moves with an archived Codex log without counting it twice", async () => {
+		const home = join(dir, "codex");
+		const active = join(home, "sessions", "2026", "12", "01");
+		await mkdir(active, { recursive: true });
+		await mkdir(join(home, "archived_sessions"));
+		const at = HOUR_AGO;
+		const line = (type: string, payload: unknown) =>
+			JSON.stringify({ timestamp: at, type, payload });
+		await writeFile(
+			join(active, "rollout.jsonl"),
+			`${[
+				line("session_meta", { id: "child" }),
+				line("token_usage_record", {
+					thread_id: "child",
+					session_id: "parent-session",
+					response_id: "resp_1",
+					usage: { input_tokens: 1, output_tokens: 7 },
+				}),
+			].join("\n")}\n`,
+		);
+		const reader = codexTokenReader(nodeFiles);
+		const dirs = codexLogDirs(home);
+		expect(outputs(await reader.read(dirs, since))).toEqual([7]);
+		await rename(
+			join(active, "rollout.jsonl"),
+			join(home, "archived_sessions", "rollout.jsonl"),
+		);
+		expect(outputs(await reader.read(dirs, since))).toEqual([7]);
 	});
 
 	it("keeps copies up to an hour before `since`, for replies across Monday 00:00", async () => {
@@ -577,10 +674,12 @@ describe("TokenLogReader edge cases", () => {
 		const lines = [10, 20, 30, 40].map((n) => claudeLine(`m${n}`, n));
 		await writeFile(path, lines.join(""));
 		const sizes: number[] = [];
+		const limits: number[] = [];
 		const files = {
 			...nodeFiles,
 			// About one line per read.
-			readLines: async (p: string, offset: number) => {
+			readLines: async (p: string, offset: number, max: number) => {
+				limits.push(max);
 				const result = await nodeFiles.readLines(
 					p,
 					offset,
@@ -594,6 +693,7 @@ describe("TokenLogReader edge cases", () => {
 			10, 20, 30, 40,
 		]);
 		expect(sizes.length).toBeGreaterThanOrEqual(4);
+		expect(new Set(limits)).toEqual(new Set([MAX_READ_BYTES]));
 	});
 
 	it("handles more entries than a spread argument list can hold", async () => {

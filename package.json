@@ -16,7 +16,18 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.6.8",
 		"@types/node": "26.6.6",
+		"jsdom": "31.0.1",
 		"typescript": "7.0.2",
+		"vite": "8.3.8",
 		"vitest": "5.1.1"
+	},
+	"pnpm": {
+		"overrides": {
+			"@babel/runtime": "7.29.14",
+			"lru-cache": "11.5.3",
+			"tldts": "7.5.5",
+			"tldts-core": "7.5.5",
+			"undici": "8.12.4"
+		}
 	}
 }

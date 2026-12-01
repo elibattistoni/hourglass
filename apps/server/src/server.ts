@@ -1,5 +1,6 @@
 import {
 	createServer,
+	type IncomingHttpHeaders,
 	type IncomingMessage,
 	type ServerResponse,
 } from "node:http";
@@ -66,6 +67,31 @@ export function isAllowedHost(host: string | undefined, port: number): boolean {
 	return value === `${HOST}:${port}` || value === `localhost:${port}`;
 }
 
+/**
+ * Refuses requests that another website's page makes to this server. The Host
+ * check alone doesn't stop them: a page on any site can send a request to
+ * `http://127.0.0.1:<port>/`, and while it can't read the answer, the server
+ * would still do the work. Browsers say where a request comes from in
+ * `Sec-Fetch-Site` (`same-origin` for the dashboard itself, `none` for a typed
+ * URL) and, for most cross-site requests, in `Origin`. Tools like curl send
+ * neither, so they are allowed.
+ */
+export function isSameOriginRequest(
+	headers: IncomingHttpHeaders,
+	port: number,
+): boolean {
+	const site = headers["sec-fetch-site"];
+	if (site !== undefined && site !== "same-origin" && site !== "none") {
+		return false;
+	}
+	const origin = headers.origin?.toLowerCase();
+	return (
+		origin === undefined ||
+		origin === `http://${HOST}:${port}` ||
+		origin === `http://localhost:${port}`
+	);
+}
+
 function sendText(
 	res: ServerResponse,
 	status: number,
@@ -115,6 +141,9 @@ export async function startServer(
 	const handle = async (req: IncomingMessage, res: ServerResponse) => {
 		if (!isAllowedHost(req.headers.host, port)) {
 			return sendText(res, 403, "Forbidden host");
+		}
+		if (!isSameOriginRequest(req.headers, port)) {
+			return sendText(res, 403, "Cross-site request refused");
 		}
 		const target = req.url ?? "";
 		// Only paths: an absolute URL (`GET http://other/ HTTP/1.1`) is refused.

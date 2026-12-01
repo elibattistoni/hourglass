@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	isAllowedHost,
+	isSameOriginRequest,
 	type RunningServer,
 	type ServerOptions,
 	startServer,
@@ -64,6 +65,39 @@ describe("isAllowedHost", () => {
 	});
 });
 
+describe("isSameOriginRequest", () => {
+	it("accepts the dashboard itself, a typed URL and tools without the headers", () => {
+		expect(isSameOriginRequest({}, 4747)).toBe(true);
+		expect(isSameOriginRequest({ "sec-fetch-site": "none" }, 4747)).toBe(true);
+		expect(
+			isSameOriginRequest(
+				{ "sec-fetch-site": "same-origin", origin: "http://127.0.0.1:4747" },
+				4747,
+			),
+		).toBe(true);
+		expect(isSameOriginRequest({ origin: "http://localhost:4747" }, 4747)).toBe(
+			true,
+		);
+	});
+
+	it("refuses requests from other sites, other ports and opaque origins", () => {
+		for (const site of ["cross-site", "same-site"]) {
+			expect(isSameOriginRequest({ "sec-fetch-site": site }, 4747), site).toBe(
+				false,
+			);
+		}
+		for (const origin of [
+			"https://evil.example",
+			"http://localhost:3000",
+			"http://127.0.0.1:4748",
+			"https://127.0.0.1:4747",
+			"null",
+		]) {
+			expect(isSameOriginRequest({ origin }, 4747), origin).toBe(false);
+		}
+	});
+});
+
 describe("startServer", () => {
 	it("listens on 127.0.0.1 only", async () => {
 		const { url } = await start();
@@ -80,6 +114,31 @@ describe("startServer", () => {
 		);
 		expect(res.status).toBe(403);
 		expect(res.body).not.toContain("generatedAt");
+	});
+
+	it("refuses a request another site's page makes, before doing any work", async () => {
+		let reads = 0;
+		const { port } = await start({
+			readUsage: async () => fakePayload(++reads),
+		});
+		const host = `127.0.0.1:${port}`;
+		const crossSite = await rawRequest(port, "GET /api/usage HTTP/1.1", {
+			Host: host,
+			"Sec-Fetch-Site": "cross-site",
+		});
+		expect(crossSite.status).toBe(403);
+		const otherOrigin = await rawRequest(port, "GET /api/events HTTP/1.1", {
+			Host: host,
+			Origin: "https://evil.example",
+		});
+		expect(otherOrigin.status).toBe(403);
+		expect(reads).toBe(0);
+		const own = await rawRequest(port, "GET /api/usage HTTP/1.1", {
+			Host: host,
+			"Sec-Fetch-Site": "same-origin",
+			Origin: `http://${host}`,
+		});
+		expect(own.status).toBe(200);
 	});
 
 	it("refuses a request without a Host header", async () => {

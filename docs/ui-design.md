@@ -3,7 +3,7 @@
 The design for the dashboard (`apps/web`, R0.1) and the menu-bar popover (R0.2). The mockup
 [`ui-mockup.html`](ui-mockup.html) shows every view and state below in light and dark; open it in a
 browser. It is a design reference, not the app: its sample data and formatting functions are there
-only to show the rules. Colours, font sizes and emphasis may still be tuned (see "Open points").
+only to show the rules.
 
 ## Principles
 
@@ -116,7 +116,7 @@ detail view is the same as on the dashboard, in one column.
 | Reset unknown | `resetsAt` is `null`. | `reset time unknown` |
 | Dates in the detail view | `today` and `tomorrow` by name, else weekday, day and month. | `today, 14:40`, `tomorrow, 16:00`, `Sat 5 Dec, 21:12` |
 | Data age | `just now` under a minute, then minutes, hours, days. | `as of 2 min ago`, `as of 3 h ago` |
-| Exact times | On hover of any relative time. | `Wednesday 2 December 2026, 16:00` |
+| Exact times | Every relative time (reset, data age) shows the exact one in a tooltip on hover **and on keyboard focus** (a plain `title` isn't reachable by keyboard). The detail view also prints the exact reset date, for touch screens. | `Wednesday 2 December 2026, 16:00` |
 
 Relative times update every 30 s on the client, from the browser clock (same computer as the
 server).
@@ -129,7 +129,7 @@ Page level (the connection):
 |---|---|---|
 | **Connecting** | Page loaded, no `usage` message yet. | Header `Connecting…`, cards with grey placeholders for the rings and rows (a shimmer, none with reduced motion). After 10 s: `Still connecting. Is the server running?` with the start command. |
 | **Live** | Messages arriving. | Header `Live` with a small dot. |
-| **Disconnected** | `EventSource` errored or closed after data had arrived. | Banner `Lost connection to the local server. Numbers below are from 13:12.`, header `Reconnecting in 8 s · Retry now`, cards dimmed but readable. |
+| **Disconnected** | `EventSource` errored or closed after data had arrived. | Banner **Lost connection** `to the local server. Numbers below are from` **13:14** (the time of the last message received), in the glance **and** the detail view. Header `Reconnecting in 8 s · Retry now`. Cards keep full contrast and take the page colour as their surface; no fading, which made text fail contrast (2.3:1) and made the Details button look disabled. |
 
 Reconnecting: `EventSource` retries a dropped connection by itself, but gives up for good after an
 error status (e.g. 503 at the 16-stream limit). When `readyState` is `CLOSED`, the page creates a new
@@ -137,12 +137,16 @@ one after 1 s, then 2, 4, 8, 16, 30 s (the cap), and resets the delay after the 
 `Retry now` connects at once. While disconnected, the page still turns a window into **reset** when
 its reset time passes, using the core rule, so it never shows an old high number after a reset.
 
+The mockup shows every state below, including the disconnected and stale detail views, Codex logs
+without limit data, and a 320 px connecting popover whose placeholders have the same shape as the
+loaded cards.
+
 Tool level (`usage.state`):
 
 | State | What it shows |
 |---|---|
 | **ok** | The normal card. |
-| **stale** (data older than 1 hour) | Chip `Old data` in the head, `as of 3 h ago`, the rings faded and the numbers grey, and a hint: `Updates when Claude Code replies.` |
+| **stale** (data older than 1 hour) | Chip `Old data` (bold, dashed outline) in the head, `as of 3 h ago`, numbers grey, rings and bars at full colour (faded arcs fell to 1.8:1), and a hint: `Updates when Claude Code replies.` Level words stay. In the detail view, `Old data` sits next to `Captured`, not in place of the level word. |
 | **unavailable · no-source** | No rings. Claude: `Claude limits not set up` and how to add the status line (README, "Status line"). Codex: `No Codex data on this computer`, `No session logs in ~/.codex. Use Codex once, or set CODEX_HOME.` |
 | **unavailable · no-quota-data** | No rings. Claude: `No limit data yet`, `Claude Code reports limits after the first reply in a session, on Pro, Max and Ultra.` Codex: `No limit data in the Codex logs yet`, `They arrive with Codex's next reply.` |
 
@@ -152,8 +156,8 @@ Window level (`windows[kind].state`):
 |---|---|
 | **ok** | Ring, percentage, reset time. |
 | **stale** | As the tool's stale state. |
-| **reset** (reset time passed since capture) | `0% used`, an empty ring, `reset at 12:40` instead of the reset time. Card hint: `5-hour limit reset at 12:40. New numbers come with the next reply.` |
-| **unavailable** | A thin dotted circle instead of the ring, `no data` instead of the percentage, no reset time. |
+| **reset** (reset time passed since capture) | `0% used`, an empty ring with a thin edge, a neutral `Reset` pill in the level-word slot, and `reset at` **12:40** instead of the reset time. The pill is what tells a reset from a limit that is simply unused (both show 0%). Card hint: `New numbers come with the next reply.` |
+| **unavailable** | A thin dotted circle instead of the ring, `no data` (faint grey, 4.75:1) instead of the percentage, no reset time. |
 
 ## Light and dark
 
@@ -188,7 +192,12 @@ to download, and nothing outside the app's own files, as the server's CSP requir
   updates are not.
 - `Details` and `Back` are real buttons with visible focus. Motion respects `prefers-reduced-motion`.
 
-## Open points
+## Review history
 
-- Colours, text colours, font sizes and emphasis (which words and numbers are bold) are not final.
-  A separate design review follows; its decisions update this file and the mockup.
+- **Design review (Codex, PR #7):** 12 findings, all applied (two of them in part): cards reflow by
+  their own width, disconnected and stale data stay readable, reset times emphasised, light amber and
+  faint grey darkened for contrast, a legend that works without colour, edges on empty ring tracks,
+  a `Reset` pill, shared rows in narrow cards, a type scale with nothing under 12 px, flat ring ends,
+  and the missing example frames. Edges on chips were left out (noise); keyboard tooltips are a rule
+  above rather than part of the mockup.
+- **Still to check in the real app:** the same widths, themes and states, once the UI is built.

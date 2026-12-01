@@ -371,6 +371,12 @@ figure.shot figcaption b {
 	border-radius: 8px;
 	font-size: 13px;
 }
+.banner strong {
+	font-weight: 650;
+}
+.detail .banner {
+	margin: 0;
+}
 .cards {
 	display: grid;
 	gap: 14px;
@@ -394,8 +400,9 @@ figure.shot figcaption b {
 	gap: 18px;
 	min-width: 0;
 }
+/* Disconnected: cards keep full contrast; the page colour as surface says "not live". */
 .dimmed .card {
-	opacity: 0.55;
+	background: var(--a-bg);
 }
 .card-head {
 	display: flex;
@@ -417,9 +424,13 @@ figure.shot figcaption b {
 	color: var(--a-muted);
 	white-space: nowrap;
 }
+/* Old data: dashed outline, so freshness doesn't rely on colour. */
 .chip-old {
 	color: var(--a-text);
 	font-weight: 650;
+	background: transparent;
+	outline: 1px dashed var(--a-muted);
+	outline-offset: -1px;
 }
 .age {
 	margin-left: auto;
@@ -488,13 +499,6 @@ figure.shot figcaption b {
 	border-radius: 4px;
 	background: var(--fill);
 }
-.is-stale .bar > span {
-	background: repeating-linear-gradient(
-		135deg,
-		var(--fill) 0 4px,
-		color-mix(in srgb, var(--fill) 40%, transparent) 4px 8px
-	);
-}
 .st-unavailable .bar {
 	background: transparent;
 	box-shadow: inset 0 0 0 1px var(--a-faint);
@@ -538,6 +542,10 @@ figure.shot figcaption b {
 	grid-area: badge;
 	justify-self: start;
 	margin-left: 24px;
+}
+.badge-reset {
+	color: var(--a-muted);
+	box-shadow: inset 0 0 0 1px var(--a-muted);
 }
 .li .wv {
 	grid-area: value;
@@ -637,9 +645,6 @@ figure.shot figcaption b {
 	stroke: var(--fill);
 	transform: rotate(-90deg);
 	transform-origin: 50px 50px;
-}
-.is-stale .ring .arc {
-	opacity: 0.45;
 }
 /* Legend: a tiny copy of the rings with this row's ring drawn, so it works in any colour. */
 .key {
@@ -1060,6 +1065,11 @@ dl.facts dd {
 			plan: "plus",
 			windows: { fiveHour: { usedPercent: 100, resetsAt: at(1, 14, 3) }, weekly: { usedPercent: 91.5, resetsAt: at(7, 9, 0) } },
 		},
+		codexStaleLow: {
+			capturedAt: at(1, 11, 40),
+			plan: "plus",
+			windows: { fiveHour: { usedPercent: 81, resetsAt: at(1, 14, 40) }, weekly: { usedPercent: 35.2, resetsAt: at(5, 21, 12) } },
+		},
 		codexHalf: {
 			capturedAt: at(1, 13, 14),
 			plan: "plus",
@@ -1092,9 +1102,16 @@ dl.facts dd {
 
 	// One limit: label, number, level word, reset time. CSS places them as a 2×2 row on a wide
 	// card and as a column on a narrow one.
+	// Level word, or "Reset" when the reset time passed since the reading: a reset and a genuinely
+	// unused limit both show 0%, so the word tells them apart.
+	function badgeFor(w, i) {
+		if (w.state === "reset") return `<span class="badge badge-reset">Reset</span>`;
+		return i.lvl !== "ok" ? `<span class="badge">${LEVEL_WORD[i.lvl]}</span>` : "";
+	}
+
 	function windowItem(w, label) {
 		const i = winInfo(w);
-		const badge = i.lvl !== "ok" ? `<span class="badge">${LEVEL_WORD[i.lvl]}</span>` : "";
+		const badge = badgeFor(w, i);
 		const used = i.shown === null ? `<span class="nodata">no data</span>` : `<b class="num">${i.value}</b>used`;
 		const title = w.resetsAt ? ` title="${esc(exact(w.resetsAt))}"` : "";
 		const reset = i.shown === null ? "" : `<span class="wr"${title}>${i.reset}</span>`;
@@ -1104,7 +1121,7 @@ dl.facts dd {
 		</div>`;
 	}
 
-	const hasBadge = (u) => KINDS.some((k) => winInfo(u.windows[k]).lvl !== "ok");
+	const hasBadge = (u) => KINDS.some((k) => badgeFor(u.windows[k], winInfo(u.windows[k])) !== "");
 
 	// Outer ring 5 hours, inner ring week. pathLength 100 makes the dash length the percentage.
 	function ring(u) {
@@ -1142,10 +1159,7 @@ dl.facts dd {
 		const stale = u.state === "stale";
 		const hints = [];
 		if (stale) hints.push(`Updates when ${REPLIER[tool]} replies.`);
-		for (const k of KINDS) {
-			const w = u.windows[k];
-			if (w.state === "reset") hints.push(`${LIMIT[k]} reset at ${hhmm(w.resetsAt)}. New numbers come with the next reply.`);
-		}
+		if (KINDS.some((k) => u.windows[k].state === "reset")) hints.push("New numbers come with the next reply.");
 		const plan = u.plan ? `<span class="chip">${esc(u.plan)}</span>` : "";
 		const old = stale ? `<span class="chip chip-old">Old data</span>` : "";
 		return `<article class="card${stale ? " is-stale" : ""}">
@@ -1168,12 +1182,12 @@ dl.facts dd {
 		const i = winInfo(w);
 		let extra;
 		if (w.state === "unavailable") extra = "The last reading had no value for this limit.";
-		else if (w.state === "reset") extra = `Reset at ${shortDate(w.resetsAt)}. New numbers come with the next reply.`;
+		else if (w.state === "reset") extra = `Reset at <strong>${shortDate(w.resetsAt)}</strong>. New numbers come with the next reply.`;
 		else if (w.resetsAt) extra = `${100 - i.shown}% left · resets <strong>${shortDate(w.resetsAt)}</strong>, ${inDuration(w.resetsAt - NOW)}`;
 		else extra = `${100 - i.shown}% left · reset time unknown`;
-		const word = w.state === "stale" ? "Old data" : LEVEL_WORD[i.lvl];
-		const badge = word ? `<span class="badge">${word}</span>` : "";
-		const used = i.shown === null ? `<b class="num">–</b>` : `<b class="num">${i.value}</b>used`;
+		// The level word stays on stale data; "Old data" sits next to Captured instead.
+		const badge = badgeFor(w, i);
+		const used = i.shown === null ? `<span class="nodata">no data</span>` : `<b class="num">${i.value}</b>used`;
 		return `<div class="lim"><div class="win k-${k} lvl-${i.lvl} st-${w.state}${w.state === "stale" ? " is-stale" : ""}">
 			<div class="win-top"><span class="wl">${LIMIT[k]}</span>${badge}<span class="wv">${used}</span></div>
 			<div class="bar" aria-hidden="true"><span style="width:${i.shown ?? 0}%"></span></div>
@@ -1206,11 +1220,13 @@ dl.facts dd {
 		} else {
 			limits = `<div class="lims">${KINDS.map((k) => limitCard(u.windows[k], k)).join("")}</div>`;
 			captured = `${shortDate(u.capturedAt)} · ${ageText(u.ageSeconds)}`;
+			if (u.state === "stale") captured += ` <span class="chip chip-old">Old data</span>`;
 			plan = u.plan ? esc(u.plan) : "not reported";
 		}
 		return `<div class="detail">
 			<div class="detail-top"><div class="detail-nav"><button class="back" type="button" data-back>‹ Back</button>${connBadge(s)}</div>
 				<h1 class="detail-title">${TOOL[tool]} usage</h1></div>
+			${banner(s)}
 			<section><h3>Limits</h3>${limits}</section>
 			<section><h3>Data</h3><dl class="facts"><dt>Captured</dt><dd>${captured}</dd><dt>Plan</dt><dd>${plan}</dd>
 				<dt>From</dt><dd class="from">${SOURCE[tool]}</dd></dl></section>
@@ -1229,6 +1245,11 @@ dl.facts dd {
 			}
 		}
 		return [...alerts, "AI usage"].join(" · ");
+	}
+
+	function banner(s) {
+		if (s.conn !== "disconnected") return "";
+		return `<div class="banner" role="status"><strong>Lost connection</strong> to the local server. Numbers below are from <strong>${s.lastAt}</strong>.</div>`;
 	}
 
 	function connBadge(s) {
@@ -1254,10 +1275,7 @@ dl.facts dd {
 				: "";
 			body = `<div class="cards${two}">${tools.map(skeletonCard).join("")}</div>${slow}`;
 		} else {
-			const banner = s.conn === "disconnected"
-				? `<div class="banner">Lost connection to the local server. Numbers below are from ${s.lastAt}.</div>`
-				: "";
-			body = `${banner}<div class="cards${two}">${tools.map((t) => card(t, s.tools[t])).join("")}</div>`;
+			body = `${banner(s)}<div class="cards${two}">${tools.map((t) => card(t, s.tools[t])).join("")}</div>`;
 		}
 		const tab = s.tab
 			? `<div class="tabbar"><span class="tab">${s.conn === "connecting" ? "AI usage" : esc(tabTitle(s.tools))}</span></div>`
@@ -1324,20 +1342,24 @@ dl.facts dd {
 	const S = document.getElementById("states");
 	const st = (cap, s) => frame(S, cap, { conn: "live", view: "glance", ...s }, { width: "520px", follow: true });
 	st("<b>Connecting</b> · no message yet; after 10 s the hint appears", { conn: "connecting", slow: true, tools: both() });
-	st("<b>Disconnected</b> · last numbers kept, dimmed, retrying", { conn: "disconnected", lastAt: "13:12", tools: { claude: view("claude", R.claudeOk) } });
+	st("<b>Disconnected</b> · last numbers kept, retrying", { conn: "disconnected", lastAt: "13:14", tools: { claude: view("claude", R.claudeOk) } });
+	st("<b>Disconnected · detail</b> · the banner stays", { conn: "disconnected", lastAt: "13:14", view: "claude", tools: { claude: view("claude", R.claudeOk) } });
 	st("<b>Stale</b> · data older than 1 hour", { tools: { claude: view("claude", R.claudeStale) } });
+	st("<b>Stale · detail</b> · level word kept, Old data next to Captured", { view: "codex", tools: { codex: view("codex", R.codexStaleLow) } });
 	st("<b>Reset</b> · 5-hour reset time passed since capture", { tools: { codex: view("codex", R.codexReset) } });
 	st("<b>Limit reached</b> · 100% used, and an almost-full week", { tools: { codex: view("codex", R.codexOut) } });
 	st("<b>One limit missing</b> · weekly window not reported", { tools: { codex: view("codex", R.codexHalf) } });
 	st("<b>Unavailable · no source</b> · Codex never used", { tools: { codex: view("codex", "no-source") } });
 	st("<b>Unavailable · no source</b> · Claude status line not set up", { tools: { claude: view("claude", "no-source") } });
 	st("<b>Unavailable · no limit data</b> · Claude, no reply yet", { tools: { claude: view("claude", "no-quota-data") } });
+	st("<b>Unavailable · no limit data</b> · Codex logs without limits yet", { tools: { codex: view("codex", "no-quota-data") } });
 
 	// Popover
 	const P = document.getElementById("popover");
 	const pop = { width: "320px", follow: true };
 	frame(P, "<b>Glance</b> · 320 px", { tools: both(), conn: "live", view: "glance", compact: true }, pop);
 	frame(P, "<b>Detail</b> · 320 px", { tools: both(), conn: "live", view: "codex", compact: true }, pop);
+	frame(P, "<b>Connecting</b> · 320 px", { tools: both(), conn: "connecting", view: "glance", compact: true }, pop);
 
 	// Theme switch for frames that follow it
 	const seg = document.getElementById("theme-seg");

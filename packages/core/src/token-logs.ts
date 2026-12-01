@@ -37,8 +37,13 @@ function optionalCount(value: unknown): number | null {
 	return isCount(value) ? value : null;
 }
 
+/** A model name that is safe to show (see {@link MODEL_PATTERN}). */
+export function isModelName(value: unknown): value is string {
+	return typeof value === "string" && MODEL_PATTERN.test(value);
+}
+
 function modelOf(value: unknown): string | null {
-	return typeof value === "string" && MODEL_PATTERN.test(value) ? value : null;
+	return isModelName(value) ? value : null;
 }
 
 /** An ISO timestamp as Unix seconds, or `null`. */

@@ -47,6 +47,7 @@ export {
 	codexLogDirs,
 	codexTokenEntries,
 	codexTokenReader,
+	isModelName,
 	newCodexTokenState,
 	parseClaudeTokenLine,
 	UNKNOWN_MODEL,

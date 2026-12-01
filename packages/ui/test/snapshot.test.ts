@@ -231,3 +231,95 @@ describe("parseUsageMessage, reset times", () => {
 		});
 	});
 });
+
+describe("parseUsageMessage tokens", () => {
+	const counts = (
+		input: number,
+		output = 0,
+		cacheWrite = 0,
+		cacheRead = 0,
+	) => ({
+		input,
+		output,
+		cacheWrite,
+		cacheRead,
+	});
+	const row = (model: string, today: unknown, week: unknown) => ({
+		model,
+		today,
+		week,
+	});
+	/** A valid message whose tools carry `tokens`. */
+	function withTokens(claude: unknown, codex?: unknown): string {
+		const m = message();
+		const t = m.tools as Record<string, Record<string, unknown>>;
+		(t.claude as Record<string, unknown>).tokens = claude;
+		if (codex !== undefined)
+			(t.codex as Record<string, unknown>).tokens = codex;
+		return JSON.stringify(m);
+	}
+
+	it("turns each model's counts into the number the table shows", () => {
+		const parsed = parseUsageMessage(
+			withTokens(
+				[
+					row(
+						"claude-opus-5-5",
+						counts(1, 10, 100, 5000),
+						counts(2, 20, 200, 9000),
+					),
+				],
+				[],
+			),
+		);
+		expect(parsed?.tokens).toEqual({
+			claude: [{ model: "claude-opus-5-5", today: 111, week: 222 }],
+			codex: [],
+		});
+	});
+
+	it("has no tokens when the server sends none or null", () => {
+		expect(
+			parseUsageMessage(JSON.stringify(message()))?.tokens,
+		).toBeUndefined();
+		expect(parseUsageMessage(withTokens(null, null))?.tokens).toBeUndefined();
+	});
+
+	it.each([
+		["not a list", { model: "m" }],
+		[
+			"a model name that can't be shown",
+			[row("<b>x</b>", counts(1), counts(1))],
+		],
+		[
+			"a model listed twice",
+			[row("m", counts(1), counts(1)), row("m", counts(1), counts(1))],
+		],
+		[
+			"a missing count",
+			[row("m", { input: 1, output: 1, cacheWrite: 1 }, counts(1, 1, 1))],
+		],
+		["a negative count", [row("m", counts(-1), counts(1))]],
+		["a fractional count", [row("m", counts(0.5), counts(1))]],
+		[
+			"a count as a string",
+			[row("m", counts(1), { ...counts(1), output: "2" })],
+		],
+		["an unsafe integer", [row("m", counts(1), counts(2 ** 53))]],
+		[
+			"today larger than the week",
+			[row("m", counts(0, 0, 0, 5), counts(1, 1, 1, 1))],
+		],
+	])(
+		"drops a tool's tokens for %s, keeping its quota and the other tool",
+		(_, bad) => {
+			const parsed = parseUsageMessage(
+				withTokens(bad, [row("gpt-6.2-sol", counts(1), counts(1))]),
+			);
+			expect(parsed?.tools.claude.state).toBe("ok");
+			expect(parsed?.tokens).toEqual({
+				codex: [{ model: "gpt-6.2-sol", today: 1, week: 1 }],
+			});
+		},
+	);
+});

@@ -3,18 +3,27 @@
  * messages (`/api/events`).
  */
 import {
+	countedTokens,
+	isModelName,
 	isTimestamp,
 	type QuotaWindow,
+	type TokenCounts,
 	type ToolId,
 	type ToolUsage,
 	WINDOW_KINDS,
 	type WindowKind,
 } from "@ai-usage-monitor/core";
+import type { TokenRow } from "./detail";
 
 /** Both tools' usage, as of `generatedAt` (Unix seconds). */
 export interface UsageSnapshot {
 	generatedAt: number;
 	tools: Record<ToolId, ToolUsage>;
+	/**
+	 * Tokens by model per tool, as the table shows them. A tool is missing
+	 * when the server sent no usable counts for it.
+	 */
+	tokens?: Partial<Record<ToolId, TokenRow[]>>;
 }
 
 type Json = Record<string, unknown>;
@@ -110,10 +119,48 @@ function parseUsage(
 	};
 }
 
+const COUNT_KEYS = ["input", "output", "cacheWrite", "cacheRead"] as const;
+
+function parseCounts(value: unknown): TokenCounts | null {
+	if (!isObject(value)) return null;
+	for (const key of COUNT_KEYS) {
+		const n = value[key];
+		if (!Number.isSafeInteger(n) || (n as number) < 0) return null;
+	}
+	return value as unknown as TokenCounts;
+}
+
+/**
+ * A tool's tokens by model as table rows, or `undefined` unless every row is
+ * well formed: a model name that can be shown, appearing once, and counts
+ * where today is part of the week.
+ */
+function parseTokens(value: unknown): TokenRow[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+	const rows: TokenRow[] = [];
+	const models = new Set<string>();
+	for (const item of value) {
+		if (!isObject(item) || !isModelName(item.model)) return undefined;
+		if (models.has(item.model)) return undefined;
+		const today = parseCounts(item.today);
+		const week = parseCounts(item.week);
+		if (today === null || week === null) return undefined;
+		if (COUNT_KEYS.some((key) => today[key] > week[key])) return undefined;
+		models.add(item.model);
+		rows.push({
+			model: item.model,
+			today: countedTokens(today),
+			week: countedTokens(week),
+		});
+	}
+	return rows;
+}
+
 /**
  * Parses one `usage` message. Returns `null` for anything that isn't a
  * complete, well-formed snapshot, so a bad message never replaces good data.
- * Only the fields the views use are kept (the server's `glance` is dropped).
+ * Only the fields the views use are kept (the server's `glance` is dropped,
+ * and token counts are reduced to the number the table shows).
  */
 export function parseUsageMessage(data: string): UsageSnapshot | null {
 	let json: unknown;
@@ -135,5 +182,17 @@ export function parseUsageMessage(data: string): UsageSnapshot | null {
 		? parseUsage(json.tools.codex.usage, "codex", json.generatedAt)
 		: null;
 	if (claude === null || codex === null) return null;
-	return { generatedAt: json.generatedAt, tools: { claude, codex } };
+	const snapshot: UsageSnapshot = {
+		generatedAt: json.generatedAt,
+		tools: { claude, codex },
+	};
+	// Bad token counts only hide the token table, never the quota.
+	const tokens: Partial<Record<ToolId, TokenRow[]>> = {};
+	for (const tool of ["claude", "codex"] as const) {
+		const view = json.tools[tool];
+		const rows = isObject(view) ? parseTokens(view.tokens) : undefined;
+		if (rows !== undefined) tokens[tool] = rows;
+	}
+	if (Object.keys(tokens).length > 0) snapshot.tokens = tokens;
+	return snapshot;
 }

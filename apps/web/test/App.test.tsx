@@ -144,6 +144,38 @@ describe("LiveApp", () => {
 	});
 });
 
+describe("theme switch", () => {
+	beforeEach(() => {
+		localStorage.clear();
+		delete document.documentElement.dataset.theme;
+	});
+
+	it("applies the choice to the page and remembers it", () => {
+		const { unmount } = render(<LiveApp />);
+		expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+		fireEvent.click(screen.getByRole("button", { name: "Dark" }));
+		expect(document.documentElement.dataset.theme).toBe("dark");
+		expect(localStorage.getItem("ai-usage-monitor:theme")).toBe("dark");
+		unmount();
+		delete document.documentElement.dataset.theme;
+
+		render(<LiveApp />);
+		expect(document.documentElement.dataset.theme).toBe("dark");
+		expect(
+			screen.getByRole("button", { name: "Dark" }).getAttribute("aria-pressed"),
+		).toBe("true");
+	});
+
+	it("follows the system again after System", () => {
+		localStorage.setItem("ai-usage-monitor:theme", "light");
+		render(<LiveApp />);
+		expect(document.documentElement.dataset.theme).toBe("light");
+		fireEvent.click(screen.getByRole("button", { name: "System" }));
+		expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+		expect(localStorage.getItem("ai-usage-monitor:theme")).toBeNull();
+	});
+});
+
 describe("DemoApp", () => {
 	it("shows fake data without connecting, with tokens in Claude's detail view", () => {
 		setHash("#claude");

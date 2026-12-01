@@ -1,6 +1,7 @@
 import type { ToolId } from "@ai-usage-monitor/core";
 import {
 	type Connection,
+	type ThemePreference,
 	type TokenRow,
 	tabTitle,
 	toolsAt,
@@ -11,6 +12,7 @@ import {
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DEMO_TOKENS, demoSnapshot } from "./demo";
 import { UsageStream } from "./stream";
+import { applyTheme, browserStorage, loadTheme, saveTheme } from "./theme";
 
 /** Relative times update this often (docs/ui-design.md, "Numbers and times"). */
 export const TICK_MS = 30_000;
@@ -85,9 +87,23 @@ function useDemoSource(): Source {
 	return { snapshot, connection: LIVE, retry: () => {}, tokens: DEMO_TOKENS };
 }
 
+/** The theme switch's choice: applied to the page and remembered. */
+function useTheme(): [ThemePreference, (theme: ThemePreference) => void] {
+	const [theme, setTheme] = useState(() => loadTheme(browserStorage()));
+	useEffect(() => {
+		applyTheme(document.documentElement, theme);
+	}, [theme]);
+	const change = (next: ThemePreference) => {
+		saveTheme(browserStorage(), next);
+		setTheme(next);
+	};
+	return [theme, change];
+}
+
 function Dashboard({ source }: { source: Source }) {
 	const now = useNow(source.snapshot);
 	const [view, open, back] = useHashView();
+	const [theme, setTheme] = useTheme();
 	const title = tabTitle(
 		source.snapshot === null ? null : toolsAt(source.snapshot, now),
 	);
@@ -104,6 +120,8 @@ function Dashboard({ source }: { source: Source }) {
 			onBack={back}
 			onRetry={source.retry}
 			tokens={source.tokens}
+			theme={theme}
+			onThemeChange={setTheme}
 		/>
 	);
 }

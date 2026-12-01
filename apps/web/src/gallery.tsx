@@ -7,6 +7,7 @@ import "@ai-usage-monitor/ui/styles.css";
 import type { ToolId } from "@ai-usage-monitor/core";
 import {
 	type Connection,
+	type ThemePreference,
 	UsageMonitor,
 	type UsageSnapshot,
 	type View,
@@ -43,12 +44,17 @@ const lost = (): Connection => ({
 function Frame(props: FrameProps & { picked: Theme }) {
 	const [view, setView] = useState<View>(props.view ?? "glance");
 	const [connection, setConnection] = useState(props.connection ?? LIVE);
+	// Each dashboard frame has its own working theme switch; the popover
+	// frames have none, like the popover.
+	const [own, setOwn] = useState<ThemePreference>("system");
+	const frameTheme = own === "system" ? (props.theme ?? props.picked) : own;
+	const themeProps = props.compact ? {} : { theme: own, onThemeChange: setOwn };
 	return (
 		<figure className="shot">
 			<figcaption>{props.caption}</figcaption>
 			<div
 				className="frame"
-				data-theme={props.theme ?? props.picked}
+				data-theme={frameTheme}
 				style={{ width: props.width ?? 960 }}
 			>
 				<UsageMonitor
@@ -61,6 +67,7 @@ function Frame(props: FrameProps & { picked: Theme }) {
 					onRetry={() => setConnection(lost())}
 					tokens={SAMPLE_TOKENS}
 					compact={props.compact ?? false}
+					{...themeProps}
 				/>
 			</div>
 		</figure>

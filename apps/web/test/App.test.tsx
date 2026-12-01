@@ -52,31 +52,31 @@ describe("LiveApp", () => {
 		const { container } = render(<LiveApp />);
 		expect(FakeSource.latest().url).toBe("/api/events");
 		expect(screen.getByRole("status").textContent).toBe("Connecting…");
-		expect(container.querySelectorAll(".skel-ring")).toHaveLength(2);
-		expect(document.title).toBe("AI usage");
+		expect(container.querySelectorAll(".skel-row")).toHaveLength(4);
+		expect(document.title).toBe("Usage limits");
 	});
 
 	it("shows the data and leads the tab title with a low limit", () => {
 		const { container } = render(<LiveApp />);
 		send();
-		expect(screen.getByRole("status").textContent).toBe("Live");
-		expect(cardNames(container)).toEqual(["Claude", "Codex"]);
-		expect(document.title).toBe("Codex 5h low · AI usage");
+		expect(screen.getByRole("status").textContent).toBe("Connected");
+		expect(cardNames(container)).toEqual(["Claude Code", "Codex"]);
+		expect(document.title).toBe("Codex 5h low remaining · Usage limits");
 	});
 
 	it("updates relative times every 30 s", () => {
 		const { container } = render(<LiveApp />);
 		send();
 		const age = () => container.querySelector(".age .tip-target")?.textContent;
-		expect(age()).toBe("as of 2 min ago");
+		expect(age()).toBe("Captured 2 min ago");
 		act(() => {
 			vi.advanceTimersByTime(TICK_MS);
 		});
-		expect(age()).toBe("as of 2 min ago");
+		expect(age()).toBe("Captured 2 min ago");
 		act(() => {
 			vi.advanceTimersByTime(TICK_MS);
 		});
-		expect(age()).toBe("as of 3 min ago");
+		expect(age()).toBe("Captured 3 min ago");
 	});
 
 	it("shows the banner when the connection drops after data", () => {
@@ -113,12 +113,12 @@ describe("LiveApp", () => {
 		render(<LiveApp />);
 		send();
 		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-			"Claude usage",
+			"Claude Code usage",
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Back" }));
 		expect(location.hash).toBe("");
 		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-			"AI usage",
+			"Usage limits",
 		);
 	});
 
@@ -137,7 +137,7 @@ describe("LiveApp", () => {
 			dispatchEvent(new HashChangeEvent("hashchange"));
 		});
 		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-			"AI usage",
+			"Usage limits",
 		);
 	});
 
@@ -145,11 +145,13 @@ describe("LiveApp", () => {
 		const { container } = render(<LiveApp />);
 		send();
 		const first = FakeSource.latest();
-		fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+		fireEvent.click(screen.getByRole("button", { name: "Re-read local data" }));
 		expect(first.closed).toBe(true);
 		expect(FakeSource.created).toHaveLength(2);
 		send("claudeStale", "codexLow");
-		expect(card(container, "Claude").querySelector(".chip-old")).not.toBeNull();
+		expect(
+			card(container, "Claude Code").querySelector(".chip-old"),
+		).not.toBeNull();
 	});
 
 	it("closes the connection when unmounted", () => {
@@ -197,7 +199,7 @@ describe("DemoApp", () => {
 		setHash("#claude");
 		const { container } = render(<DemoApp />);
 		expect(FakeSource.created).toHaveLength(0);
-		expect(screen.getByRole("status").textContent).toBe("Live");
+		expect(screen.getByRole("status").textContent).toBe("Connected");
 		expect(container.querySelectorAll(".tok tbody tr")).toHaveLength(4);
 		expect(container.querySelectorAll(".lim")).toHaveLength(2);
 	});
@@ -205,29 +207,29 @@ describe("DemoApp", () => {
 	it("Refresh makes the fake data again for the current time", () => {
 		const { container } = render(<DemoApp />);
 		const reset = () =>
-			container.querySelector(".li .wr .tip-target")?.textContent;
-		expect(reset()).toBe("resets in 2h 14m");
+			container.querySelector(".lrow .wr .tip-target")?.textContent;
+		expect(reset()).toBe("Resets in 2h 14m");
 		act(() => {
 			vi.advanceTimersByTime(10 * 60_000);
 		});
-		expect(reset()).toBe("resets in 2h 4m");
-		fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-		expect(reset()).toBe("resets in 2h 14m");
+		expect(reset()).toBe("Resets in 2h 4m");
+		fireEvent.click(screen.getByRole("button", { name: "Re-read local data" }));
+		expect(reset()).toBe("Resets in 2h 14m");
 		expect(FakeSource.created).toHaveLength(0);
 	});
 
 	it("shows both cards with current-looking reset times", () => {
 		const { container } = render(<DemoApp />);
-		expect(cardNames(container)).toEqual(["Claude", "Codex"]);
-		const resets = [...container.querySelectorAll(".li .wr .tip-target")].map(
+		expect(cardNames(container)).toEqual(["Claude Code", "Codex"]);
+		const resets = [...container.querySelectorAll(".lrow .wr .tip-target")].map(
 			(el) => el.textContent,
 		);
 		expect(resets).toEqual([
-			"resets in 2h 14m",
-			"resets Wed 16:15",
-			"resets in 1h 25m",
-			"resets Sat 21:15",
+			"Resets in 2h 14m",
+			"Resets Wed 16:15",
+			"Resets in 1h 25m",
+			"Resets Sat 21:15",
 		]);
-		expect(document.title).toBe("Codex 5h low · AI usage");
+		expect(document.title).toBe("Codex 5h low remaining · Usage limits");
 	});
 });

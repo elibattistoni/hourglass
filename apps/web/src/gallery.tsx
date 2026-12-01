@@ -112,6 +112,11 @@ function Gallery() {
 				{f({ caption: "Dark · 960 px", snapshot: both, theme: "dark" })}
 				{f({ caption: "Half-width · 700 px", snapshot: both, width: 700 })}
 				{f({ caption: "Phone · 400 px", snapshot: both, width: 400 })}
+				{f({
+					caption: "Narrowest page, stale with a plan · 320 px",
+					snapshot: sampleSnapshot("claudeStale", "codexStaleLow"),
+					width: 320,
+				})}
 			</div>
 			<h2>Detail</h2>
 			<div className="row">

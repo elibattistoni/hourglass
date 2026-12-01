@@ -2,7 +2,8 @@
 """R0.0 spike: print the glance numbers for Claude Code and Codex.
 
 Read-only. Sources:
-- Claude: snapshot written by claude_statusline.py (official statusLine data).
+- Claude: snapshot written by the status-line script in packages/statusline
+  (official statusLine data).
 - Codex: newest `rate_limits` entry in ~/.codex/sessions/**/*.jsonl.
 No credentials, no network, no model calls.
 """

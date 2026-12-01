@@ -1,7 +1,7 @@
 /**
  * Claude Code status-line command: saves the quota numbers from the JSON
- * Claude Code pipes in, then prints a short status line. Replaces
- * `spike/claude_statusline.py` and writes the same snapshot format.
+ * Claude Code pipes in, then prints a short status line. Replaced the R0.0
+ * Python spike's status-line script and writes the same snapshot format.
  */
 import {
 	mergeClaudeReadings,

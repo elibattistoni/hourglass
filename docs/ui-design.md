@@ -1,7 +1,7 @@
 # UI design: glance and detail views
 
 The design for the dashboard (`apps/web`, R0.1) and the menu-bar popover (R0.2). **The dev gallery
-(`/gallery.html` on `pnpm dev`, README "Dashboard") shows the current design** in every state, light
+(`/gallery.html` on `pnpm --filter @ai-usage-monitor/web dev`, README "Dashboard") shows the current design** in every state, light
 and dark. The mockup [`ui-mockup.html`](ui-mockup.html) is the first design (rings) and is kept for
 history: since the senior design review (see "Review history") the cards use bars, and this
 document wins where the two differ.

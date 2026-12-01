@@ -243,7 +243,7 @@ pnpm --filter @ai-usage-monitor/web dev        # Vite dev server on :5173, /api 
 pnpm --filter @ai-usage-monitor/web build:demo # static demo with fake data in apps/web/dist-demo
 ```
 
-With `pnpm dev`, `http://127.0.0.1:5173/gallery.html` shows every state at the mockup's widths, in
+With `pnpm --filter @ai-usage-monitor/web dev`, `http://127.0.0.1:5173/gallery.html` shows every state at the mockup's widths, in
 light and dark (dev only, not in the build). The cards changed from rings to bars after the design
 reviews (`docs/ui-design.md`, "Review history"), so the gallery, not `docs/ui-mockup.html`, is the
 visual reference now.

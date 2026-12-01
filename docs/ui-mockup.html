@@ -199,11 +199,11 @@ figure.shot figcaption b {
 	--a-line: #e1e5ea;
 	--a-text: #151a21;
 	--a-muted: #5a6371;
-	--a-faint: #8a93a1;
+	--a-faint: #697482;
 	--a-track: #e7eaef;
 	--a-ok: #2f6f8f;
 	--a-ok2: #6b5bd6;
-	--a-low: #c7820a;
+	--a-low: #a96900;
 	--a-low-text: #8a5300;
 	--a-crit: #c93a30;
 	--a-crit-text: #a8261d;
@@ -234,7 +234,7 @@ figure.shot figcaption b {
 	--a-line: #262c35;
 	--a-text: #e8ebf0;
 	--a-muted: #9ba4b1;
-	--a-faint: #6f7886;
+	--a-faint: #929caa;
 	--a-track: #262c35;
 	--a-ok: #5aa6c8;
 	--a-ok2: #a597f0;
@@ -409,8 +409,9 @@ figure.shot figcaption b {
 	margin: 0;
 }
 .chip {
-	font-size: 11px;
-	padding: 1px 7px;
+	font-size: 12px;
+	line-height: 16px;
+	padding: 1px 8px;
 	border-radius: 999px;
 	background: var(--a-chip);
 	color: var(--a-muted);
@@ -418,6 +419,7 @@ figure.shot figcaption b {
 }
 .chip-old {
 	color: var(--a-text);
+	font-weight: 650;
 }
 .age {
 	margin-left: auto;
@@ -442,9 +444,10 @@ figure.shot figcaption b {
 	font-weight: 550;
 }
 .badge {
-	font-size: 11.5px;
+	font-size: 12px;
+	line-height: 16px;
 	font-weight: 650;
-	padding: 0 7px;
+	padding: 1px 7px;
 	border-radius: 5px;
 	color: var(--value);
 	box-shadow: inset 0 0 0 1.5px var(--fill);
@@ -464,8 +467,13 @@ figure.shot figcaption b {
 	margin-right: 3px;
 }
 .wr {
-	font-size: 12.5px;
+	font-size: 13px;
+	line-height: 18px;
 	color: var(--a-muted);
+}
+.wr strong {
+	font-weight: 600;
+	color: var(--a-text);
 }
 .bar {
 	height: 8px;
@@ -489,7 +497,7 @@ figure.shot figcaption b {
 }
 .st-unavailable .bar {
 	background: transparent;
-	box-shadow: inset 0 0 0 1px var(--a-line);
+	box-shadow: inset 0 0 0 1px var(--a-faint);
 }
 
 /* Limits on a card. A wide card: rings left, one row per limit
@@ -525,11 +533,11 @@ figure.shot figcaption b {
 	font-weight: 550;
 	color: var(--a-muted);
 }
-/* Indented by key width + gap, so the badge lines up with the label text. */
+/* Indented by key width + gap (16 + 8), so the badge lines up with the label text. */
 .li .badge {
 	grid-area: badge;
 	justify-self: start;
-	margin-left: 22px;
+	margin-left: 24px;
 }
 .li .wv {
 	grid-area: value;
@@ -613,6 +621,11 @@ figure.shot figcaption b {
 .ring .track {
 	stroke: var(--a-track);
 }
+/* An empty track (0% or reset) is the whole graphic, so it gets a thin edge. */
+.ring .edge {
+	stroke: var(--a-faint);
+	stroke-width: 0.75;
+}
 .ring .track-none {
 	stroke: var(--a-faint);
 	stroke-width: 1.5;
@@ -631,21 +644,19 @@ figure.shot figcaption b {
 /* Legend: a tiny copy of the rings with this row's ring drawn, so it works in any colour. */
 .key {
 	display: inline-block;
-	width: 14px;
-	height: 14px;
+	width: 16px;
+	height: 16px;
 	margin-right: 8px;
-	vertical-align: -2px;
+	vertical-align: -3px;
 }
 .key circle {
 	fill: none;
 	stroke: var(--a-faint);
-	stroke-width: 1;
-	opacity: 0.5;
+	stroke-width: 1.25;
 }
 .key .on {
 	stroke: var(--fill);
 	stroke-width: 2.5;
-	opacity: 1;
 }
 .nodata {
 	font-size: 13px;
@@ -660,7 +671,8 @@ figure.shot figcaption b {
 	flex-wrap: wrap;
 }
 .hint {
-	font-size: 12.5px;
+	font-size: 14px;
+	line-height: 20px;
 	color: var(--a-muted);
 	margin: 0;
 }
@@ -731,13 +743,11 @@ figure.shot figcaption b {
 	font-weight: 650;
 	margin: 0;
 }
-.lim .wr {
-	font-size: 12px;
-}
 .detail h3 {
-	font-size: 11px;
+	font-size: 12px;
+	line-height: 16px;
 	text-transform: uppercase;
-	letter-spacing: 0.08em;
+	letter-spacing: 0.06em;
 	color: var(--a-muted);
 	margin: 0 0 8px;
 	font-weight: 600;
@@ -762,7 +772,14 @@ dl.facts {
 	grid-template-columns: max-content 1fr;
 	gap: 6px 16px;
 	margin: 0;
-	font-size: 13px;
+	font-size: 14px;
+	line-height: 20px;
+}
+dl.facts .from {
+	max-width: 62ch;
+}
+dl.facts strong {
+	font-weight: 600;
 }
 dl.facts dt {
 	color: var(--a-muted);
@@ -807,7 +824,6 @@ dl.facts dd {
 	border-radius: 2px;
 	background: var(--a-ok);
 	margin-top: 4px;
-	opacity: 0.7;
 }
 </style>
 
@@ -972,6 +988,12 @@ dl.facts dd {
 		const day = s >= 6 * 86400 ? `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}` : DAYS[d.getDay()];
 		return `resets ${day} ${hhmm(t)}`;
 	}
+	// Same as resetText, with the time itself emphasised: "resets in <strong>2h 14m</strong>".
+	function resetHtml(t, now) {
+		const text = resetText(t, now);
+		const m = text.match(/^(resets in |resets |reset at )(.*)$/);
+		return m ? `${m[1]}<strong>${m[2]}</strong>` : text;
+	}
 	function ageText(a) {
 		if (a < 60) return "just now";
 		if (a < 3600) return `${Math.floor(a / 60)} min ago`;
@@ -983,8 +1005,8 @@ dl.facts dd {
 
 	const TOOL = { claude: "Claude", codex: "Codex" };
 	const SOURCE = {
-		claude: "Claude Code’s status line, each time Claude Code replies. Use on claude.ai or another computer shows up only after that.",
-		codex: "Codex’s session logs, each time Codex replies. Use in ChatGPT or on another computer shows up only after that.",
+		claude: "Claude Code’s status line, <strong>each time Claude Code replies</strong>. Use on claude.ai or another computer shows up only after that.",
+		codex: "Codex’s session logs, <strong>each time Codex replies</strong>. Use in ChatGPT or on another computer shows up only after that.",
 	};
 	const REPLIER = { claude: "Claude Code", codex: "Codex" };
 	const ROW = { fiveHour: "5 hours", weekly: "Week" };
@@ -1058,14 +1080,14 @@ dl.facts dd {
 	function winInfo(w) {
 		if (w.state === "unavailable") return { shown: null, lvl: "ok", value: "–", reset: "no data" };
 		const shown = shownUsed(w.usedPercent);
-		return { shown, lvl: level(shown), value: `${shown}%`, reset: resetText(w.resetsAt, NOW) };
+		return { shown, lvl: level(shown), value: `${shown}%`, reset: resetHtml(w.resetsAt, NOW) };
 	}
 
 	// ---- Components ----
 	// Legend: a tiny copy of the rings with this limit's ring drawn.
 	function legendKey(kind) {
 		const on = (k) => (k === kind ? ' class="on"' : "");
-		return `<svg class="key" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5"${on("fiveHour")}/><circle cx="7" cy="7" r="2.25"${on("weekly")}/></svg>`;
+		return `<svg class="key" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"${on("fiveHour")}/><circle cx="8" cy="8" r="2.75"${on("weekly")}/></svg>`;
 	}
 
 	// One limit: label, number, level word, reset time. CSS places them as a 2×2 row on a wide
@@ -1092,10 +1114,13 @@ dl.facts dd {
 			const i = winInfo(w);
 			const none = w.state === "unavailable";
 			const track = `<circle class="${none ? "track-none" : "track"}" cx="50" cy="50" r="${radius[k]}"/>`;
+			const edge = i.shown === 0
+				? `<circle class="edge" cx="50" cy="50" r="${radius[k] - 4.5}"/><circle class="edge" cx="50" cy="50" r="${radius[k] + 4.5}"/>`
+				: "";
 			const arc = i.shown
 				? `<circle class="arc k-${k} lvl-${i.lvl}" cx="50" cy="50" r="${radius[k]}" pathLength="100" stroke-dasharray="${i.shown} 100"/>`
 				: "";
-			return track + arc;
+			return track + edge + arc;
 		});
 		return `<svg class="ring" viewBox="0 0 100 100" aria-hidden="true">${parts.join("")}</svg>`;
 	}
@@ -1144,7 +1169,7 @@ dl.facts dd {
 		let extra;
 		if (w.state === "unavailable") extra = "The last reading had no value for this limit.";
 		else if (w.state === "reset") extra = `Reset at ${shortDate(w.resetsAt)}. New numbers come with the next reply.`;
-		else if (w.resetsAt) extra = `${100 - i.shown}% left · resets ${shortDate(w.resetsAt)}, ${inDuration(w.resetsAt - NOW)}`;
+		else if (w.resetsAt) extra = `${100 - i.shown}% left · resets <strong>${shortDate(w.resetsAt)}</strong>, ${inDuration(w.resetsAt - NOW)}`;
 		else extra = `${100 - i.shown}% left · reset time unknown`;
 		const word = w.state === "stale" ? "Old data" : LEVEL_WORD[i.lvl];
 		const badge = word ? `<span class="badge">${word}</span>` : "";
@@ -1188,7 +1213,7 @@ dl.facts dd {
 				<h1 class="detail-title">${TOOL[tool]} usage</h1></div>
 			<section><h3>Limits</h3>${limits}</section>
 			<section><h3>Data</h3><dl class="facts"><dt>Captured</dt><dd>${captured}</dd><dt>Plan</dt><dd>${plan}</dd>
-				<dt>From</dt><dd>${SOURCE[tool]}</dd></dl></section>
+				<dt>From</dt><dd class="from">${SOURCE[tool]}</dd></dl></section>
 			<section><h3>Tokens by model</h3>${tokenTable(tool)}</section>
 		</div>`;
 	}

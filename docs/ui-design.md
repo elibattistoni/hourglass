@@ -58,9 +58,11 @@ Claude                                     as of 2 min ago
   - top right: the percentage used, large, followed by a small `used`;
   - bottom left: the level word when there is one (`Low`, `Almost out`, `Limit reached`), as an
     outlined pill lined up with the label text;
-  - bottom right: the reset time, smaller.
-- **Legend icon:** a tiny copy of the two rings with this row's ring drawn in its colour. It names the
-  ring by position, so it still works when both rings are red.
+  - bottom right: the reset time, 13 px, with the time itself emphasised: `resets in **2h 14m**`,
+    `resets **Wed 16:00**` (it answers the second question, "until when?").
+- **Legend icon:** a 16 px copy of the two rings with this row's ring drawn in its colour (2.5 px)
+  and the other in grey (1.25 px). It names the ring by position, so it still works when both rings
+  are red, and in greyscale (5 hours teal and week violet have almost the same lightness).
 - **Footer:** a hint when needed (stale data, a reset), and `Details ›` on the right. The whole card
   is not a click target, so text stays selectable.
 - **Tab title:** `AI usage`, led by any limit that needs attention, e.g.
@@ -80,7 +82,7 @@ names the tool (`#claude`, `#codex`) so a reload or a bookmark keeps it.
   reading exact values.
 - **Data:** `Captured` (`today, 13:13 · 2 min ago`), `Plan` (`not reported` when `null`), and
   `From`, which says where the numbers come from and when they refresh, because it explains why they
-  can lag:
+  can lag. Only "each time … replies" is bold; the line is at most 62 characters wide:
   - Claude: `Claude Code's status line, each time Claude Code replies. Use on claude.ai or another
     computer shows up only after that.`
   - Codex: `Codex's session logs, each time Codex replies. Use in ChatGPT or on another computer
@@ -156,11 +158,27 @@ Window level (`windows[kind].state`):
 ## Light and dark
 
 The page follows the system setting (`prefers-color-scheme`); no toggle in R0.1. Colours are tokens
-with a light and a dark value: neutral greys with a slight blue tint, blue-teal for the 5-hour limit,
-violet for the week, amber for low, red for critical. Text and rings must meet WCAG AA contrast
-(4.5:1 for text, 3:1 for rings and bars) in both themes. Fonts are the system font (`system-ui`),
-with tabular figures for numbers: no web fonts to download, and nothing outside the app's own files,
-as the server's CSP requires.
+with a light and a dark value (the mockup's `.app` block is the reference):
+
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| page / card | `#f6f7f9` / `#ffffff` | `#0f1216` / `#171b21` | backgrounds |
+| text / muted | `#151a21` / `#5a6371` | `#e8ebf0` / `#9ba4b1` | main and secondary text |
+| faint | `#697482` | `#929caa` | `no data`, legend's grey ring, dotted and empty-ring edges; as text only on cards (4.75:1 light; 4.43:1 on the light page is too low) |
+| track | `#e7eaef` | `#262c35` | empty part of rings and bars |
+| 5 hours / week | `#2f6f8f` / `#6b5bd6` | `#5aa6c8` / `#a597f0` | ring and bar fill |
+| low (fill / text) | `#a96900` / `#8a5300` | `#e8a93a` / `#f0b54d` | amber level |
+| critical (fill / text) | `#c93a30` / `#a8261d` | `#ff6f61` / `#ff8a7e` | red level |
+
+Contrast targets (WCAG AA), checked in the design review: 4.5:1 for text, 3:1 for rings, bars,
+pills and legend icons against what's behind them, in both themes. The light amber was darkened to
+`#a96900` for that (3.70:1 against the track).
+
+Type scale: percentages 30 px / 650 (22 px on a narrow card), card titles 16 px / 650, labels
+14 px / 550, reset times 13 px with the time at 600, hints and detail facts 14 px, level words and
+status chips 12 px / 650, section labels 12 px / 600 uppercase, plan chip 12 px / 400. Nothing
+below 12 px. Fonts are the system font (`system-ui`), with tabular figures for numbers: no web fonts
+to download, and nothing outside the app's own files, as the server's CSP requires.
 
 ## Accessibility
 

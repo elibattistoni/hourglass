@@ -152,13 +152,17 @@ Serves the usage as JSON and pushes live updates; it will also serve the built d
 ```sh
 pnpm build
 pnpm --filter @ai-usage-monitor/server start   # http://127.0.0.1:4747/
-AI_USAGE_MONITOR_PORT=5000 pnpm --filter @ai-usage-monitor/server start
+AI_USAGE_MONITOR_PORT=5000 pnpm --filter @ai-usage-monitor/server start   # 1024–65535
 ```
 
 | Path | What |
 |---|---|
 | `GET /api/usage` | `{ generatedAt, tools: { claude, codex } }`, each `{ usage, glance }`: the core model (`ToolUsage`) plus the window that runs out first. Never cached. |
 | `GET /api/events` | Server-sent events: an `event: usage` message with the same JSON when a page connects, when a source file changes, and every 30 s. Use `EventSource` in the browser; it reconnects on its own. |
+
+The dashboard uses only `/api/events`: its first message arrives on connect, so it needs no separate
+`/api/usage` call. Using both could show older numbers, because a slow `/api/usage` answer can
+arrive after a newer update. `/api/usage` is for scripts and debugging.
 | `GET /…` | Files of the built UI; `/` is `index.html`. Until it exists, a 404 that points to `/api/usage`. |
 
 Security (the data is only percentages and times, but the server shouldn't be a way into this
@@ -169,13 +173,21 @@ computer):
   127.0.0.1 so the browser treats the server as part of that site): only `127.0.0.1:<port>` and
   `localhost:<port>` are accepted, everything else gets 403. Absolute URLs in the request line get
   400. No CORS headers, so other sites' pages can't read the responses.
+- **Requests from other sites' pages are refused** (403) before any work: a page on any site can
+  send requests to 127.0.0.1, and each would make the server read every Codex log. Accepted:
+  `Sec-Fetch-Site` `same-origin` (the dashboard) or `none` (a typed URL), and no `Origin` other
+  than the server's own. curl and other tools send neither header and are allowed.
+- Ports below 1024 are refused: on port 80 browsers leave the port out of the Host header.
 - **Only GET and HEAD.** The server changes nothing, so there's nothing for a forged request to do.
 - **Static files:** `..`, hidden files (`.env`), backslashes, NUL bytes and broken encoding are
-  refused; links that lead outside the build folder are not followed.
+  refused; links that lead outside the build folder, or to a hidden file inside it, are not
+  followed. This assumes the build folder and the folders above it can be changed only by you:
+  anyone who can swap them can already do more as your user.
 - Headers on every response: a strict `Content-Security-Policy` (own files only, no framing),
   `nosniff`, `no-referrer`, same-origin opener and resource policies.
-- At most 16 event streams at once (503 after that). Errors are logged to stderr; responses say only
-  that reading failed, without paths.
+- At most 16 event streams at once (503 after that). A stream with more than 64 KB not yet sent
+  (the client stopped reading) is closed. Errors are logged to stderr; responses say only that
+  reading failed, without paths.
 - **No network calls**: it only reads the local files core reads.
 
 Live updates:
@@ -183,10 +195,14 @@ Live updates:
 - The server watches the snapshot folder and Codex's `sessions/` and `archived_sessions/`
   (recursively) with `fs.watch`, waits 250 ms after a change, then reads everything again. A folder
   that doesn't exist yet (e.g. Codex never used) is picked up by the 30-second timer.
+- A folder deleted and created again gets a new watcher on the next tick: per Node's docs a watcher
+  stays on the folder it started on (its inode). On macOS 27 with Node 26 the watcher followed the
+  path anyway in a quick check; Linux keeps the old folder.
 - The timer also pushes because states change with time alone: data turns stale after an hour and
   a window shows as reset once its reset time passes, without any file changing.
 - Sources are read only while a page is connected. Pushes run one at a time, and a change during a
-  read queues one more read, so a page never gets numbers from before the last change.
+  read queues one more read (also when that read fails), so a page never ends up with numbers from
+  before the last change. It can briefly get the older read first; the newer one follows at once.
 - `/api/usage` requests that arrive together share one read (every read parses all Codex logs).
 - macOS reports file changes with some delay, and sometimes reports changes made just before the
   watch started; tests wait for that before acting.

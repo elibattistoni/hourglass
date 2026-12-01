@@ -103,7 +103,7 @@ function useLiveSource(url: string): Source {
 		...state,
 		retry: stream.retryNow,
 		refresh: stream.refresh,
-		tokens: {},
+		tokens: state.snapshot?.tokens ?? {},
 	};
 }
 

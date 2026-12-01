@@ -48,8 +48,8 @@ export interface UsageMonitorProps {
 	onBack: () => void;
 	onRetry: () => void;
 	/**
-	 * Tokens by model per tool. A tool missing here shows "unavailable in this
-	 * version" (until core provides them); an empty list, "No token counts yet".
+	 * Tokens by model per tool. A tool missing here shows "Token counts
+	 * couldn't be read"; an empty list, "No token counts yet".
 	 */
 	tokens?: Partial<Record<ToolId, readonly TokenRow[]>>;
 	/** Tighter padding, for the popover. */

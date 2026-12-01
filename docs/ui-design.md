@@ -22,11 +22,10 @@ document wins where the two differ.
 ## Data
 
 The UI gets everything from `GET /api/events` (see the README, "Local server"). Each `usage` message
-carries `{ generatedAt, tools: { claude, codex } }`, each tool `{ usage: ToolUsage, glance }`. The UI
-uses `usage` only; the server's `glance` field (the window that runs out first) is not used by the
-UI. The UI reads no files and calls no other endpoint. Tokens by model come from the core task
-"tokens by model, today and this week"; until that exists the detail view says they are unavailable
-in this version.
+carries `{ generatedAt, tools: { claude, codex } }`, each tool `{ usage: ToolUsage, glance, tokens }`.
+The UI uses `usage` and `tokens`; the server's `glance` field (the window that runs out first) is not
+used by the UI. The UI reads no files and calls no other endpoint. `tokens` is the tool's tokens by
+model, or `null` when the logs couldn't be read; then the detail view says so.
 
 ## Glance view (dashboard)
 
@@ -103,9 +102,10 @@ names the tool (`#claude`, `#codex`) so a reload or a bookmark keeps it.
 - **Tokens by model:** a table with one row per model, columns `Today` and `This week`, a total row,
   and a thin bar under each model name showing its share of the week. At most about 560 px wide.
   Numbers are compact (`1.24M`, `310k`, `950`) with the exact number in a tooltip on hover, keyboard
-  focus and tap. While this build has no token counts at all: `Token counts are unavailable in this
-  version.` When a source supplies counts but has none yet: `No token counts yet`. What counts as a
-  token (input, output, cache reads) is decided in the core task.
+  focus and tap. When the logs couldn't be read: `Token counts couldn't be read.` When they have no
+  counts yet: `No token counts yet`. Each number is input + output + cache writes; cache reads are
+  left out (see "Tokens by model" in the README). `Today` starts at local midnight, `This week` on
+  Monday 00:00.
 
 ## Narrow card and menu-bar popover (R0.2)
 

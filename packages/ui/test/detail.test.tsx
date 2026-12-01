@@ -99,7 +99,7 @@ describe("detail view", () => {
 		const { container } = renderMonitor({ view: "claude", tokens: {} });
 		const sections = [...container.querySelectorAll("section")];
 		expect(text(sections[2] as HTMLElement)).toBe(
-			"Tokens by model Token counts are unavailable in this version.",
+			"Tokens by model Token counts couldn’t be read.",
 		);
 	});
 

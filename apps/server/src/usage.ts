@@ -1,9 +1,16 @@
 import {
-	type FileSource,
+	type CodexTokenState,
+	claudeTokenReader,
+	codexLogDirs,
+	codexTokenReader,
 	type Glance,
 	glance,
+	type LogSource,
+	type ModelTokens,
 	readClaudeUsage,
 	readCodexUsage,
+	readTokensByModel,
+	type TokenLogReader,
 	type ToolId,
 	type ToolUsage,
 } from "@ai-usage-monitor/core";
@@ -12,6 +19,11 @@ export interface ToolView {
 	usage: ToolUsage;
 	/** The window that runs out first, or `null` when there is no data. */
 	glance: Glance | null;
+	/**
+	 * Tokens by model, today and this week; empty when the logs have none.
+	 * `null` when the logs couldn't be read (e.g. no permission).
+	 */
+	tokens: ModelTokens[] | null;
 }
 
 /** What `/api/usage` returns and each live update carries. */
@@ -22,29 +34,55 @@ export interface UsagePayload {
 }
 
 export interface UsageSources {
-	files: FileSource;
+	files: LogSource;
 	/** Folder holding the Claude snapshot (`~/.cache/ai-usage-monitor`). */
 	snapshotDir: string;
 	/** `$CODEX_HOME` or `~/.codex`. */
 	codexHome: string;
-}
-
-function view(usage: ToolUsage): ToolView {
-	return { usage, glance: glance(usage) };
+	/** Claude Code's session logs (`~/.claude/projects`). */
+	claudeProjectsDir: string;
 }
 
 /** Reads both tools' usage at time `now` (Unix seconds). */
-export async function readUsage(
-	sources: UsageSources,
+export type UsageReader = (now: number) => Promise<UsagePayload>;
+
+async function tokensOrNull<S>(
+	reader: TokenLogReader<S>,
+	dirs: readonly string[],
 	now: number,
-): Promise<UsagePayload> {
-	const [claude, codex] = await Promise.all([
-		readClaudeUsage(sources.files, sources.snapshotDir, now),
-		readCodexUsage(sources.files, sources.codexHome, now),
-	]);
-	return {
-		generatedAt: now,
-		tools: { claude: view(claude), codex: view(codex) },
+): Promise<ModelTokens[] | null> {
+	try {
+		return await readTokensByModel(reader, dirs, now);
+	} catch {
+		// Token counts are extra: failing to read them must not hide the quota.
+		return null;
+	}
+}
+
+/**
+ * A reader of both tools' usage. It keeps the parsed session logs between
+ * calls, so each call reads only what the tools logged since the last one:
+ * create it once and reuse it.
+ */
+export function usageReader(sources: UsageSources): UsageReader {
+	const claudeTokens: TokenLogReader<null> = claudeTokenReader(sources.files);
+	const codexTokens: TokenLogReader<CodexTokenState> = codexTokenReader(
+		sources.files,
+	);
+	return async (now) => {
+		const [claude, codex, claudeRows, codexRows] = await Promise.all([
+			readClaudeUsage(sources.files, sources.snapshotDir, now),
+			readCodexUsage(sources.files, sources.codexHome, now),
+			tokensOrNull(claudeTokens, [sources.claudeProjectsDir], now),
+			tokensOrNull(codexTokens, codexLogDirs(sources.codexHome), now),
+		]);
+		return {
+			generatedAt: now,
+			tools: {
+				claude: { usage: claude, glance: glance(claude), tokens: claudeRows },
+				codex: { usage: codex, glance: glance(codex), tokens: codexRows },
+			},
+		};
 	};
 }
 

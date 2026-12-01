@@ -28,7 +28,8 @@ subscription elsewhere (claude.ai, ChatGPT, another computer). Chat apps are not
 |---|---|---|
 | Claude Code | Status-line JSON, `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at` in Unix seconds). [Docs](https://code.claude.com/docs/en/statusline) | Official. Pro/Max/Ultra only, present after the first reply in a session. Push-only, so the status-line script (`packages/statusline`) saves it to `~/.cache/ai-usage-monitor/claude-rate-limits.json`. Per-model weekly windows (e.g. Fable) shown by `/usage` are **not** included. |
 | Codex | `~/.codex/sessions/**/*.jsonl`, `token_count` events, `rate_limits.primary` (300 min) / `secondary` (10080 min) with `used_percent`, `resets_at` | Undocumented format, may change with CLI updates. Honors `$CODEX_HOME`. |
-| Claude Code tokens by model | `~/.claude/projects/*/*.jsonl`, `message.model` and `message.usage` | Undocumented format. Not used by the spike yet. |
+| Claude Code tokens by model | `~/.claude/projects/**/*.jsonl` (subagent logs included), `assistant` lines: `message.model`, `message.usage`, `message.id`, `requestId` | Undocumented format. Honors `$CLAUDE_CONFIG_DIR`. See "Tokens by model". |
+| Codex tokens by model | Same session logs: `turn_context` (`payload.model`) and `token_count` (`info.last_token_usage`, `info.total_token_usage`) | Undocumented format. See "Tokens by model". |
 
 ## Stack and layout (decided for R1, being built)
 
@@ -154,6 +155,80 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
 Tests import `@ai-usage-monitor/core` from source (a Vitest alias, and `paths` in
 `packages/statusline/tsconfig.json`), so they run without a build. `pnpm build` builds core first.
 
+## Tokens by model (`packages/core`, `tokens.ts` and `token-logs.ts`)
+
+For the detail view: tokens per model **today** (since local midnight) and **this week** (since
+Monday 00:00 local time), from both tools' session logs. Model names and numbers only; no cost
+estimates.
+
+- **What the table counts:** input + output + cache writes (`countedTokens`). Cache reads are left
+  out: they are context sent again at a lower price and made up 96–98% of all tokens in real logs
+  on 1 Dec 2026 (Claude: 470M of 477M; Codex: 39M of 41M). Core keeps all four counts (`TokenCounts`), so the rule can
+  change in one place.
+- **Claude Code** writes each reply once per content block (2–3 identical lines). Entries with the
+  same `message.id` + `requestId` count once, at the earliest copy's time, with the highest value
+  of each count; the day and week limits apply after that, so the copies' order doesn't matter.
+  `<synthetic>` and other names that aren't a short identifier are skipped.
+- **Codex** counts cached input inside `input_tokens`; core splits it out to match Claude's counts.
+  The model comes from the last `turn_context` before a reply (`unknown` before the first, or when
+  its name can't be shown). codex-cli 0.172.0 writes a `token_usage_record` per reply (`usage`,
+  `response_id`, `thread_id`); these are the source, keyed by thread and `response_id`, and the
+  switch to them happens on the first well-formed record of the file's own thread. In real
+  logs they match the `token_count` events exactly (571 replies, same output total). The file's
+  owner is its **first** `session_meta` (Codex writes the new file's own header first, also for
+  subagents; resume appends to the same file; archive moves it).
+- **Codex forks:** a forked session's file gets the parent's history again, token records
+  included, with new timestamps (codex-rs `core/src/session/mod.rs`, `ForkPersistence::Copied`,
+  rust-v0.172.0). Without care that usage would count twice, under "Today". Only records whose
+  `thread_id` is the file's own session count, and a fork (`forked_from_id` in its first
+  `session_meta`) counts no `token_count` events at all, since copied ones can't be told apart from
+  its own. The fixtures are built from the source, not a real fork.
+- **Older Codex logs** (no records) use `token_count` events: `last_token_usage` per reply, and an
+  event whose `total_token_usage` equals the previous one in the file is a repeat (6 of 538 in real
+  logs). A session upgraded midway keeps its old-format beginning; the switch to records happens
+  only on a well-formed record of the file's own thread, so a malformed or foreign one can't silence
+  the rest of the file. A fork made
+  by a Codex version without records counts nothing (better than counting the parent twice).
+- **Strict input:** timestamps must carry an offset (`Z` or `±hh:mm`), otherwise `Date.parse`
+  would guess local time; ids are printable ASCII up to 200 characters (kept only in memory, to spot
+  repeats; keys are id pairs, so a separator inside an id can't merge two replies); one reply's
+  counts are at most 1 billion each; a Codex running total may be any safe
+  integer (it grows with every reply). The UI accepts at most 100 models and counts up to 1e13, so
+  its sums stay exact.
+- **Reading:** `TokenLogReader` keeps what it parsed between calls. A file not modified since Monday
+  is skipped unread; an unchanged file isn't read again; a grown one is read from the end of the
+  last complete line, in reads of at most 8 MB (a line still being written waits; a single line
+  over 8 MB, e.g. a huge tool output, is skipped). A file that got smaller, was rewritten at the
+  same size (same size, new modification time), or was replaced by another file at the same path
+  (new device/inode) is read from the start; a file replaced during the read is read once more,
+  and if it is replaced again the read fails. Entries up to an hour before Monday are kept, and
+  files written in that hour are read, so a reply's copies across Monday 00:00 still merge.
+  Entries dated more than 5 min in the future are dropped while reading, and never merged into a
+  reply's counts.
+  On the real logs (109 MB Claude, 26 MB Codex) the first read takes ~230 ms, later ones 1–3 ms.
+  Calls run one at a time.
+- **Read errors:** a file that disappears (deleted, or archived since listing) is skipped; any
+  other error (e.g. no permission) fails the read, so the server sends `tokens: null` and the table
+  says the counts couldn't be read, instead of showing incomplete totals as complete.
+- **Accepted limits:** a log's modification time is trusted as an upper bound for the times inside
+  it, so a log restored from a backup with an old date, or a clock jump just before Monday, can be
+  left out. Like the quota readers, the reader doesn't defend against a folder inside the log
+  folders being swapped for a link between listing and reading: that needs write access to your
+  own home folder. A file rewritten in place that grows past its old size before the next read keeps
+  its old start (logs are only ever appended to). A single line over 8 MB that is still being
+  written is scanned again on each read until its end arrives (both tools write a line at once).
+  In old-format Codex logs a future-dated repeat can hide the next real event.
+- **Accepted Codex limits** (codex-cli 0.172.0): an incomplete response without a response id
+  writes no usage record (`record_incomplete_response_usage`), so its tokens are missing; it never
+  happened in real logs (0 of 23 files where the records don't add up to the final running total),
+  and filling the gap from running totals would count every reply twice if Codex ever wrote a
+  record after its event. A compaction run by a newly chosen model just before that model's first
+  turn is listed under the previous model (totals stay right).
+- **The server doesn't watch `~/.claude/projects`:** Claude Code writes to it several times a
+  second while replying, and every update re-reads all Codex logs for the quota. Token counts
+  refresh with the status-line snapshot (after each Claude Code reply), Codex log changes and the
+  30 s refresh.
+
 ## Local server (`apps/server`)
 
 Serves the usage as JSON, pushes live updates and serves the built dashboard (`apps/web/dist`). Plain `node:http`, no dependencies besides core.
@@ -166,7 +241,7 @@ AI_USAGE_MONITOR_PORT=5000 pnpm --filter @ai-usage-monitor/server start   # 1024
 
 | Path | What |
 |---|---|
-| `GET /api/usage` | `{ generatedAt, tools: { claude, codex } }`, each `{ usage, glance }`: the core model (`ToolUsage`) plus the window that runs out first. Never cached. |
+| `GET /api/usage` | `{ generatedAt, tools: { claude, codex } }`, each `{ usage, glance, tokens }`: the core model (`ToolUsage`), the window that runs out first, and tokens by model (`ModelTokens[]`, or `null` when the logs couldn't be read). Never cached. |
 | `GET /api/events` | Server-sent events: an `event: usage` message with the same JSON when a page connects, when a source file changes, and every 30 s. Use `EventSource` in the browser (see below for reconnecting). |
 | `GET /…` | Files of the built UI; `/` is `index.html`. Without a build, a 404 that points to `/api/usage`. |
 

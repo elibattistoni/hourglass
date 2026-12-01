@@ -122,6 +122,36 @@ describe("LiveApp", () => {
 		);
 	});
 
+	it("shows the tokens by model a message carries, and says so when it has none", () => {
+		setHash("#claude");
+		const { container } = render(<LiveApp />);
+		const message = JSON.parse(usageMessage());
+		const counts = (input: number, output: number) => ({
+			input,
+			output,
+			cacheWrite: 0,
+			cacheRead: 1e6,
+		});
+		message.tools.claude.tokens = [
+			{
+				model: "claude-opus-5-5",
+				today: counts(100, 1100),
+				week: counts(2000, 3000),
+			},
+		];
+		act(() => FakeSource.latest().send(JSON.stringify(message)));
+		const rows = [...container.querySelectorAll(".tok tbody tr")].map((tr) =>
+			[...tr.querySelectorAll("th, td")].map((cell) => cell.textContent),
+		);
+		// Compact number, then the exact one in its tooltip; cache reads not counted.
+		expect(rows[0]).toEqual(["claude-opus-5-5", "1.2k1,200", "5k5,000"]);
+
+		message.tools.claude.tokens = null;
+		act(() => FakeSource.latest().send(JSON.stringify(message)));
+		expect(container.querySelector(".tok")).toBeNull();
+		expect(screen.getByText("Token counts couldn’t be read.")).toBeTruthy();
+	});
+
 	it("follows the browser's back and forward through the hash", () => {
 		render(<LiveApp />);
 		send();

@@ -42,9 +42,8 @@ const SOURCE: Record<ToolId, ReactNode> = {
 };
 
 /**
- * Tokens by model. `rows` is `undefined` when this build has no token counts
- * at all (until the core task provides them), and empty when the source has
- * none yet.
+ * Tokens by model. `rows` is `undefined` when there are no token counts to
+ * show (the logs couldn't be read), and empty when the logs have none yet.
  */
 export function TokenTable({
 	tool,
@@ -54,9 +53,7 @@ export function TokenTable({
 	rows: readonly TokenRow[] | undefined;
 }) {
 	if (rows === undefined) {
-		return (
-			<p className="hint">Token counts are unavailable in this version.</p>
-		);
+		return <p className="hint">Token counts couldn’t be read.</p>;
 	}
 	if (rows.length === 0) {
 		return (
@@ -130,7 +127,7 @@ export function DetailView({
 	usage: ToolUsage | null;
 	connection: Connection;
 	now: number;
-	/** `undefined` when this build has no token counts. */
+	/** `undefined` when there are no token counts to show. */
 	tokens: readonly TokenRow[] | undefined;
 	onBack: () => void;
 	onRetry: () => void;

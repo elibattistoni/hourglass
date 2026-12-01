@@ -37,4 +37,21 @@ describe("shownUsedPercent", () => {
 		expect(shownUsedPercent(sum)).toBe(2);
 		expect(shownUsedPercent(100 - 1e-14)).toBe(100);
 	});
+
+	// One floating-point step for values from 64 to 128. The tolerance is
+	// 4 × Number.EPSILON × the whole number: 4 steps at 64, 4.6 at 74, 5.6 at
+	// 89, 6.2 at 99. These pairs pin the factor and the inclusive comparison.
+	const STEP = 2 ** -46;
+	it.each([
+		[64, 4, 64],
+		[64, 5, 65],
+		[74, 4, 74],
+		[74, 5, 75],
+		[89, 5, 89],
+		[89, 6, 90],
+		[99, 6, 99],
+		[99, 7, 100],
+	])("%i + %i steps shows %i", (whole, steps, shown) => {
+		expect(shownUsedPercent(whole + steps * STEP)).toBe(shown);
+	});
 });

@@ -4,9 +4,9 @@ Glanceable usage monitor for Claude Code and Codex: how much of each subscriptio
 limits is left, and when they reset. Simple by design: both limits per tool at a glance, the one that
 runs out first highlighted; details one click away.
 
-**Status:** R0.1. The R0.0 feasibility spike (Python scripts in `spike/`) is done. The TypeScript
-monorepo is being built: `packages/core` has the usage model and the Codex and Claude parsers;
-`packages/statusline` is the TypeScript status-line script. Planning and decisions live in Notion.
+**Status:** R0.1. The R0.0 feasibility spike is done; only its glance script (`spike/glance.py`) is
+left. The TypeScript monorepo is being built: `packages/core` has the usage model and the Codex and
+Claude parsers; `packages/statusline` is the status-line script. Planning and decisions live in Notion.
 
 ## Privacy by design
 
@@ -23,7 +23,7 @@ subscription elsewhere (claude.ai, ChatGPT, another computer). Chat apps are not
 
 | Tool | Quota source | Notes |
 |---|---|---|
-| Claude Code | Status-line JSON, `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at` in Unix seconds). [Docs](https://code.claude.com/docs/en/statusline) | Official. Pro/Max/Ultra only, present after the first reply in a session. Push-only, so the status-line script (`packages/statusline`, formerly `spike/claude_statusline.py`) saves it to `~/.cache/ai-usage-monitor/claude-rate-limits.json`. Per-model weekly windows (e.g. Fable) shown by `/usage` are **not** included. |
+| Claude Code | Status-line JSON, `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at` in Unix seconds). [Docs](https://code.claude.com/docs/en/statusline) | Official. Pro/Max/Ultra only, present after the first reply in a session. Push-only, so the status-line script (`packages/statusline`) saves it to `~/.cache/ai-usage-monitor/claude-rate-limits.json`. Per-model weekly windows (e.g. Fable) shown by `/usage` are **not** included. |
 | Codex | `~/.codex/sessions/**/*.jsonl`, `token_count` events, `rate_limits.primary` (300 min) / `secondary` (10080 min) with `used_percent`, `resets_at` | Undocumented format, may change with CLI updates. Honors `$CODEX_HOME`. |
 | Claude Code tokens by model | `~/.claude/projects/*/*.jsonl`, `message.model` and `message.usage` | Undocumented format. Not used by the spike yet. |
 
@@ -45,14 +45,14 @@ Tauri tray app that reuses the core and UI. Both are TypeScript + React and repl
 packages/core        parsers and glance logic; pure functions, file reading passed in
                      (Node fs in R1, Tauri's scoped fs in R2)
 packages/ui          React components; receive data, never read files
-packages/statusline  Node replacement for spike/claude_statusline.py
+packages/statusline  Claude Code status-line script; saves the Claude quota snapshot
 apps/server          local server on 127.0.0.1, serves the apps/web build and /api
 apps/web             Vite app with a "local" mode (fetches /api) and a "demo" mode (fake data)
 apps/desktop         later: the Tauri app (R2)
 ```
 
 The demo is a static build of `apps/web` in demo mode, so it can be hosted anywhere static files can.
-`spike/` stays until the TypeScript status-line script replaces it.
+`spike/` holds only `glance.py` now; it goes once the dashboard shows the same numbers.
 
 ## Development
 
@@ -107,8 +107,8 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
 - From the status-line JSON only `five_hour` and `seven_day` (`used_percentage`, `resets_at`) are
   saved. The rest stays out of the file: session id, paths, model, and the gateway `spend_limit`
   (dollars).
-- The snapshot keeps the spike's format (`captured_at`, `rate_limits`), so the spike and the
-  TypeScript script can replace each other.
+- The snapshot keeps the R0.0 spike's format (`captured_at`, `rate_limits`), so `spike/glance.py`
+  still reads it and a snapshot the Python spike saved is still read.
 - **Numbers never go backwards** (`mergeClaudeReadings`). Each Claude Code session reports the
   numbers from its own last reply, so an idle session's status line (rerun at a reset time or a mode
   change) would otherwise overwrite an active session's newer numbers. Per window: the later reset
@@ -158,32 +158,20 @@ script in `~/.claude/settings.json` (adjust the path to this folder):
 It shows e.g. `Opus · 5h 76% left · 7d 59% left` and takes about 30 ms per update. Rebuild after
 pulling changes.
 
-## Try the spike
+## Glance script (spike)
 
-Requires Python 3 (standard library only).
+Until the dashboard exists, `spike/glance.py` prints both tools' numbers in the terminal. It needs
+Python 3 (standard library only) and reads the snapshot saved by the status line above.
 
-1. Add the status line to `~/.claude/settings.json` (adjust the path to this folder):
+```sh
+python3 -I spike/glance.py
+```
 
-   ```json
-   "statusLine": {
-     "type": "command",
-     "command": "python3 -I /path/to/ai-usage-monitor/spike/claude_statusline.py"
-   }
-   ```
+```
+Claude 93% · Codex 90%   (remaining, whichever window runs out first)
 
-   Claude Code picks it up without a restart. The status line shows e.g. `Opus · 5h 76% left · 7d 59% left`.
-   To undo, remove the block.
-2. Use Claude Code and Codex, then run:
-
-   ```sh
-   python3 -I spike/glance.py
-   ```
-
-   ```
-   Claude 93% · Codex 90%   (remaining, whichever window runs out first)
-
-   Claude  5h 100% left, resets Mon 23:20 | week 93% left, resets Wed 16:00   (data from 0 min ago)
-   Codex   [plus] 5h 94% left, resets Mon 22:25 | week 90% left, resets Sat 21:12   (data from 14 min ago)
-   ```
+Claude  5h 100% left, resets Mon 23:20 | week 93% left, resets Wed 16:00   (data from 0 min ago)
+Codex   [plus] 5h 94% left, resets Mon 22:25 | week 90% left, resets Sat 21:12   (data from 14 min ago)
+```
 
 A window whose reset time has passed is shown as reset (100% left), since no newer data can exist yet.

@@ -5,13 +5,14 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+	defaultClaudeProjectsDir,
 	defaultCodexHome,
 	defaultSnapshotDir,
 	nodeFiles,
 } from "@ai-usage-monitor/core/node";
 import { portFrom } from "./config.js";
 import { startServer } from "./server.js";
-import { readUsage } from "./usage.js";
+import { usageReader } from "./usage.js";
 
 const port = portFrom(process.env.AI_USAGE_MONITOR_PORT);
 if (port === null) {
@@ -25,15 +26,21 @@ const sources = {
 	files: nodeFiles,
 	snapshotDir: defaultSnapshotDir(),
 	codexHome: defaultCodexHome(),
+	claudeProjectsDir: defaultClaudeProjectsDir(),
 };
+const readUsage = usageReader(sources);
 // apps/server/dist/main.js → apps/web/dist
 const webDist = fileURLToPath(new URL("../../web/dist/", import.meta.url));
 
 try {
 	const server = await startServer({
 		port,
-		readUsage: () => readUsage(sources, Math.floor(Date.now() / 1000)),
+		readUsage: () => readUsage(Math.floor(Date.now() / 1000)),
 		webRoot: existsSync(webDist) ? webDist : null,
+		// Claude Code's own logs aren't watched: they change several times a
+		// second while it replies, and every update re-reads all Codex logs.
+		// The status-line snapshot changes after each reply, which is enough
+		// to refresh the token counts too; the 30 s refresh does the rest.
 		watchTargets: [
 			{ path: sources.snapshotDir, recursive: false },
 			{ path: `${sources.codexHome}/sessions`, recursive: true },

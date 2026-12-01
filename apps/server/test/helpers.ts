@@ -128,10 +128,12 @@ export function fakePayload(generatedAt: number): UsagePayload {
 			claude: {
 				usage: { tool: "claude", state: "unavailable", reason: "no-source" },
 				glance: null,
+				tokens: [],
 			},
 			codex: {
 				usage: { tool: "codex", state: "unavailable", reason: "no-source" },
 				glance: null,
+				tokens: [],
 			},
 		},
 	};

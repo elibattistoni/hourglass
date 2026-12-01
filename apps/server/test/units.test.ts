@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { type FSWatcher, watch } from "node:fs";
 import {
+	appendFile,
 	cp,
 	mkdir,
 	mkdtemp,
@@ -13,10 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeFiles } from "@ai-usage-monitor/core/node";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PORT, portFrom } from "../src/config.js";
 import { resolveStaticPath } from "../src/static.js";
-import { readUsage, shareInFlight } from "../src/usage.js";
+import { shareInFlight, usageReader } from "../src/usage.js";
 import { type SourceWatcher, watchSources } from "../src/watch.js";
 import { delay } from "./helpers.js";
 
@@ -101,7 +102,21 @@ describe("resolveStaticPath", () => {
 	});
 });
 
-describe("readUsage", () => {
+/** A Claude Code log line: one reply of `model` an hour before NOW. */
+function claudeLogLine(id: string, model: string, output: number): string {
+	return `${JSON.stringify({
+		type: "assistant",
+		timestamp: new Date((NOW - 3600) * 1000).toISOString(),
+		requestId: `req_${id}`,
+		message: {
+			id,
+			model,
+			usage: { input_tokens: 1, output_tokens: output },
+		},
+	})}\n`;
+}
+
+describe("usageReader", () => {
 	it("reads both tools and adds the glance", async () => {
 		const snapshotDir = join(dir, "cache");
 		await mkdir(snapshotDir);
@@ -118,10 +133,12 @@ describe("readUsage", () => {
 		const codexHome = join(dir, "codex");
 		await cp(CODEX_FIXTURE, codexHome, { recursive: true });
 
-		const payload = await readUsage(
-			{ files: nodeFiles, snapshotDir, codexHome },
-			NOW,
-		);
+		const payload = await usageReader({
+			files: nodeFiles,
+			snapshotDir,
+			codexHome,
+			claudeProjectsDir: join(dir, "none"),
+		})(NOW);
 		expect(payload.generatedAt).toBe(NOW);
 		expect(payload.tools.claude.usage).toMatchObject({
 			tool: "claude",
@@ -137,19 +154,85 @@ describe("readUsage", () => {
 	});
 
 	it("reports missing sources as unavailable", async () => {
-		const payload = await readUsage(
-			{
-				files: nodeFiles,
-				snapshotDir: join(dir, "none"),
-				codexHome: join(dir, "none"),
-			},
-			NOW,
-		);
+		const payload = await usageReader({
+			files: nodeFiles,
+			snapshotDir: join(dir, "none"),
+			codexHome: join(dir, "none"),
+			claudeProjectsDir: join(dir, "none"),
+		})(NOW);
 		expect(payload.tools.claude).toEqual({
 			usage: { tool: "claude", state: "unavailable", reason: "no-source" },
 			glance: null,
+			tokens: [],
 		});
 		expect(payload.tools.codex.usage.state).toBe("unavailable");
+	});
+});
+
+describe("usageReader tokens", () => {
+	const missing = () => ({
+		snapshotDir: join(dir, "none"),
+		codexHome: join(dir, "none"),
+	});
+
+	it("adds tokens by model, reading each log line once across calls", async () => {
+		const projects = join(dir, "projects");
+		await mkdir(join(projects, "p"), { recursive: true });
+		const log = join(projects, "p", "s.jsonl");
+		await writeFile(log, claudeLogLine("m1", "claude-opus-5-5", 10));
+		const read = usageReader({
+			files: nodeFiles,
+			...missing(),
+			claudeProjectsDir: projects,
+		});
+
+		const first = await read(NOW);
+		expect(first.tools.claude.tokens?.map((r) => r.week.output)).toEqual([10]);
+		await appendFile(log, claudeLogLine("m2", "claude-haiku-5-5", 5));
+		const readLines = vi.spyOn(nodeFiles, "readLines");
+		const second = await read(NOW);
+		// The reader is kept: the second call starts after the first line.
+		expect(readLines.mock.calls.map((call) => call[1])).toEqual([
+			Buffer.byteLength(claudeLogLine("m1", "claude-opus-5-5", 10)),
+		]);
+		readLines.mockRestore();
+		expect(
+			second.tools.claude.tokens?.map((r) => [r.model, r.week.output]),
+		).toEqual([
+			["claude-opus-5-5", 10],
+			["claude-haiku-5-5", 5],
+		]);
+		expect(second.tools.codex.tokens).toEqual([]);
+	});
+
+	it("sends null tokens when the logs can't be read, and still the quota", async () => {
+		const snapshotDir = join(dir, "cache");
+		await mkdir(snapshotDir);
+		await writeFile(
+			join(snapshotDir, "claude-rate-limits.json"),
+			JSON.stringify({
+				captured_at: NOW - 60,
+				rate_limits: {
+					five_hour: { used_percentage: 30, resets_at: NOW + 3600 },
+				},
+			}),
+		);
+		const projects = join(dir, "projects");
+		const files = {
+			...nodeFiles,
+			listFiles: async (path: string) => {
+				if (path === projects) throw new Error("EACCES");
+				return nodeFiles.listFiles(path);
+			},
+		};
+		const payload = await usageReader({
+			files,
+			snapshotDir,
+			codexHome: join(dir, "none"),
+			claudeProjectsDir: projects,
+		})(NOW);
+		expect(payload.tools.claude.tokens).toBeNull();
+		expect(payload.tools.claude.usage.state).toBe("ok");
 	});
 });
 

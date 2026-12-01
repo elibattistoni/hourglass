@@ -516,6 +516,9 @@ body {
 .slow-hint {
 	padding: 0 var(--gutter) 32px;
 }
+.detail .slow-hint {
+	padding: 0;
+}
 .empty {
 	display: grid;
 	gap: 4px;

@@ -194,7 +194,9 @@ describe("detail view", () => {
 		});
 		expect(panels(container)).toHaveLength(2);
 		expect(container.querySelectorAll(".lim .skel").length).toBeGreaterThan(0);
-		expect(screen.getByRole("status").textContent).toBe("Connecting…");
+		expect(text(container.querySelector(".conn") as Element)).toBe(
+			"Connecting…",
+		);
 	});
 
 	it("goes back with the Back button", () => {

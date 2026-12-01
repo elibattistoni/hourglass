@@ -123,6 +123,7 @@ export function DetailView({
 	tokens,
 	onBack,
 	onRetry,
+	slowHint = null,
 }: {
 	tool: ToolId;
 	/** `null` while connecting. */
@@ -133,6 +134,8 @@ export function DetailView({
 	tokens: readonly TokenRow[] | undefined;
 	onBack: () => void;
 	onRetry: () => void;
+	/** How to start the server, after 10 s without data. */
+	slowHint?: ReactNode;
 }) {
 	let limits: ReactNode;
 	let captured: ReactNode = "–";
@@ -190,6 +193,7 @@ export function DetailView({
 			{connection.state === "disconnected" && (
 				<LostBanner lastMessageAt={connection.lastMessageAt} now={now} />
 			)}
+			{slowHint}
 			<section>
 				<h2 className="section-label">Limits</h2>
 				{limits}

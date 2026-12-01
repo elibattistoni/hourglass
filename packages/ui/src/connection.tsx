@@ -30,9 +30,9 @@ function useSecondsUntil(retryAt: number | null): number | null {
 }
 
 /**
- * `Live`, `Connecting…` or `Reconnecting in 8 s · Retry now`. Only the state
- * word is a live region, so screen readers announce a change of state but not
- * the countdown.
+ * `Connected`, `Connecting…` or `Reconnecting in 8 s · Retry now`. Not a live
+ * region: changes are announced by `ConnectionAnnouncer`, without the
+ * countdown.
  */
 export function ConnectionStatus({
 	connection,
@@ -60,7 +60,7 @@ export function ConnectionStatus({
 		<span className={tone}>
 			<span className="dot" aria-hidden="true" />
 			<span>
-				<span role="status">{word}</span>
+				<span>{word}</span>
 				{connection.state === "disconnected" && (
 					<>
 						{seconds !== null && seconds > 0 ? ` in ${seconds} s` : "…"}
@@ -94,9 +94,48 @@ export function LostBanner({
 	now: number;
 }) {
 	return (
-		<div className="banner" role="status">
+		<div className="banner">
 			<strong>Lost connection</strong> to the local server. Last local update:{" "}
 			<strong>{arrivedAt(lastMessageAt, now)}</strong>.
 		</div>
+	);
+}
+
+/** What screen readers hear when the connection changes: fixed sentences. */
+export function announcement(connection: Connection): string {
+	switch (connection.state) {
+		case "connecting":
+			return connection.slow ? "Still connecting. Is the server running?" : "";
+		case "live":
+			return "Connected.";
+		case "disconnected":
+			return "Lost connection to the local server. Showing the last numbers.";
+	}
+}
+
+/**
+ * One live region for the connection, present from the first render in both
+ * views, so a change is announced (a region added already filled often
+ * isn't). It holds no times or countdowns, so nothing is re-announced as
+ * they tick or as the day changes.
+ */
+export function ConnectionAnnouncer({
+	connection,
+}: {
+	connection: Connection;
+}) {
+	return (
+		<div className="sr-only" role="status">
+			{announcement(connection)}
+		</div>
+	);
+}
+
+/** After 10 s without data: how to start the server (both views). */
+export function SlowHint({ command }: { command: string }) {
+	return (
+		<p className="hint slow-hint">
+			Still connecting. Is the server running? <code>{command}</code>
+		</p>
 	);
 }

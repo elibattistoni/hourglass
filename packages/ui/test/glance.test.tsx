@@ -38,7 +38,8 @@ describe("glance view, live", () => {
 		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
 			"Usage limits",
 		);
-		expect(screen.getByRole("status").textContent).toBe("Connected");
+		expect(text(container.querySelector(".conn") as Element)).toBe("Connected");
+		expect(screen.getByRole("status").textContent).toBe("Connected.");
 		expect(
 			text(card(container, "Codex").querySelector(".card-head") as Element),
 		).toBe("Codex plus Captured 14 min ago");

@@ -51,7 +51,7 @@ describe("LiveApp", () => {
 	it("connects to /api/events and shows placeholders until the first message", () => {
 		const { container } = render(<LiveApp />);
 		expect(FakeSource.latest().url).toBe("/api/events");
-		expect(screen.getByRole("status").textContent).toBe("Connecting…");
+		expect(container.querySelector(".conn")?.textContent).toBe("Connecting…");
 		expect(container.querySelectorAll(".skel-row")).toHaveLength(4);
 		expect(document.title).toBe("Usage limits");
 	});
@@ -59,7 +59,7 @@ describe("LiveApp", () => {
 	it("shows the data and leads the tab title with a low limit", () => {
 		const { container } = render(<LiveApp />);
 		send();
-		expect(screen.getByRole("status").textContent).toBe("Connected");
+		expect(screen.getByRole("status").textContent).toBe("Connected.");
 		expect(cardNames(container)).toEqual(["Claude Code", "Codex"]);
 		expect(document.title).toBe("Codex 5h low remaining · Usage limits");
 	});
@@ -199,7 +199,7 @@ describe("DemoApp", () => {
 		setHash("#claude");
 		const { container } = render(<DemoApp />);
 		expect(FakeSource.created).toHaveLength(0);
-		expect(screen.getByRole("status").textContent).toBe("Connected");
+		expect(screen.getByRole("status").textContent).toBe("Connected.");
 		expect(container.querySelectorAll(".tok tbody tr")).toHaveLength(4);
 		expect(container.querySelectorAll(".lim")).toHaveLength(2);
 	});

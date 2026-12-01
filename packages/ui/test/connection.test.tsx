@@ -17,7 +17,11 @@ describe("connecting", () => {
 			snapshot: null,
 			connection: { state: "connecting", slow: false },
 		});
-		expect(screen.getByRole("status").textContent).toBe("Connecting…");
+		expect(text(container.querySelector(".conn") as Element)).toBe(
+			"Connecting…",
+		);
+		// Nothing to announce while a normal connection is under way.
+		expect(screen.getByRole("status").textContent).toBe("");
 		const cards = [...container.querySelectorAll(".card")];
 		expect(cards.map((c) => c.querySelector("h2")?.textContent)).toEqual([
 			"Claude Code",
@@ -33,6 +37,9 @@ describe("connecting", () => {
 		rerenderWith({ connection: { state: "connecting", slow: true } });
 		expect(text(container.querySelector(".slow-hint") as Element)).toBe(
 			"Still connecting. Is the server running? pnpm --filter @ai-usage-monitor/server start",
+		);
+		expect(screen.getByRole("status").textContent).toBe(
+			"Still connecting. Is the server running?",
 		);
 	});
 });
@@ -51,8 +58,13 @@ describe("disconnected", () => {
 		expect(text(container.querySelector(".banner") as Element)).toBe(
 			"Lost connection to the local server. Last local update: 13:14.",
 		);
-		expect(container.querySelector(".banner")?.getAttribute("role")).toBe(
-			"status",
+		// The banner is plain text; the announcement comes from the one live
+		// region, which was there before the connection dropped.
+		expect(container.querySelector(".banner")?.hasAttribute("role")).toBe(
+			false,
+		);
+		expect(screen.getByRole("status").textContent).toBe(
+			"Lost connection to the local server. Showing the last numbers.",
 		);
 		expect(container.querySelector(".app")?.classList).toContain("dimmed");
 		expect(
@@ -82,14 +94,14 @@ describe("disconnected", () => {
 		);
 	});
 
-	it("counts down to the next attempt each second; only the state word is announced", () => {
+	it("counts down to the next attempt each second, outside the live region", () => {
 		vi.setSystemTime(1_000_000);
 		const { container } = renderMonitor({ connection: lost(1_008_000) });
 		const conn = container.querySelector(".conn") as HTMLElement;
 		expect(text(conn)).toBe("Reconnecting in 8 s · Retry now");
-		expect(conn.querySelector("[role=status]")?.textContent).toBe(
-			"Reconnecting",
-		);
+		expect(conn.querySelector("[role=status]")).toBeNull();
+		const region = screen.getByRole("status");
+		const before = region.textContent;
 		act(() => {
 			vi.advanceTimersByTime(3000);
 		});
@@ -98,6 +110,9 @@ describe("disconnected", () => {
 			vi.advanceTimersByTime(5000);
 		});
 		expect(text(conn)).toBe("Reconnecting… · Retry now");
+		// The live region didn't change with the countdown.
+		expect(screen.getByRole("status")).toBe(region);
+		expect(region.textContent).toBe(before);
 	});
 
 	it("says Reconnecting… while an attempt runs, and retries on request", () => {
@@ -108,6 +123,37 @@ describe("disconnected", () => {
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
 		expect(onRetry).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("connection announcements", () => {
+	it("use one live region that stays across states and views", () => {
+		const { rerenderWith } = renderMonitor({
+			snapshot: null,
+			connection: { state: "connecting", slow: false },
+		});
+		const region = screen.getByRole("status");
+		expect(region.textContent).toBe("");
+		rerenderWith({ connection: { state: "live" } });
+		expect(screen.getByRole("status")).toBe(region);
+		expect(region.textContent).toBe("Connected.");
+		rerenderWith({ connection: lost(null), view: "codex" });
+		expect(screen.getByRole("status")).toBe(region);
+		expect(region.textContent).toBe(
+			"Lost connection to the local server. Showing the last numbers.",
+		);
+		expect(screen.getAllByRole("status")).toHaveLength(1);
+	});
+
+	it("show the start command in the detail view too", () => {
+		const { container } = renderMonitor({
+			view: "claude",
+			snapshot: null,
+			connection: { state: "connecting", slow: true },
+		});
+		expect(text(container.querySelector(".slow-hint") as Element)).toBe(
+			"Still connecting. Is the server running? pnpm --filter @ai-usage-monitor/server start",
+		);
 	});
 });
 

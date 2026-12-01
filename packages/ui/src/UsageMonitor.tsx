@@ -11,7 +11,13 @@ import {
 } from "@ai-usage-monitor/core";
 import { type ReactNode, useEffect, useRef } from "react";
 import { SkeletonCard, ToolCard } from "./card";
-import { type Connection, ConnectionStatus, LostBanner } from "./connection";
+import {
+	type Connection,
+	ConnectionAnnouncer,
+	ConnectionStatus,
+	LostBanner,
+	SlowHint,
+} from "./connection";
 import {
 	APP_TITLE,
 	SERVER_START_COMMAND,
@@ -131,6 +137,9 @@ export function UsageMonitor({
 
 	const tools = snapshot === null ? null : toolsAt(snapshot, now);
 	const disconnected = connection.state === "disconnected";
+	// No data after 10 s: the start command, in the glance and detail views.
+	const slow =
+		tools === null && connection.state === "connecting" && connection.slow;
 	const classes = ["app"];
 	if (disconnected) classes.push("dimmed");
 	if (compact) classes.push("compact");
@@ -144,6 +153,7 @@ export function UsageMonitor({
 				connection={connection}
 				now={now}
 				tokens={tokens?.[view]}
+				slowHint={slow ? <SlowHint command={SERVER_START_COMMAND} /> : null}
 				onBack={onBack}
 				onRetry={onRetry}
 			/>
@@ -180,19 +190,13 @@ export function UsageMonitor({
 						),
 					)}
 				</div>
-				{tools === null &&
-					connection.state === "connecting" &&
-					connection.slow && (
-						<p className="hint slow-hint">
-							Still connecting. Is the server running?{" "}
-							<code>{SERVER_START_COMMAND}</code>
-						</p>
-					)}
+				{slow && <SlowHint command={SERVER_START_COMMAND} />}
 			</>
 		);
 	}
 	return (
 		<main ref={rootRef} className={classes.join(" ")}>
+			<ConnectionAnnouncer connection={connection} />
 			{body}
 		</main>
 	);

@@ -37,6 +37,8 @@ export interface ServerOptions {
 }
 
 export interface RunningServer {
+	/** The address the server is bound to, as the OS reports it. */
+	address: string;
 	port: number;
 	url: string;
 	close(): Promise<void>;
@@ -210,7 +212,8 @@ export async function startServer(
 			resolve();
 		});
 	});
-	port = (server.address() as AddressInfo).port;
+	const bound = server.address() as AddressInfo;
+	port = bound.port;
 
 	const watcher = watchSources(
 		options.watchTargets,
@@ -224,6 +227,7 @@ export async function startServer(
 	timer.unref();
 
 	return {
+		address: bound.address,
 		port,
 		url: `http://${HOST}:${port}/`,
 		close: async () => {

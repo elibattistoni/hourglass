@@ -100,7 +100,8 @@ describe("isSameOriginRequest", () => {
 
 describe("startServer", () => {
 	it("listens on 127.0.0.1 only", async () => {
-		const { url } = await start();
+		const { address, url } = await start();
+		expect(address).toBe("127.0.0.1");
 		expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
 	});
 

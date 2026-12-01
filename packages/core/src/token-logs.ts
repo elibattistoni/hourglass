@@ -5,12 +5,8 @@
  * name, token counts, timestamps and reply ids are read.
  */
 import { isObject, type Json, trimSlash } from "./guards.js";
-import {
-	type LogSource,
-	type TokenCounts,
-	type TokenEntry,
-	TokenLogReader,
-} from "./tokens.js";
+import type { LogSource } from "./log-tail.js";
+import { type TokenCounts, type TokenEntry, TokenLogReader } from "./tokens.js";
 
 /**
  * A model name is shown to the user, so accept only a short identifier

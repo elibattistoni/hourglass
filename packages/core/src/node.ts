@@ -9,8 +9,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { snapshotDirFrom } from "./claude.js";
 import { codexHomeFrom } from "./codex.js";
+import type { LogSource } from "./log-tail.js";
 import { claudeProjectsDirFrom } from "./token-logs.js";
-import type { LogSource } from "./tokens.js";
 
 function isMissing(error: unknown): boolean {
 	const code = (error as NodeJS.ErrnoException | null)?.code;

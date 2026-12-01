@@ -9,6 +9,7 @@ import {
 	quotaFromStatusLine,
 	readClaudeQuota,
 	serializeClaudeSnapshot,
+	shownUsedPercent,
 	toToolUsage,
 	type WindowKind,
 } from "@ai-usage-monitor/core";
@@ -61,8 +62,9 @@ function modelName(payload: unknown): string {
 }
 
 /**
- * E.g. `Opus · 5h 76% left · 7d 59% left`: the model from the payload, the
- * numbers from `quota` (by default the payload's own).
+ * E.g. `Opus · 5h 24% used · 7d 42% used`: the model from the payload, the
+ * numbers from `quota` (by default the payload's own), rounded up like every
+ * UI (`shownUsedPercent`).
  */
 export function formatStatusLine(
 	payload: unknown,
@@ -75,8 +77,10 @@ export function formatStatusLine(
 	const usage = toToolUsage("claude", quota ?? "no-quota-data", now);
 	if (usage.state !== "unavailable") {
 		for (const [label, kind] of LABELS) {
-			const left = usage.windows[kind].leftPercent;
-			if (left !== null) parts.push(`${label} ${Math.round(left)}% left`);
+			const used = usage.windows[kind].usedPercent;
+			if (used !== null) {
+				parts.push(`${label} ${shownUsedPercent(used)}% used`);
+			}
 		}
 	}
 	return parts.join(" · ");
@@ -94,7 +98,7 @@ export async function runStatusLine(
 		return { line: formatStatusLine(payload, now, null), saveError: null };
 	}
 	// Show the merged numbers, so the line matches the snapshot (e.g. a window
-	// dropped after its reset shows as 100% left). If reading the snapshot
+	// dropped after its reset shows as 0% used). If reading the snapshot
 	// fails, show the payload's own.
 	let shown = quota;
 	try {

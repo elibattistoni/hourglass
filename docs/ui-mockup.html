@@ -1,0 +1,1429 @@
+<meta charset="utf-8">
+<title>Usage Monitor UI Mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a reference sheet. Labelled frames, each a real-size rendering of the app in one state;
+   the sheet follows the viewer's theme, the frames set their own (light or dark) on purpose. */
+:root {
+	--bg: #f3f4f6;
+	--fg: #1b1f26;
+	--muted: #5b6372;
+	--line: #dde1e7;
+	--panel: #ffffff;
+	--accent: #2f6f8f;
+	--sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		--bg: #0c0e12;
+		--fg: #e6e9ee;
+		--muted: #98a1af;
+		--line: #252a33;
+		--panel: #14171c;
+		--accent: #5aa6c8;
+		color-scheme: dark;
+	}
+}
+:root[data-theme="dark"] {
+	--bg: #0c0e12;
+	--fg: #e6e9ee;
+	--muted: #98a1af;
+	--line: #252a33;
+	--panel: #14171c;
+	--accent: #5aa6c8;
+	color-scheme: dark;
+}
+
+body {
+	background: var(--bg);
+	color: var(--fg);
+	font-family: var(--sans);
+	font-size: 15px;
+	line-height: 1.5;
+}
+.sheet {
+	max-width: 1480px;
+	margin: 0 auto;
+	padding-block: 40px 80px;
+	padding-left: max(16px, env(safe-area-inset-left, 0px));
+	padding-right: max(16px, env(safe-area-inset-right, 0px));
+	display: grid;
+	gap: 56px;
+}
+/* Reference-sheet selectors use :where() so they never outrank the app's own rules. */
+:where(.sheet) h1,
+:where(.sheet) h2.sec {
+	text-wrap: balance;
+	margin: 0;
+	letter-spacing: -0.01em;
+}
+:where(.sheet > header) h1 {
+	font-size: 30px;
+}
+h2.sec {
+	font-size: 20px;
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+.lede {
+	color: var(--muted);
+	max-width: 68ch;
+	margin: 8px 0 0;
+}
+.sec-note {
+	color: var(--muted);
+	max-width: 72ch;
+	margin: 6px 0 0;
+	font-size: 14px;
+}
+section.block {
+	display: grid;
+	gap: 18px;
+	min-width: 0;
+}
+.decisions {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 12px;
+	margin: 20px 0 0;
+	padding: 0;
+	list-style: none;
+}
+.decisions li {
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	padding: 12px 14px;
+	min-width: 0;
+}
+:where(.decisions) b {
+	display: block;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: var(--muted);
+	font-weight: 600;
+}
+.row-frames {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 24px;
+	align-items: flex-start;
+}
+figure.shot {
+	margin: 0;
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
+}
+figure.shot figcaption {
+	font-size: 13px;
+	color: var(--muted);
+}
+:where(figure.shot figcaption) b {
+	color: var(--fg);
+	font-weight: 600;
+}
+.seg {
+	display: inline-flex;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	overflow: hidden;
+	font-size: 13px;
+}
+.seg button {
+	font: inherit;
+	background: var(--panel);
+	color: var(--muted);
+	border: 0;
+	padding: 4px 12px;
+	cursor: pointer;
+}
+.seg button[aria-pressed="true"] {
+	background: var(--fg);
+	color: var(--bg);
+}
+.seg button:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+.tables {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+	gap: 20px;
+}
+.ref {
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	padding: 14px 16px;
+	min-width: 0;
+	overflow-x: auto;
+}
+.ref h3 {
+	margin: 0 0 8px;
+	font-size: 14px;
+}
+.ref table {
+	border-collapse: collapse;
+	width: 100%;
+	font: inherit;
+	color: var(--fg);
+	font-size: 13.5px;
+	font-variant-numeric: tabular-nums;
+}
+.ref td,
+.ref th {
+	text-align: left;
+	padding: 5px 8px 5px 0;
+	border-top: 1px solid var(--line);
+	white-space: nowrap;
+}
+.ref th {
+	color: var(--muted);
+	font-weight: 500;
+	border-top: 0;
+}
+.sheet code {
+	font-family: var(--mono);
+	font-size: 12.5px;
+}
+
+/* ---------- The app itself (what apps/web will build). Tokens set per frame. ---------- */
+.app {
+	--a-bg: #f6f7f9;
+	--a-surface: #ffffff;
+	--a-line: #e1e5ea;
+	--a-text: #151a21;
+	--a-muted: #5a6371;
+	--a-faint: #697482;
+	--a-track: #e7eaef;
+	--a-ok: #2f6f8f;
+	--a-ok2: #6b5bd6;
+	--a-low: #a96900;
+	--a-low-text: #8a5300;
+	--a-crit: #c93a30;
+	--a-crit-text: #a8261d;
+	--a-chip: #eef1f5;
+	--a-banner: #fff4e0;
+	--a-banner-line: #f0d29a;
+	--a-skel: #e9ecf1;
+	--a-focus: #2f6f8f;
+	--fill: var(--a-ok);
+	--value: var(--a-text);
+	color-scheme: light;
+	container-type: inline-size;
+	width: var(--w, 960px);
+	max-width: 100%;
+	background: var(--a-bg);
+	color: var(--a-text);
+	font-family: var(--sans);
+	font-size: 14px;
+	line-height: 1.45;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	overflow: hidden;
+	font-variant-numeric: tabular-nums;
+}
+.app[data-mock="dark"] {
+	--a-bg: #0f1216;
+	--a-surface: #171b21;
+	--a-line: #262c35;
+	--a-text: #e8ebf0;
+	--a-muted: #9ba4b1;
+	--a-faint: #929caa;
+	--a-track: #262c35;
+	--a-ok: #5aa6c8;
+	--a-ok2: #a597f0;
+	--a-low: #e8a93a;
+	--a-low-text: #f0b54d;
+	--a-crit: #ff6f61;
+	--a-crit-text: #ff8a7e;
+	--a-chip: #222831;
+	--a-banner: #2a2113;
+	--a-banner-line: #5a4419;
+	--a-skel: #232831;
+	--a-focus: #5aa6c8;
+	color-scheme: dark;
+}
+.app code {
+	font-family: var(--mono);
+	font-size: 12px;
+	background: var(--a-chip);
+	padding: 1px 5px;
+	border-radius: 4px;
+}
+
+/* Window, level and state set two variables; components read only those. */
+.k-weekly {
+	--fill: var(--a-ok2);
+}
+.lvl-low {
+	--fill: var(--a-low);
+	--value: var(--a-low-text);
+}
+.lvl-critical,
+.lvl-out {
+	--fill: var(--a-crit);
+	--value: var(--a-crit-text);
+}
+.st-unavailable {
+	--value: var(--a-faint);
+}
+.is-stale {
+	--value: var(--a-muted);
+}
+
+.tabbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 12px;
+	border-bottom: 1px solid var(--a-line);
+	background: var(--a-surface);
+	font-size: 12px;
+	color: var(--a-muted);
+}
+.tab {
+	background: var(--a-bg);
+	border: 1px solid var(--a-line);
+	border-radius: 6px;
+	padding: 2px 10px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+}
+.apphead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 14px 18px 0;
+	flex-wrap: wrap;
+}
+.apphead h1 {
+	font-size: 15px;
+	font-weight: 650;
+	margin: 0;
+}
+.conn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 12.5px;
+	color: var(--a-muted);
+}
+.dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--a-ok);
+}
+.conn-off .dot {
+	background: var(--a-low);
+}
+.conn-wait .dot {
+	background: var(--a-faint);
+}
+.linkbtn,
+.details,
+.back {
+	font: inherit;
+	color: var(--a-ok);
+	background: none;
+	border: 0;
+	padding: 2px 0;
+	cursor: pointer;
+}
+.linkbtn {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.details,
+.back {
+	font-size: 13px;
+	font-weight: 550;
+}
+.details {
+	margin-left: auto;
+}
+.details:hover,
+.back:hover {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.linkbtn:focus-visible,
+.details:focus-visible,
+.back:focus-visible {
+	outline: 2px solid var(--a-focus);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+.banner {
+	margin: 12px 18px 0;
+	padding: 9px 12px;
+	border: 1px solid var(--a-banner-line);
+	background: var(--a-banner);
+	border-radius: 8px;
+	font-size: 13px;
+}
+.banner strong {
+	font-weight: 650;
+}
+.detail .banner {
+	margin: 0;
+}
+.cards {
+	display: grid;
+	gap: 14px;
+	padding: 14px 18px 18px;
+}
+/* Two cards side by side only when each still gets the wide layout (about 410 px per card). */
+@container (min-width: 880px) {
+	.cards.two {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+
+/* Each card is a container: its limits switch layout by the card's own width, not the window's. */
+.card {
+	container-type: inline-size;
+	background: var(--a-surface);
+	border: 1px solid var(--a-line);
+	border-radius: 12px;
+	padding: 18px 22px 14px;
+	display: grid;
+	gap: 18px;
+	min-width: 0;
+}
+/* Disconnected: cards keep full contrast; the page colour as surface says "not live". */
+.dimmed .card {
+	background: var(--a-bg);
+}
+.card-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.card-head h2 {
+	font-size: 16px;
+	font-weight: 650;
+	margin: 0;
+}
+.chip {
+	font-size: 12px;
+	line-height: 16px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	background: var(--a-chip);
+	color: var(--a-muted);
+	white-space: nowrap;
+}
+/* Old data: dashed outline, so freshness doesn't rely on colour. */
+.chip-old {
+	color: var(--a-text);
+	font-weight: 650;
+	background: transparent;
+	outline: 1px dashed var(--a-muted);
+	outline-offset: -1px;
+}
+.age {
+	margin-left: auto;
+	font-size: 12px;
+	color: var(--a-muted);
+	white-space: nowrap;
+}
+
+/* Detail view limit: label + number, bar, reset time. */
+.win {
+	display: grid;
+	gap: 6px;
+}
+.win-top {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+.wl {
+	font-size: 13px;
+	color: var(--a-muted);
+	font-weight: 550;
+}
+.badge {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 650;
+	padding: 1px 7px;
+	border-radius: 5px;
+	color: var(--value);
+	box-shadow: inset 0 0 0 1.5px var(--fill);
+}
+.wv {
+	margin-left: auto;
+	font-size: 13px;
+	color: var(--a-muted);
+	white-space: nowrap;
+}
+.num {
+	font-size: 30px;
+	line-height: 1;
+	font-weight: 650;
+	letter-spacing: -0.02em;
+	color: var(--value);
+	margin-right: 3px;
+}
+.wr {
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--a-muted);
+}
+.wr strong {
+	font-weight: 600;
+	color: var(--a-text);
+}
+.bar {
+	height: 8px;
+	border-radius: 4px;
+	background: var(--a-track);
+	position: relative;
+	overflow: hidden;
+}
+.bar > span {
+	position: absolute;
+	inset: 0 auto 0 0;
+	border-radius: 4px;
+	background: var(--fill);
+}
+.st-unavailable .bar {
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--a-faint);
+}
+
+/* Limits on a card. A wide card: rings left, one row per limit
+     label        number
+     level word   reset time
+   A card with under 360 px of content (popover, phone, half-width window): rings on top, the two
+   limits below in two columns that share their rows (label, number, level word, reset), so the
+   values line up even when only one limit has a level word. */
+.lv {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 28px;
+	align-items: center;
+}
+.lgrid {
+	display: grid;
+	gap: 20px;
+	max-width: 340px;
+}
+.li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas: "label value" "badge reset";
+	column-gap: 12px;
+	row-gap: 4px;
+	align-items: baseline;
+}
+/* Plain text with an inline key, so the label sits on the number's baseline. */
+.li .label {
+	grid-area: label;
+	white-space: nowrap;
+	font-size: 14px;
+	font-weight: 550;
+	color: var(--a-muted);
+}
+/* Indented by key width + gap (16 + 8), so the badge lines up with the label text. */
+.li .badge {
+	grid-area: badge;
+	justify-self: start;
+	margin-left: 24px;
+}
+.badge-reset {
+	color: var(--a-muted);
+	box-shadow: inset 0 0 0 1px var(--a-muted);
+}
+.li .wv {
+	grid-area: value;
+	justify-self: end;
+}
+.li .wr {
+	grid-area: reset;
+	justify-self: end;
+	white-space: nowrap;
+}
+.ring,
+.skel.skel-ring {
+	width: 136px;
+	height: 136px;
+	display: block;
+}
+.skel.skel-ring {
+	border-radius: 50%;
+}
+.skel-li {
+	display: grid;
+	gap: 6px;
+}
+@container (max-width: 359px) {
+	.lv {
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: center;
+		gap: 12px;
+	}
+	.ring,
+	.skel.skel-ring {
+		width: 128px;
+		height: 128px;
+	}
+	.lgrid {
+		width: 100%;
+		max-width: none;
+		grid-template-columns: 1fr 1fr;
+		grid-template-rows: repeat(4, auto);
+		gap: 4px 12px;
+	}
+	.lgrid.no-badge {
+		grid-template-rows: repeat(3, auto);
+	}
+	.li {
+		grid-row: span 4;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: subgrid;
+		grid-template-areas: "label" "value" "badge" "reset";
+	}
+	.no-badge .li {
+		grid-row: span 3;
+		grid-template-areas: "label" "value" "reset";
+	}
+	.skel-li {
+		grid-row: span 4;
+	}
+	.li .badge {
+		margin-left: 0;
+	}
+	.li .wv,
+	.li .wr {
+		justify-self: start;
+		margin-left: 0;
+	}
+	.num {
+		font-size: 22px;
+	}
+}
+/* Popover frame: tighter padding. */
+.compact .cards {
+	padding: 12px;
+}
+.compact .card {
+	padding: 14px 16px 12px;
+}
+.ring circle {
+	fill: none;
+	stroke-width: 9;
+}
+.ring .track {
+	stroke: var(--a-track);
+}
+/* An empty track (0% or reset) is the whole graphic, so it gets a thin edge. */
+.ring .edge {
+	stroke: var(--a-faint);
+	stroke-width: 0.75;
+}
+.ring .track-none {
+	stroke: var(--a-faint);
+	stroke-width: 1.5;
+	stroke-dasharray: 2 3;
+}
+/* Flat ends: round caps would add half the stroke width at each end, so a ring would show
+   more than the number says (about 5 points on the inner ring). */
+.ring .arc {
+	stroke: var(--fill);
+	transform: rotate(-90deg);
+	transform-origin: 50px 50px;
+}
+/* Legend: a tiny copy of the rings with this row's ring drawn, so it works in any colour. */
+.key {
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	margin-right: 8px;
+	vertical-align: -3px;
+}
+.key circle {
+	fill: none;
+	stroke: var(--a-faint);
+	stroke-width: 1.25;
+}
+.key .on {
+	stroke: var(--fill);
+	stroke-width: 2.5;
+}
+.nodata {
+	font-size: 13px;
+	color: var(--a-faint);
+}
+
+.card-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+.hint {
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--a-muted);
+	margin: 0;
+}
+.slow-hint {
+	padding: 0 18px 16px;
+}
+.empty {
+	display: grid;
+	gap: 4px;
+	padding: 4px 0 2px;
+}
+.empty b {
+	font-size: 15px;
+}
+.empty p {
+	margin: 0;
+	color: var(--a-muted);
+	font-size: 13px;
+	max-width: 46ch;
+}
+
+.skel {
+	background: var(--a-skel);
+	border-radius: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.skel {
+		background: linear-gradient(
+			90deg,
+			var(--a-skel) 0 40%,
+			color-mix(in srgb, var(--a-skel) 50%, var(--a-surface)) 50%,
+			var(--a-skel) 60% 100%
+		);
+		background-size: 300% 100%;
+		animation: shimmer 1.6s linear infinite;
+	}
+	@keyframes shimmer {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: 0 0;
+		}
+	}
+}
+
+/* Detail view */
+.detail {
+	padding: 14px 18px 20px;
+	display: grid;
+	gap: 18px;
+}
+.detail-top {
+	display: grid;
+	gap: 6px;
+}
+.detail-nav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+.detail-nav .back {
+	font-size: 12.5px;
+}
+.detail-title {
+	font-size: 18px;
+	font-weight: 650;
+	margin: 0;
+}
+.detail h3 {
+	font-size: 12px;
+	line-height: 16px;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--a-muted);
+	margin: 0 0 8px;
+	font-weight: 600;
+}
+.lims {
+	display: grid;
+	gap: 10px;
+}
+@container (min-width: 600px) {
+	.lims {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+.lim {
+	background: var(--a-surface);
+	border: 1px solid var(--a-line);
+	border-radius: 10px;
+	padding: 12px 14px;
+}
+dl.facts {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 6px 16px;
+	margin: 0;
+	font-size: 14px;
+	line-height: 20px;
+}
+dl.facts .from {
+	max-width: 62ch;
+}
+dl.facts strong {
+	font-weight: 600;
+}
+dl.facts dt {
+	color: var(--a-muted);
+}
+dl.facts dd {
+	margin: 0;
+	min-width: 0;
+}
+.tokwrap {
+	overflow-x: auto;
+	max-width: 560px;
+}
+/* Tables set colour and font explicitly: a file opened without a doctype renders in quirks mode, where tables don't inherit them. */
+.tok {
+	width: 100%;
+	border-collapse: collapse;
+	font: inherit;
+	font-size: 13px;
+	color: var(--a-text);
+}
+.tok th {
+	text-align: right;
+	font-weight: 500;
+	color: var(--a-muted);
+	padding: 4px 0 6px 12px;
+}
+.tok td {
+	text-align: right;
+	padding: 6px 0 6px 12px;
+	border-top: 1px solid var(--a-line);
+}
+.tok .model {
+	text-align: left;
+	padding-left: 0;
+}
+.tok .total td {
+	font-weight: 650;
+}
+.share {
+	display: block;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--a-ok);
+	margin-top: 4px;
+}
+</style>
+
+<main class="sheet">
+	<header>
+		<h1>Usage Monitor UI</h1>
+		<p class="lede">
+			Design for the R0.1 dashboard and the R0.2 menu-bar popover: one card per tool with both limits
+			side by side in the same shape, details one click away. Sample data at Tuesday 1 December 2026,
+			13:15. The full rules are in <code>docs/ui-design.md</code>.
+		</p>
+		<ul class="decisions">
+			<li><b>Card</b>Two rings (outer 5 hours, inner week) beside two equal rows. No headline number.</li>
+			<li><b>Used, not left</b>Rings and bars fill up as you work; numbers say “41% used”.</li>
+			<li><b>Detail</b>Bars, with exact reset dates, what’s left and tokens by model.</li>
+			<li><b>Rounding</b>Used is rounded up: 40.2 shows as 41%. Never less than the real use.</li>
+			<li><b>Levels</b>Amber from 75% used, red from 90%, “Limit reached” at 100%, always with a word.</li>
+			<li><b>Reset times</b>“in 2h 14m” under 24 hours, “Wed 16:00” after that.</li>
+		</ul>
+	</header>
+
+	<section class="block">
+		<div>
+			<h2 class="sec">Glance view</h2>
+			<p class="sec-note">
+				The dashboard at 960 px, light and dark. Outer ring 5 hours, inner ring the week. Claude is fine;
+				Codex’s 5-hour limit is low, which also shows in the tab title. Use “Details” to open a tool’s
+				detail view.
+			</p>
+		</div>
+		<div class="row-frames" id="glance"></div>
+	</section>
+
+	<section class="block">
+		<div>
+			<h2 class="sec">Detail view</h2>
+			<p class="sec-note">
+				Replaces the glance view; “Back” returns. Tokens by model come from the core task; Codex shows the
+				empty state.
+			</p>
+		</div>
+		<div class="row-frames" id="detail"></div>
+	</section>
+
+	<section class="block">
+		<div>
+			<h2 class="sec">
+				States
+				<span class="seg" id="theme-seg">
+					<button type="button" data-set="light" aria-pressed="true">Light</button><button type="button" data-set="dark" aria-pressed="false">Dark</button>
+				</span>
+			</h2>
+			<p class="sec-note">
+				Every state a card or the page can be in. The theme switch applies to this section and the popover.
+			</p>
+		</div>
+		<div class="row-frames" id="states"></div>
+	</section>
+
+	<section class="block">
+		<div>
+			<h2 class="sec">Menu-bar popover (R0.2)</h2>
+			<p class="sec-note">Same components at 320 px: cards stacked, slightly smaller numbers.</p>
+		</div>
+		<div class="row-frames" id="popover"></div>
+	</section>
+
+	<section class="block">
+		<div>
+			<h2 class="sec">Numbers and times</h2>
+			<p class="sec-note">Generated by the same formatting functions the frames use.</p>
+		</div>
+		<div class="tables" id="refs"></div>
+	</section>
+</main>
+
+<script>
+(() => {
+	// ---- Sample time: Tue 1 Dec 2026, 13:15 local ----
+	const at = (d, h, m) => Math.floor(new Date(2026, 11, d, h, m).getTime() / 1000);
+	const NOW = at(1, 13, 15);
+	const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+	const DAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+	const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+	const MONTHS_LONG = [
+		"January", "February", "March", "April", "May", "June",
+		"July", "August", "September", "October", "November", "December",
+	];
+	const pad = (n) => String(n).padStart(2, "0");
+	const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+	const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ESCAPES[c]);
+
+	// Same as isTimestamp in packages/core/src/guards.ts: a Unix time a Date can hold.
+	const isTimestamp = (t) => typeof t === "number" && Number.isFinite(t) && Math.abs(t) <= 8.64e12;
+
+	// ---- Mirrors packages/core toToolUsage (stale after 1 h) ----
+	function toolUsage(tool, reading, now) {
+		if (typeof reading === "string") return { tool, state: "unavailable", reason: reading };
+		const ageSeconds = Math.max(0, now - reading.capturedAt);
+		const stale = ageSeconds > 3600;
+		const win = (kind) => {
+			const r = reading.windows[kind];
+			if (!r) return { kind, state: "unavailable", usedPercent: null, leftPercent: null, resetsAt: null };
+			// Core's parsers turn an impossible reset time into null before this check.
+			const resetsAt = isTimestamp(r.resetsAt) ? r.resetsAt : null;
+			if (resetsAt !== null && resetsAt <= now) {
+				return { kind, state: "reset", usedPercent: 0, leftPercent: 100, resetsAt };
+			}
+			const used = Math.min(100, Math.max(0, r.usedPercent));
+			return { kind, state: stale ? "stale" : "ok", usedPercent: used, leftPercent: 100 - used, resetsAt };
+		};
+		return {
+			tool,
+			state: stale ? "stale" : "ok",
+			capturedAt: reading.capturedAt,
+			ageSeconds,
+			plan: reading.plan,
+			windows: { fiveHour: win("fiveHour"), weekly: win("weekly") },
+		};
+	}
+
+	// ---- Display rules (docs/ui-design.md, "Numbers and times") ----
+	// Same as shownUsedPercent in packages/core/src/display.ts.
+	const shownUsed = (x) => {
+		if (x <= 0) return 0;
+		if (x < 1) return 1;
+		const n = Math.round(x);
+		return Math.abs(x - n) <= 4 * Number.EPSILON * Math.max(1, Math.abs(n)) ? n : Math.ceil(x);
+	};
+	const level = (shown) => {
+		if (shown >= 100) return "out";
+		if (shown >= 90) return "critical";
+		if (shown >= 75) return "low";
+		return "ok";
+	};
+	const LEVEL_WORD = { low: "Low", critical: "Almost out", out: "Limit reached" };
+	const hhmm = (t) => {
+		const d = new Date(t * 1000);
+		return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+	};
+	// "today, 14:40", "tomorrow, 16:00", else "Sat 5 Dec, 21:12" (days relative to the sample NOW).
+	const shortDate = (t) => {
+		const d = new Date(t * 1000);
+		const n = new Date(NOW * 1000);
+		const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - n.setHours(0, 0, 0, 0)) / 86400000);
+		if (days === 0) return `today, ${hhmm(t)}`;
+		if (days === 1) return `tomorrow, ${hhmm(t)}`;
+		return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${hhmm(t)}`;
+	};
+	const exact = (t) => {
+		const d = new Date(t * 1000);
+		return `${DAYS_LONG[d.getDay()]} ${d.getDate()} ${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}, ${hhmm(t)}`;
+	};
+	function inDuration(s) {
+		if (s < 60) return "in <1m";
+		if (s < 3600) return `in ${Math.floor(s / 60)}m`;
+		if (s < 86400) {
+			const h = Math.floor(s / 3600);
+			const m = Math.floor((s % 3600) / 60);
+			return m ? `in ${h}h ${m}m` : `in ${h}h`;
+		}
+		const d = Math.floor(s / 86400);
+		const h = Math.floor((s % 86400) / 3600);
+		return h ? `in ${d}d ${h}h` : `in ${d}d`;
+	}
+	function resetText(t, now) {
+		if (!isTimestamp(t)) return "reset time unknown";
+		const s = t - now;
+		if (s <= 0) return `reset at ${hhmm(t)}`;
+		if (s < 86400) return `resets ${inDuration(s)}`;
+		const d = new Date(t * 1000);
+		const day = s >= 6 * 86400 ? `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}` : DAYS[d.getDay()];
+		return `resets ${day} ${hhmm(t)}`;
+	}
+	// Same as resetText, with the time itself emphasised: "resets in <strong>2h 14m</strong>".
+	function resetHtml(t, now) {
+		const text = resetText(t, now);
+		const m = text.match(/^(resets in |resets |reset at )(.*)$/);
+		return m ? `${m[1]}<strong>${m[2]}</strong>` : text;
+	}
+	function ageText(a) {
+		if (a < 60) return "just now";
+		if (a < 3600) return `${Math.floor(a / 60)} min ago`;
+		if (a < 86400) return `${Math.floor(a / 3600)} h ago`;
+		return `${Math.floor(a / 86400)} d ago`;
+	}
+	const compactFmt = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
+	const tokens = (n) => compactFmt.format(n).replace("K", "k");
+
+	const TOOL = { claude: "Claude", codex: "Codex" };
+	const SOURCE = {
+		claude: "Claude Code’s status line, <strong>each time Claude Code replies</strong>. Use on claude.ai or another computer shows up only after that.",
+		codex: "Codex’s session logs, <strong>each time Codex replies</strong>. Use in ChatGPT or on another computer shows up only after that.",
+	};
+	const REPLIER = { claude: "Claude Code", codex: "Codex" };
+	const ROW = { fiveHour: "5 hours", weekly: "Week" };
+	const SHORT = { fiveHour: "5h", weekly: "week" };
+	const LIMIT = { fiveHour: "5-hour limit", weekly: "Weekly limit" };
+	const KINDS = ["fiveHour", "weekly"];
+	const EMPTY = {
+		claude: {
+			"no-source": [
+				"Claude limits not set up",
+				"The status-line script saves them. Add it once (README, “Status line”); numbers appear after Claude Code’s next reply.",
+			],
+			"no-quota-data": [
+				"No limit data yet",
+				"Claude Code reports limits after the first reply in a session, on Pro, Max and Ultra.",
+			],
+		},
+		codex: {
+			"no-source": [
+				"No Codex data on this computer",
+				"No session logs in <code>~/.codex</code>. Use Codex once, or set <code>CODEX_HOME</code>.",
+			],
+			"no-quota-data": ["No limit data in the Codex logs yet", "They arrive with Codex’s next reply."],
+		},
+	};
+
+	// ---- Sample readings ----
+	const R = {
+		claudeOk: {
+			capturedAt: at(1, 13, 13),
+			plan: null,
+			windows: { fiveHour: { usedPercent: 9, resetsAt: at(1, 15, 29) }, weekly: { usedPercent: 41, resetsAt: at(2, 16, 0) } },
+		},
+		codexLow: {
+			capturedAt: at(1, 13, 1),
+			plan: "plus",
+			windows: { fiveHour: { usedPercent: 77.6, resetsAt: at(1, 14, 40) }, weekly: { usedPercent: 35.2, resetsAt: at(5, 21, 12) } },
+		},
+		claudeStale: {
+			capturedAt: at(1, 10, 2),
+			plan: null,
+			windows: { fiveHour: { usedPercent: 30, resetsAt: at(1, 14, 0) }, weekly: { usedPercent: 41, resetsAt: at(2, 16, 0) } },
+		},
+		codexReset: {
+			capturedAt: at(1, 12, 20),
+			plan: "plus",
+			windows: { fiveHour: { usedPercent: 64, resetsAt: at(1, 12, 40) }, weekly: { usedPercent: 52.3, resetsAt: at(5, 21, 12) } },
+		},
+		codexOut: {
+			capturedAt: at(1, 13, 10),
+			plan: "plus",
+			windows: { fiveHour: { usedPercent: 100, resetsAt: at(1, 14, 3) }, weekly: { usedPercent: 91.5, resetsAt: at(7, 9, 0) } },
+		},
+		codexStaleLow: {
+			capturedAt: at(1, 11, 40),
+			plan: "plus",
+			windows: { fiveHour: { usedPercent: 81, resetsAt: at(1, 14, 40) }, weekly: { usedPercent: 35.2, resetsAt: at(5, 21, 12) } },
+		},
+		codexHalf: {
+			capturedAt: at(1, 13, 14),
+			plan: "plus",
+			windows: { fiveHour: { usedPercent: 40, resetsAt: at(1, 16, 10) } },
+		},
+	};
+	const TOKENS = {
+		claude: [
+			["Opus 5.5", 1240000, 8900000],
+			["Sonnet 5.5", 310000, 2100000],
+			["Haiku 5.5", 12400, 140000],
+		],
+		codex: [],
+	};
+	const view = (tool, reading) => ({ usage: toolUsage(tool, reading, NOW) });
+
+	// Shown number, level and texts for one window.
+	function winInfo(w) {
+		if (w.state === "unavailable") return { shown: null, lvl: "ok", value: "–", reset: "no data" };
+		const shown = shownUsed(w.usedPercent);
+		return { shown, lvl: level(shown), value: `${shown}%`, reset: resetHtml(w.resetsAt, NOW) };
+	}
+
+	// ---- Components ----
+	// Legend: a tiny copy of the rings with this limit's ring drawn.
+	function legendKey(kind) {
+		const on = (k) => (k === kind ? ' class="on"' : "");
+		return `<svg class="key" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"${on("fiveHour")}/><circle cx="8" cy="8" r="2.75"${on("weekly")}/></svg>`;
+	}
+
+	// One limit: label, number, level word, reset time. CSS places them as a 2×2 row on a wide
+	// card and as a column on a narrow one.
+	// Level word, or "Reset" when the reset time passed since the reading: a reset and a genuinely
+	// unused limit both show 0%, so the word tells them apart.
+	function badgeFor(w, i) {
+		if (w.state === "reset") return `<span class="badge badge-reset">Reset</span>`;
+		return i.lvl !== "ok" ? `<span class="badge">${LEVEL_WORD[i.lvl]}</span>` : "";
+	}
+
+	function windowItem(w, label) {
+		const i = winInfo(w);
+		const badge = badgeFor(w, i);
+		const used = i.shown === null ? `<span class="nodata">no data</span>` : `<b class="num">${i.value}</b>used`;
+		const title = w.resetsAt ? ` title="${esc(exact(w.resetsAt))}"` : "";
+		const reset = i.shown === null ? "" : `<span class="wr"${title}>${i.reset}</span>`;
+		return `<div class="li k-${w.kind} lvl-${i.lvl} st-${w.state}">
+			<span class="label">${legendKey(w.kind)}${label}</span>
+			<span class="wv">${used}</span>${badge}${reset}
+		</div>`;
+	}
+
+	const hasBadge = (u) => KINDS.some((k) => badgeFor(u.windows[k], winInfo(u.windows[k])) !== "");
+
+	// Outer ring 5 hours, inner ring week. pathLength 100 makes the dash length the percentage.
+	function ring(u) {
+		const radius = { fiveHour: 42, weekly: 29 };
+		const parts = KINDS.map((k) => {
+			const w = u.windows[k];
+			const i = winInfo(w);
+			const none = w.state === "unavailable";
+			const track = `<circle class="${none ? "track-none" : "track"}" cx="50" cy="50" r="${radius[k]}"/>`;
+			const edge = i.shown === 0
+				? `<circle class="edge" cx="50" cy="50" r="${radius[k] - 4.5}"/><circle class="edge" cx="50" cy="50" r="${radius[k] + 4.5}"/>`
+				: "";
+			const arc = i.shown
+				? `<circle class="arc k-${k} lvl-${i.lvl}" cx="50" cy="50" r="${radius[k]}" pathLength="100" stroke-dasharray="${i.shown} 100"/>`
+				: "";
+			return track + edge + arc;
+		});
+		return `<svg class="ring" viewBox="0 0 100 100" aria-hidden="true">${parts.join("")}</svg>`;
+	}
+
+	function limitsView(u) {
+		const items = KINDS.map((k) => windowItem(u.windows[k], ROW[k])).join("");
+		return `<div class="lv">${ring(u)}<div class="lgrid${hasBadge(u) ? "" : " no-badge"}">${items}</div></div>`;
+	}
+
+	function card(tool, v) {
+		const u = v.usage;
+		const foot = `<button class="details" type="button" data-open="${tool}">Details ›</button>`;
+		if (u.state === "unavailable") {
+			const [title, text] = EMPTY[tool][u.reason];
+			return `<article class="card"><div class="card-head"><h2>${TOOL[tool]}</h2></div>
+				<div class="empty"><b>${title}</b><p>${text}</p></div>
+				<div class="card-foot">${foot}</div></article>`;
+		}
+		const stale = u.state === "stale";
+		const hints = [];
+		if (stale) hints.push(`Updates when ${REPLIER[tool]} replies.`);
+		if (KINDS.some((k) => u.windows[k].state === "reset")) hints.push("New numbers come with the next reply.");
+		const plan = u.plan ? `<span class="chip">${esc(u.plan)}</span>` : "";
+		const old = stale ? `<span class="chip chip-old">Old data</span>` : "";
+		return `<article class="card${stale ? " is-stale" : ""}">
+			<div class="card-head"><h2>${TOOL[tool]}</h2>${plan}${old}
+				<span class="age" title="${esc(exact(u.capturedAt))}">as of ${ageText(u.ageSeconds)}</span></div>
+			${limitsView(u)}
+			<div class="card-foot">${hints.length ? `<p class="hint">${hints.join(" ")}</p>` : ""}${foot}</div>
+		</article>`;
+	}
+
+	function skeletonCard(tool) {
+		return `<article class="card" aria-hidden="true"><div class="card-head"><h2>${TOOL[tool]}</h2></div>
+			<div class="lv"><div class="skel skel-ring"></div><div class="lgrid">
+				<div class="skel-li"><div class="skel" style="height:22px"></div><div class="skel" style="height:14px;width:60%"></div></div>
+				<div class="skel-li"><div class="skel" style="height:22px"></div><div class="skel" style="height:14px;width:60%"></div></div>
+			</div></div></article>`;
+	}
+
+	function limitCard(w, k) {
+		const i = winInfo(w);
+		let extra;
+		if (w.state === "unavailable") extra = "The last reading had no value for this limit.";
+		else if (w.state === "reset") extra = `Reset at <strong>${shortDate(w.resetsAt)}</strong>. New numbers come with the next reply.`;
+		else if (w.resetsAt) extra = `${100 - i.shown}% left · resets <strong>${shortDate(w.resetsAt)}</strong>, ${inDuration(w.resetsAt - NOW)}`;
+		else extra = `${100 - i.shown}% left · reset time unknown`;
+		// The level word stays on stale data; "Old data" sits next to Captured instead.
+		const badge = badgeFor(w, i);
+		const used = i.shown === null ? `<span class="nodata">no data</span>` : `<b class="num">${i.value}</b>used`;
+		return `<div class="lim"><div class="win k-${k} lvl-${i.lvl} st-${w.state}${w.state === "stale" ? " is-stale" : ""}">
+			<div class="win-top"><span class="wl">${LIMIT[k]}</span>${badge}<span class="wv">${used}</span></div>
+			<div class="bar" aria-hidden="true"><span style="width:${i.shown ?? 0}%"></span></div>
+			<div class="wr">${extra}</div></div></div>`;
+	}
+
+	function tokenTable(tool) {
+		const rows = TOKENS[tool];
+		if (!rows.length) {
+			return `<div class="empty"><b>No token counts yet</b><p>Token counts per model appear here once ${REPLIER[tool]} has been used today.</p></div>`;
+		}
+		const week = rows.reduce((a, r) => a + r[2], 0);
+		const today = rows.reduce((a, r) => a + r[1], 0);
+		const cell = (n) => `<td title="${n.toLocaleString("en")}">${tokens(n)}</td>`;
+		const body = rows
+			.map(([m, d, w]) => `<tr><td class="model">${esc(m)}<span class="share" style="width:${Math.round((w / week) * 100)}%"></span></td>${cell(d)}${cell(w)}</tr>`)
+			.join("");
+		return `<div class="tokwrap"><table class="tok"><thead><tr><th class="model">Model</th><th>Today</th><th>This week</th></tr></thead>
+			<tbody>${body}<tr class="total"><td class="model">Total</td>${cell(today)}${cell(week)}</tr></tbody></table></div>`;
+	}
+
+	function detail(tool, v, s) {
+		const u = v.usage;
+		let limits;
+		let captured = "–";
+		let plan = "–";
+		if (u.state === "unavailable") {
+			const [title, text] = EMPTY[tool][u.reason];
+			limits = `<div class="empty"><b>${title}</b><p>${text}</p></div>`;
+		} else {
+			limits = `<div class="lims">${KINDS.map((k) => limitCard(u.windows[k], k)).join("")}</div>`;
+			captured = `${shortDate(u.capturedAt)} · ${ageText(u.ageSeconds)}`;
+			if (u.state === "stale") captured += ` <span class="chip chip-old">Old data</span>`;
+			plan = u.plan ? esc(u.plan) : "not reported";
+		}
+		return `<div class="detail">
+			<div class="detail-top"><div class="detail-nav"><button class="back" type="button" data-back>‹ Back</button>${connBadge(s)}</div>
+				<h1 class="detail-title">${TOOL[tool]} usage</h1></div>
+			${banner(s)}
+			<section><h3>Limits</h3>${limits}</section>
+			<section><h3>Data</h3><dl class="facts"><dt>Captured</dt><dd>${captured}</dd><dt>Plan</dt><dd>${plan}</dd>
+				<dt>From</dt><dd class="from">${SOURCE[tool]}</dd></dl></section>
+			<section><h3>Tokens by model</h3>${tokenTable(tool)}</section>
+		</div>`;
+	}
+
+	// Tab title: the app name, led by any limit that needs attention.
+	function tabTitle(tools) {
+		const alerts = [];
+		for (const [t, v] of Object.entries(tools)) {
+			if (v.usage.state === "unavailable") continue;
+			for (const k of KINDS) {
+				const i = winInfo(v.usage.windows[k]);
+				if (i.lvl !== "ok") alerts.push(`${TOOL[t]} ${SHORT[k]} ${LEVEL_WORD[i.lvl].toLowerCase()}`);
+			}
+		}
+		return [...alerts, "AI usage"].join(" · ");
+	}
+
+	function banner(s) {
+		if (s.conn !== "disconnected") return "";
+		return `<div class="banner" role="status"><strong>Lost connection</strong> to the local server. Numbers below are from <strong>${s.lastAt}</strong>.</div>`;
+	}
+
+	function connBadge(s) {
+		if (s.conn === "connecting") return `<span class="conn conn-wait" role="status"><span class="dot"></span>Connecting…</span>`;
+		if (s.conn === "disconnected") {
+			return `<span class="conn conn-off" role="status"><span class="dot"></span>Reconnecting in 8 s · <button class="linkbtn" type="button" data-retry>Retry now</button></span>`;
+		}
+		return `<span class="conn" role="status"><span class="dot"></span>Live</span>`;
+	}
+
+	// A frame = one rendering of the app. s: { tools, conn, view, compact, tab, lastAt, slow }
+	function render(el, s) {
+		el.classList.toggle("compact", !!s.compact);
+		el.classList.toggle("dimmed", s.conn === "disconnected");
+		const tools = Object.keys(s.tools);
+		const two = tools.length > 1 && !s.compact ? " two" : "";
+		let body;
+		if (s.view !== "glance") {
+			body = detail(s.view, s.tools[s.view], s);
+		} else if (s.conn === "connecting") {
+			const slow = s.slow
+				? `<p class="hint slow-hint">Still connecting. Is the server running? <code>pnpm --filter @ai-usage-monitor/server start</code></p>`
+				: "";
+			body = `<div class="cards${two}">${tools.map(skeletonCard).join("")}</div>${slow}`;
+		} else {
+			body = `${banner(s)}<div class="cards${two}">${tools.map((t) => card(t, s.tools[t])).join("")}</div>`;
+		}
+		const tab = s.tab
+			? `<div class="tabbar"><span class="tab">${s.conn === "connecting" ? "AI usage" : esc(tabTitle(s.tools))}</span></div>`
+			: "";
+		// The detail view has its own header (Back, title); the glance view has the app's.
+		const head = s.view !== "glance" ? "" : `<div class="apphead"><h1>AI usage</h1>${connBadge(s)}</div>`;
+		el.innerHTML = `${tab}${head}${body}`;
+	}
+
+	function frame(host, caption, s, opts = {}) {
+		const fig = document.createElement("figure");
+		fig.className = "shot";
+		const app = document.createElement("div");
+		app.className = "app";
+		app.dataset.mock = opts.theme || "light";
+		if (opts.follow) app.dataset.follow = "";
+		app.style.setProperty("--w", opts.width || "960px");
+		const cap = document.createElement("figcaption");
+		cap.innerHTML = caption;
+		fig.append(cap, app);
+		host.append(fig);
+		const startConn = s.conn;
+		let lastOpen = s.view !== "glance" ? s.view : null;
+		render(app, s);
+		app.addEventListener("click", (e) => {
+			const open = e.target.closest("[data-open]");
+			const back = e.target.closest("[data-back]");
+			const retry = e.target.closest("[data-retry]");
+			if (open) {
+				s.view = open.dataset.open;
+				lastOpen = s.view;
+				render(app, s);
+				app.querySelector("[data-back]")?.focus();
+			} else if (back) {
+				s.view = "glance";
+				render(app, s);
+				app.querySelector(`[data-open="${lastOpen}"]`)?.focus();
+			} else if (retry) {
+				s.conn = "connecting";
+				render(app, s);
+				setTimeout(() => {
+					s.conn = startConn;
+					render(app, s);
+				}, 1200);
+			}
+		});
+	}
+
+	const both = () => ({ claude: view("claude", R.claudeOk), codex: view("codex", R.codexLow) });
+
+	// Glance
+	const G = document.getElementById("glance");
+	frame(G, "<b>Light</b> · dashboard, 960 px", { tools: both(), conn: "live", view: "glance", tab: true }, { theme: "light" });
+	frame(G, "<b>Dark</b> · dashboard, 960 px", { tools: both(), conn: "live", view: "glance", tab: true }, { theme: "dark" });
+	frame(G, "<b>Half-width window</b> · 700 px: cards stack, each keeps the wide layout", { tools: both(), conn: "live", view: "glance" }, { theme: "light", width: "700px" });
+	frame(G, "<b>Phone</b> · 400 px: narrow cards, rings on top", { tools: both(), conn: "live", view: "glance" }, { theme: "dark", width: "400px" });
+
+	// Detail
+	const D = document.getElementById("detail");
+	frame(D, "<b>Claude</b> · light", { tools: both(), conn: "live", view: "claude" }, { theme: "light" });
+	frame(D, "<b>Codex</b> · dark", { tools: both(), conn: "live", view: "codex" }, { theme: "dark" });
+
+	// States
+	const S = document.getElementById("states");
+	const st = (cap, s) => frame(S, cap, { conn: "live", view: "glance", ...s }, { width: "520px", follow: true });
+	st("<b>Connecting</b> · no message yet; after 10 s the hint appears", { conn: "connecting", slow: true, tools: both() });
+	st("<b>Disconnected</b> · last numbers kept, retrying", { conn: "disconnected", lastAt: "13:14", tools: { claude: view("claude", R.claudeOk) } });
+	st("<b>Disconnected · detail</b> · the banner stays", { conn: "disconnected", lastAt: "13:14", view: "claude", tools: { claude: view("claude", R.claudeOk) } });
+	st("<b>Stale</b> · data older than 1 hour", { tools: { claude: view("claude", R.claudeStale) } });
+	st("<b>Stale · detail</b> · level word kept, Old data next to Captured", { view: "codex", tools: { codex: view("codex", R.codexStaleLow) } });
+	st("<b>Reset</b> · 5-hour reset time passed since capture", { tools: { codex: view("codex", R.codexReset) } });
+	st("<b>Limit reached</b> · 100% used, and an almost-full week", { tools: { codex: view("codex", R.codexOut) } });
+	st("<b>One limit missing</b> · weekly window not reported", { tools: { codex: view("codex", R.codexHalf) } });
+	st("<b>Unavailable · no source</b> · Codex never used", { tools: { codex: view("codex", "no-source") } });
+	st("<b>Unavailable · no source</b> · Claude status line not set up", { tools: { claude: view("claude", "no-source") } });
+	st("<b>Unavailable · no limit data</b> · Claude, no reply yet", { tools: { claude: view("claude", "no-quota-data") } });
+	st("<b>Unavailable · no limit data</b> · Codex logs without limits yet", { tools: { codex: view("codex", "no-quota-data") } });
+
+	// Popover
+	const P = document.getElementById("popover");
+	const pop = { width: "320px", follow: true };
+	frame(P, "<b>Glance</b> · 320 px", { tools: both(), conn: "live", view: "glance", compact: true }, pop);
+	frame(P, "<b>Detail</b> · 320 px", { tools: both(), conn: "live", view: "codex", compact: true }, pop);
+	frame(P, "<b>Connecting</b> · 320 px", { tools: both(), conn: "connecting", view: "glance", compact: true }, pop);
+
+	// Theme switch for frames that follow it
+	const seg = document.getElementById("theme-seg");
+	const setMock = (t) => {
+		for (const a of document.querySelectorAll(".app[data-follow]")) a.dataset.mock = t;
+		for (const b of seg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.set === t));
+	};
+	seg.addEventListener("click", (e) => {
+		const b = e.target.closest("button");
+		if (b) setMock(b.dataset.set);
+	});
+	let startTheme = "light";
+	try {
+		const forced = document.documentElement.dataset.theme;
+		startTheme = forced || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+	} catch {}
+	setMock(startTheme);
+
+	// Reference tables
+	const refs = document.getElementById("refs");
+	const table = (title, head, rows) => {
+		const d = document.createElement("div");
+		d.className = "ref";
+		const th = head.map((h) => `<th>${h}</th>`).join("");
+		const tr = rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("");
+		d.innerHTML = `<h3>${title}</h3><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+		refs.append(d);
+	};
+	table(
+		"Percentage used (rounded up)",
+		["Real used", "Shown", "Level"],
+		[0, 1e-7, 0.4, 40.2, 57.00000000000001, 74, 74.0000001, 74.1, 89.9, 90, 99.1, 100].map((x) => {
+			const s = shownUsed(x);
+			const l = level(s);
+			return [`<code>${x}</code>`, `${s}% used`, l === "ok" ? "normal" : LEVEL_WORD[l]];
+		}),
+	);
+	const m = 60;
+	const h = 3600;
+	const dd = 86400;
+	const resets = [30, 42 * m, 2 * h, 2 * h + 14 * m, dd - 1, dd, dd + 2 * h + 45 * m, 4 * dd + 8 * h, 6 * dd - 1, 6 * dd, 6 * dd + 20 * h];
+	table(
+		"Reset time (from Tue 13:15)",
+		["Resets after", "Shown"],
+		[
+			...resets.map((s) => [s % 60 ? `${s} s` : s < dd ? inDuration(s).slice(3) : `${Math.floor(s / dd)}d ${Math.floor((s % dd) / h)}h`, resetText(NOW + s, NOW)]),
+			["passed 35 min ago", resetText(NOW - 35 * m, NOW)],
+			["unknown", resetText(null, NOW)],
+			["1e20 (impossible)", resetText(1e20, NOW)],
+			["-1e20 (impossible)", resetText(-1e20, NOW)],
+		],
+	);
+	table("Data age", ["Age", "Shown"], [20, 2 * m, 59 * m, 3 * h, 26 * h].map((a) => [`${a} s`, `as of ${ageText(a)}`]));
+	table("Tokens", ["Count", "Shown"], [950, 12400, 310000, 1240000, 8900000].map((n) => [n.toLocaleString("en"), tokens(n)]));
+})();
+</script>

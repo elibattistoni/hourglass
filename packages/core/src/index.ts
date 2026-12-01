@@ -15,6 +15,7 @@ export {
 	readCodexUsage,
 	readLatestCodexQuota,
 } from "./codex.js";
+export { shownUsedPercent } from "./display.js";
 export type { FileSource } from "./files.js";
 export {
 	type AvailableUsage,

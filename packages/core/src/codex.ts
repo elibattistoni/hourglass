@@ -9,7 +9,13 @@
  * extracted: the logs also hold prompts and code, which are never kept.
  */
 import type { FileSource } from "./files.js";
-import { isFiniteNumber, isObject, type Json, trimSlash } from "./guards.js";
+import {
+	isFiniteNumber,
+	isObject,
+	isTimestamp,
+	type Json,
+	trimSlash,
+} from "./guards.js";
 import {
 	CLOCK_SKEW_TOLERANCE_SECONDS,
 	type NormalizeOptions,
@@ -58,7 +64,7 @@ function rawWindow(raw: Json): RawWindow | null {
 	if (!isFiniteNumber(raw.used_percent)) return null;
 	return {
 		usedPercent: raw.used_percent,
-		resetsAt: isFiniteNumber(raw.resets_at) ? raw.resets_at : null,
+		resetsAt: isTimestamp(raw.resets_at) ? raw.resets_at : null,
 	};
 }
 

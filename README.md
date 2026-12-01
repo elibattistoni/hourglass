@@ -7,7 +7,9 @@ runs out first highlighted; details one click away.
 **Status:** R0.1. The R0.0 feasibility spike is done; only its glance script (`spike/glance.py`) is
 left. The TypeScript monorepo is being built: `packages/core` has the usage model and the Codex and
 Claude parsers; `packages/statusline` is the status-line script; `apps/server` is the local server
-(JSON endpoint and live updates; the dashboard UI comes next). Planning and decisions live in Notion.
+(JSON endpoint and live updates; the dashboard UI comes next, designed in
+[`docs/ui-design.md`](docs/ui-design.md) with a mockup in `docs/ui-mockup.html`). Planning and
+decisions live in Notion.
 
 ## Privacy by design
 
@@ -138,8 +140,9 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
   that a cancelled run left behind are removed on the next run.
 - It always prints a line and exits 0, even when reading stdin or saving fails, so the status line
   is never blanked. Errors go to stderr.
-- Percentages left are rounded half up (76.5 → 77); the Python spike rounded half to even. The
-  product's rounding rule is decided in the UI design task.
+- It shows the percentage **used**, rounded up (40.2 → 41) with `shownUsedPercent` from core, like
+  the dashboard (`docs/ui-design.md`), so it never shows less used than there is. The Python spike
+  showed what was left.
 
 Tests import `@ai-usage-monitor/core` from source (a Vitest alias, and `paths` in
 `packages/statusline/tsconfig.json`), so they run without a build. `pnpm build` builds core first.
@@ -228,7 +231,7 @@ script in `~/.claude/settings.json` (adjust the path to this folder):
 }
 ```
 
-It shows e.g. `Opus · 5h 76% left · 7d 59% left` and takes about 30 ms per update. Rebuild after
+It shows e.g. `Opus · 5h 24% used · 7d 41% used` and takes about 30 ms per update. Rebuild after
 pulling changes.
 
 ## Glance script (spike)

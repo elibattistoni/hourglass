@@ -13,7 +13,13 @@
  * "resets_at": <s> | null}, "seven_day": {...}}}`, each window optional.
  */
 import type { FileSource } from "./files.js";
-import { isFiniteNumber, isObject, type Json, trimSlash } from "./guards.js";
+import {
+	isFiniteNumber,
+	isObject,
+	isTimestamp,
+	type Json,
+	trimSlash,
+} from "./guards.js";
 import {
 	CLOCK_SKEW_TOLERANCE_SECONDS,
 	type NormalizeOptions,
@@ -43,7 +49,7 @@ function rawWindow(raw: unknown): RawWindow | null {
 	if (!isObject(raw) || !isFiniteNumber(raw.used_percentage)) return null;
 	return {
 		usedPercent: raw.used_percentage,
-		resetsAt: isFiniteNumber(raw.resets_at) ? raw.resets_at : null,
+		resetsAt: isTimestamp(raw.resets_at) ? raw.resets_at : null,
 	};
 }
 

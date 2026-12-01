@@ -43,16 +43,16 @@ const BOTH = {
 };
 
 describe("formatStatusLine", () => {
-	it("shows the model and what is left in each window, rounded", () => {
+	it("shows the model and how much of each window is used, rounded up", () => {
 		expect(formatStatusLine(JSON.parse(input(BOTH)), NOW)).toBe(
-			"Opus · 5h 77% left · 7d 59% left",
+			"Opus · 5h 24% used · 7d 42% used",
 		);
 	});
 
 	it("shows only the windows that are present", () => {
 		const limits = { seven_day: BOTH.seven_day };
 		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
-			"Opus · 7d 59% left",
+			"Opus · 7d 42% used",
 		);
 	});
 
@@ -60,10 +60,10 @@ describe("formatStatusLine", () => {
 		expect(formatStatusLine(JSON.parse(input()), NOW)).toBe("Opus");
 	});
 
-	it("shows a window whose reset time has passed as fully available", () => {
+	it("shows a window whose reset time has passed as unused", () => {
 		const limits = { five_hour: { used_percentage: 95, resets_at: NOW - 1 } };
 		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
-			"Opus · 5h 100% left",
+			"Opus · 5h 0% used",
 		);
 	});
 
@@ -73,7 +73,7 @@ describe("formatStatusLine", () => {
 			seven_day: { used_percentage: -5, resets_at: WEEKLY_RESET },
 		};
 		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
-			"Opus · 5h 0% left · 7d 100% left",
+			"Opus · 5h 100% used · 7d 0% used",
 		);
 	});
 
@@ -91,7 +91,7 @@ describe("formatStatusLine", () => {
 	});
 
 	it.each([
-		["no model", { rate_limits: { seven_day: BOTH.seven_day } }, "7d 59% left"],
+		["no model", { rate_limits: { seven_day: BOTH.seven_day } }, "7d 42% used"],
 		["a non-string name", JSON.parse(input(undefined, 42)), ""],
 		["a non-object payload", "Opus", ""],
 		["a null payload", null, ""],
@@ -117,7 +117,7 @@ describe("runStatusLine", () => {
 	it("saves numbers only, nothing else from the payload", async () => {
 		const result = await runStatusLine(input(BOTH), dir, NOW);
 		expect(result).toEqual({
-			line: "Opus · 5h 77% left · 7d 59% left",
+			line: "Opus · 5h 24% used · 7d 42% used",
 			saveError: null,
 		});
 		const text = await readFile(join(dir, FILE), "utf8");
@@ -184,7 +184,7 @@ describe("runStatusLine", () => {
 			NOW + 60,
 		);
 		expect(result).toEqual({
-			line: "Opus · 5h 100% left · 7d 59% left",
+			line: "Opus · 5h 0% used · 7d 42% used",
 			saveError: null,
 		});
 		expect(await snapshot()).toEqual({
@@ -205,7 +205,7 @@ describe("runStatusLine", () => {
 			seven_day: { used_percentage: 30, resets_at: WEEKLY_RESET },
 		};
 		const result = await runStatusLine(input(idle), dir, NOW + 60);
-		expect(result.line).toBe("Opus · 5h 77% left · 7d 59% left");
+		expect(result.line).toBe("Opus · 5h 24% used · 7d 42% used");
 		expect(await snapshot()).toEqual({
 			// Nothing newer arrived, so the data keeps its age.
 			captured_at: NOW,
@@ -242,7 +242,7 @@ describe("runStatusLine", () => {
 		await mkdir(join(root, ".cache"));
 		await symlink(real, dir);
 		const result = await runStatusLine(input(BOTH), dir, NOW);
-		expect(result.line).toBe("Opus · 5h 77% left · 7d 59% left");
+		expect(result.line).toBe("Opus · 5h 24% used · 7d 42% used");
 		expect(result.saveError?.message).toMatch(/symbolic links are refused/);
 		expect(await readdir(real)).toEqual([]);
 	});
@@ -316,7 +316,7 @@ describe("statusLineMain", () => {
 	it("prints the line and nothing on stderr when all goes well", async () => {
 		const dir = join(root, "cache");
 		expect(await statusLineMain(async () => input(BOTH), dir, NOW)).toEqual({
-			stdout: "Opus · 5h 77% left · 7d 59% left\n",
+			stdout: "Opus · 5h 24% used · 7d 42% used\n",
 			stderr: "",
 		});
 	});
@@ -325,7 +325,7 @@ describe("statusLineMain", () => {
 		const notAFolder = join(root, "file");
 		await writeFile(notAFolder, "x");
 		const out = await statusLineMain(async () => input(BOTH), notAFolder, NOW);
-		expect(out.stdout).toBe("Opus · 5h 77% left · 7d 59% left\n");
+		expect(out.stdout).toBe("Opus · 5h 24% used · 7d 42% used\n");
 		expect(out.stderr).toMatch(/^ai-usage-monitor: snapshot not saved: /);
 	});
 

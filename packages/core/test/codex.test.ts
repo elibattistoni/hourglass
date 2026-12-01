@@ -139,6 +139,25 @@ describe("parseCodexQuotaLine", () => {
 		});
 	});
 
+	it.each([1e20, -1e20])(
+		"treats an impossible reset time (%s) as unknown",
+		(resetsAt) => {
+			const reading = parseCodexQuotaLine(
+				line({
+					primary: {
+						used_percent: 80,
+						window_minutes: 300,
+						resets_at: resetsAt,
+					},
+				}),
+			);
+			expect(reading?.windows.fiveHour).toEqual({
+				usedPercent: 80,
+				resetsAt: null,
+			});
+		},
+	);
+
 	it("maps windows by window_minutes, not by position", () => {
 		const reading = parseCodexQuotaLine(
 			line({

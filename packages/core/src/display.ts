@@ -4,19 +4,23 @@
  */
 
 /**
- * How close to a whole number a value must be to count as that number:
- * a few steps of floating-point precision at its size. Wider than the error
- * of one arithmetic operation (57.00000000000001), far narrower than any real
- * usage (74.0000001 is real).
+ * The tolerance factor: a value counts as the whole number n when it is
+ * within FLOAT_STEPS × Number.EPSILON × n of it. That scales with n, so it is
+ * 4 floating-point steps at 64 but about 4.6 at 74 and 6.2 at 99. It absorbs
+ * representation and rounding error (57.00000000000001) and keeps real
+ * fractions such as 74.0000001.
  */
 const FLOAT_STEPS = 4;
 
 /**
- * The percentage used as shown: rounded **up** to a whole number, so a UI
- * never shows less used than there is (40.2 → 41, 74.0000001 → 75,
- * 1e-7 → 1). 0 only for exactly 0, so any usage above 0 shows as at least 1.
- * From 1 up, a value within floating-point noise of a whole number counts as
- * that number (57.00000000000001 → 57).
+ * The percentage used as shown: rounded **up** to a whole number (40.2 → 41,
+ * 74.0000001 → 75), so a UI doesn't show less used than there is. 0 only for
+ * exactly 0; anything in (0, 1) shows 1 (1e-7 → 1).
+ *
+ * One deliberate exception: from 1 up, a value within the tolerance above of
+ * a whole number shows as that number, because it can't be told apart from
+ * floating-point noise. So 57.00000000000001 and 74.00000000000001 show 57 and
+ * 74, whether the source wrote them or arithmetic produced them.
  *
  * Takes a normalized value (0–100, as in `QuotaWindow.usedPercent`).
  */

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>UI gallery</title>
+		<style>
+			/* Dev-only page; the app's own styles come from packages/ui. */
+			.sheet {
+				font-family: system-ui, sans-serif;
+				padding: 24px 16px 80px;
+				color: var(--a-text);
+			}
+			.sheet > h1 {
+				margin: 0 0 8px;
+			}
+			.sheet > h2 {
+				margin: 40px 0 12px;
+				font-size: 18px;
+			}
+			.row {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 24px;
+				align-items: flex-start;
+			}
+			.shot {
+				margin: 0;
+				display: grid;
+				gap: 6px;
+				max-width: 100%;
+			}
+			.shot figcaption {
+				font-size: 13px;
+				color: var(--a-muted);
+			}
+			.frame {
+				max-width: 100%;
+				border: 1px solid var(--a-line);
+				border-radius: 12px;
+				overflow: hidden;
+			}
+			.frame .app {
+				min-height: 0;
+				max-width: none;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="root"></div>
+		<script type="module" src="/src/gallery.tsx"></script>
+	</body>
+</html>

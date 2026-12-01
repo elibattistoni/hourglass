@@ -21,14 +21,14 @@ describe("detail view", () => {
 	it("shows the title, Back, both limits as bars with the exact reset", () => {
 		const { container } = renderMonitor({ view: "claude" });
 		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-			"Claude usage",
+			"Claude Code usage",
 		);
 		expect(screen.getByRole("button", { name: "Back" })).toBeDefined();
-		// No "AI usage" header in the detail view.
+		// No "Usage limits" header in the detail view.
 		expect(container.querySelector(".apphead")).toBeNull();
 		expect(panels(container).map(text)).toEqual([
-			"5-hour limit 9% used 91% left · resets today, 15:29, in 2h 14m",
-			"Weekly limit 41% used 59% left · resets tomorrow, 16:00, in 1d 2h",
+			"5-hour limit 9% used 91% left Resets in 2h 14m (today, 15:29)",
+			"Weekly limit 41% used 59% left Resets in 1d 2h (tomorrow, 16:00)",
 		]);
 		const bars = [...container.querySelectorAll<HTMLElement>(".bar > span")];
 		expect(bars.map((b) => b.style.width)).toEqual(["9%", "41%"]);
@@ -42,28 +42,36 @@ describe("detail view", () => {
 		expect(facts(container)).toEqual({
 			Captured: "today, 13:13 · 2 min ago",
 			Plan: "not reported",
-			From: "Claude Code’s status line, each time Claude Code replies. Use on claude.ai or another computer shows up only after that.",
+			Source:
+				"From Claude Code’s status line. The reading updates after Claude Code replies. Use on claude.ai or another computer shows up in the next reading after that.",
 		});
 		expect(container.querySelector(".from strong")?.textContent).toBe(
-			"each time Claude Code replies",
+			"The reading updates after Claude Code replies.",
 		);
+		expect(
+			[...container.querySelectorAll(".section-label")].map(
+				(h) => h.textContent,
+			),
+		).toEqual(["Limits", "Data source", "Tokens by model"]);
 	});
 
 	it("names Codex's source and plan, and the level word", () => {
 		const { container } = renderMonitor({ view: "codex" });
 		expect(facts(container).Plan).toBe("plus");
-		expect(facts(container).From).toBe(
-			"Codex’s session logs, each time Codex replies. Use in ChatGPT or on another computer shows up only after that.",
+		expect(facts(container).Source).toBe(
+			"From Codex’s session logs. The reading updates after Codex replies. Use in ChatGPT or on another computer shows up in the next reading after that.",
 		);
 		expect(text(panels(container)[0] as HTMLElement)).toBe(
-			"5-hour limit Low 78% used 22% left · resets today, 14:40, in 1h 25m",
+			"5-hour limit Low remaining 78% used 22% left Resets in 1h 25m (today, 14:40)",
 		);
 	});
 
-	it("lists tokens by model with compact numbers, exact ones on hover, and a total", () => {
+	it("lists tokens by model with compact numbers, exact ones on hover and focus, and a total", () => {
 		const { container } = renderMonitor({ view: "claude" });
 		const rows = [...container.querySelectorAll(".tok tbody tr")].map((r) =>
-			[...r.querySelectorAll("td")].map((td) => td.textContent),
+			[...r.querySelectorAll("td")].map(
+				(td) => td.querySelector(".tip-target")?.textContent ?? td.textContent,
+			),
 		);
 		expect(rows).toEqual([
 			["Opus 5.5", "1.24M", "8.9M"],
@@ -72,14 +80,30 @@ describe("detail view", () => {
 			["Total", "1.56M", "11.1M"],
 		]);
 		const firstCell = container.querySelector(".tok tbody td:nth-child(2)");
-		expect(firstCell?.getAttribute("title")).toBe("1,240,000");
+		const target = firstCell?.querySelector(".tip-target") as HTMLElement;
+		expect(target.tabIndex).toBe(0);
+		fireEvent.focus(target);
+		expect(firstCell?.querySelector("[role=tooltip]")?.textContent).toBe(
+			"1,240,000",
+		);
+		expect(
+			firstCell?.querySelector("[role=tooltip]")?.hasAttribute("data-open"),
+		).toBe(true);
 		const shares = [
 			...container.querySelectorAll<HTMLElement>(".tok .share"),
 		].map((s) => s.style.width);
 		expect(shares).toEqual(["80%", "19%", "1%"]);
 	});
 
-	it("shows the empty state when there are no token counts", () => {
+	it("says honestly when this build has no token counts at all", () => {
+		const { container } = renderMonitor({ view: "claude", tokens: {} });
+		const sections = [...container.querySelectorAll("section")];
+		expect(text(sections[2] as HTMLElement)).toBe(
+			"Tokens by model Token counts are unavailable in this version.",
+		);
+	});
+
+	it("shows the empty state when the source has no token counts yet", () => {
 		const { container } = renderMonitor({ view: "codex" });
 		const sections = [...container.querySelectorAll("section")];
 		expect(text(sections[2] as HTMLElement)).toBe(
@@ -106,7 +130,7 @@ describe("detail view", () => {
 		);
 		const { container } = renderMonitor({ view: "claude", snapshot });
 		expect(text(panels(container)[1] as HTMLElement)).toBe(
-			"Weekly limit 41% used 59% left · resets tomorrow, 16:00, in 1d 2h",
+			"Weekly limit 41% used 59% left Resets in 1d 2h (tomorrow, 16:00)",
 		);
 	});
 
@@ -119,9 +143,9 @@ describe("detail view", () => {
 		expect(container.querySelector("dd .chip-old")).not.toBeNull();
 		const first = panels(container)[0] as HTMLElement;
 		expect(text(first)).toBe(
-			"5-hour limit Low 81% used 19% left · resets today, 14:40, in 1h 25m",
+			"5-hour limit Low remaining 81% used 19% left Resets in 1h 25m (today, 14:40)",
 		);
-		expect(first.querySelector(".win")?.classList).toContain("is-stale");
+		expect(first.querySelector(".lrow")?.classList).toContain("is-stale");
 	});
 
 	it("reset: says when it reset", () => {
@@ -130,7 +154,7 @@ describe("detail view", () => {
 			snapshot: sampleSnapshot("claudeOk", "codexReset"),
 		});
 		expect(text(panels(container)[0] as HTMLElement)).toBe(
-			"5-hour limit Reset 0% used Reset at today, 12:40. New numbers come with the next reply.",
+			"5-hour limit Reset 0% used 100% left Reset today, 12:40. New numbers come with the next reply.",
 		);
 	});
 
@@ -141,9 +165,12 @@ describe("detail view", () => {
 		});
 		const weekly = panels(container)[1] as HTMLElement;
 		expect(text(weekly)).toBe(
-			"Weekly limit no data The last reading had no value for this limit.",
+			"Weekly limit No data The last reading had no value for this limit.",
 		);
-		expect(weekly.querySelector(".win")?.classList).toContain("st-unavailable");
+		expect(weekly.querySelector(".lrow")?.classList).toContain(
+			"st-unavailable",
+		);
+		expect(weekly.querySelector(".bar > span")).toBeNull();
 	});
 
 	it("unavailable: the reason instead of the limits, dashes for the data", () => {

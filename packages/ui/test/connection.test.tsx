@@ -20,13 +20,14 @@ describe("connecting", () => {
 		expect(screen.getByRole("status").textContent).toBe("Connecting…");
 		const cards = [...container.querySelectorAll(".card")];
 		expect(cards.map((c) => c.querySelector("h2")?.textContent)).toEqual([
-			"Claude",
+			"Claude Code",
 			"Codex",
 		]);
 		expect(cards.every((c) => c.getAttribute("aria-hidden") === "true")).toBe(
 			true,
 		);
-		expect(container.querySelectorAll(".skel-ring")).toHaveLength(2);
+		// Two placeholder rows per card, in the shape of the limit rows.
+		expect(container.querySelectorAll(".skel-row")).toHaveLength(4);
 		expect(container.querySelector(".slow-hint")).toBeNull();
 
 		rerenderWith({ connection: { state: "connecting", slow: true } });
@@ -48,15 +49,15 @@ describe("disconnected", () => {
 		vi.setSystemTime(1_000_000);
 		const { container } = renderMonitor({ connection: lost(1_008_000) });
 		expect(text(container.querySelector(".banner") as Element)).toBe(
-			"Lost connection to the local server. Numbers below are from 13:14.",
+			"Lost connection to the local server. Last local update: 13:14.",
 		);
 		expect(container.querySelector(".banner")?.getAttribute("role")).toBe(
 			"status",
 		);
 		expect(container.querySelector(".app")?.classList).toContain("dimmed");
 		expect(
-			text(card(container, "Claude").querySelector(".li") as Element),
-		).toBe("5-hour limit 9% used resets in 2h 14m");
+			text(card(container, "Claude Code").querySelector(".lrow") as Element),
+		).toBe("5-hour limit 9% used 91% left Resets in 2h 14m");
 	});
 
 	it("keeps the banner in the detail view", () => {
@@ -66,7 +67,7 @@ describe("disconnected", () => {
 			connection: lost(1_008_000),
 		});
 		expect(text(container.querySelector(".banner") as Element)).toBe(
-			"Lost connection to the local server. Numbers below are from 13:14.",
+			"Lost connection to the local server. Last local update: 13:14.",
 		);
 	});
 
@@ -77,7 +78,7 @@ describe("disconnected", () => {
 			now: at(2, 9, 0),
 		});
 		expect(text(container.querySelector(".banner") as Element)).toBe(
-			"Lost connection to the local server. Numbers below are from Tue 1 Dec, 13:14.",
+			"Lost connection to the local server. Last local update: Tue 1 Dec, 13:14.",
 		);
 	});
 
@@ -112,24 +113,24 @@ describe("disconnected", () => {
 
 describe("tabTitle", () => {
 	it("is the app name when nothing needs attention or there is no data", () => {
-		expect(tabTitle(null)).toBe("AI usage");
+		expect(tabTitle(null)).toBe("Usage limits");
 		expect(
 			tabTitle(toolsAt(sampleSnapshot("claudeOk", "no-source"), SAMPLE_NOW)),
-		).toBe("AI usage");
+		).toBe("Usage limits");
 	});
 
 	it("leads with every limit that needs attention", () => {
 		expect(tabTitle(toolsAt(sampleSnapshot(), SAMPLE_NOW))).toBe(
-			"Codex 5h low · AI usage",
+			"Codex 5h low remaining · Usage limits",
 		);
 		expect(
 			tabTitle(toolsAt(sampleSnapshot("claudeOk", "codexOut"), SAMPLE_NOW)),
-		).toBe("Codex 5h limit reached · Codex week almost out · AI usage");
+		).toBe("Codex 5h limit reached · Codex week almost out · Usage limits");
 	});
 
 	it("drops a limit once it has reset", () => {
 		expect(
 			tabTitle(toolsAt(sampleSnapshot("claudeOk", "codexOut"), at(1, 14, 3))),
-		).toBe("Codex week almost out · AI usage");
+		).toBe("Codex week almost out · Usage limits");
 	});
 });

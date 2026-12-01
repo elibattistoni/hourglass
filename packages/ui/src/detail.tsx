@@ -1,24 +1,17 @@
-/** A tool's detail view: limits as bars, where the data comes from, tokens. */
+/** A tool's detail view: limits, where the data comes from, tokens. */
 import {
 	isTimestamp,
-	type QuotaWindow,
 	type ToolId,
 	type ToolUsage,
 	WINDOW_KINDS,
 } from "@ai-usage-monitor/core";
 import type { ReactNode } from "react";
-import { EmptyState } from "./card";
+import { EmptyState, SkeletonRow } from "./card";
 import { type Connection, ConnectionStatus, LostBanner } from "./connection";
-import { LIMIT_LABEL, REPLIER, TOOL_NAME } from "./copy";
-import {
-	ageText,
-	calendarTime,
-	compactNumber,
-	duration,
-	fullNumber,
-	windowDisplay,
-} from "./format";
-import { Badge, limitClasses } from "./limits";
+import { REPLIER, TOOL_NAME } from "./copy";
+import { ageText, calendarTime, compactNumber, fullNumber } from "./format";
+import { LimitRow } from "./limits";
+import { Tip } from "./Tip";
 
 /** Tokens one model used. */
 export interface TokenRow {
@@ -27,89 +20,44 @@ export interface TokenRow {
 	week: number;
 }
 
+/**
+ * Where the numbers come from and when they update. Product names only, so
+ * the page doesn't suggest it watches claude.ai or ChatGPT directly.
+ */
 const SOURCE: Record<ToolId, ReactNode> = {
 	claude: (
 		<>
-			Claude Code’s status line, <strong>each time Claude Code replies</strong>.
-			Use on claude.ai or another computer shows up only after that.
+			From Claude Code’s status line.{" "}
+			<strong>The reading updates after Claude Code replies.</strong> Use on
+			claude.ai or another computer shows up in the next reading after that.
 		</>
 	),
 	codex: (
 		<>
-			Codex’s session logs, <strong>each time Codex replies</strong>. Use in
-			ChatGPT or on another computer shows up only after that.
+			From Codex’s session logs.{" "}
+			<strong>The reading updates after Codex replies.</strong> Use in ChatGPT
+			or on another computer shows up in the next reading after that.
 		</>
 	),
 };
 
-/** The smaller line under a bar: what's left and the exact reset. */
-function limitFacts(window: QuotaWindow, shown: number | null, now: number) {
-	if (shown === null) return "The last reading had no value for this limit.";
-	const { resetsAt } = window;
-	if (window.state === "reset" && isTimestamp(resetsAt)) {
-		return (
-			<>
-				Reset at <strong>{calendarTime(resetsAt, now)}</strong>. New numbers
-				come with the next reply.
-			</>
-		);
-	}
-	const left = `${100 - shown}% left`;
-	if (!isTimestamp(resetsAt)) return `${left} · reset time unknown`;
-	return (
-		<>
-			{left} · resets <strong>{calendarTime(resetsAt, now)}</strong>, in{" "}
-			{duration(resetsAt - now)}
-		</>
-	);
-}
-
-function LimitPanel({ window, now }: { window: QuotaWindow; now: number }) {
-	const { shown, level, badge } = windowDisplay(window);
-	return (
-		<div className="lim">
-			<div className={`win ${limitClasses(window, level)}`}>
-				<div className="win-top">
-					<span className="wl">{LIMIT_LABEL[window.kind]}</span>
-					{badge !== null && <Badge window={window} text={badge} />}
-					<span className="wv">
-						{shown === null ? (
-							<span className="nodata">no data</span>
-						) : (
-							<>
-								<b className="num">{shown}%</b> used
-							</>
-						)}
-					</span>
-				</div>
-				<div className="bar" aria-hidden="true">
-					<span style={{ width: `${shown ?? 0}%` }} />
-				</div>
-				<div className="wr">{limitFacts(window, shown, now)}</div>
-			</div>
-		</div>
-	);
-}
-
-function SkeletonPanel() {
-	return (
-		<div className="lim" aria-hidden="true">
-			<div className="win">
-				<div className="skel skel-value" />
-				<div className="skel skel-bar" />
-				<div className="skel skel-reset" />
-			</div>
-		</div>
-	);
-}
-
+/**
+ * Tokens by model. `rows` is `undefined` when this build has no token counts
+ * at all (until the core task provides them), and empty when the source has
+ * none yet.
+ */
 export function TokenTable({
 	tool,
 	rows,
 }: {
 	tool: ToolId;
-	rows: readonly TokenRow[];
+	rows: readonly TokenRow[] | undefined;
 }) {
+	if (rows === undefined) {
+		return (
+			<p className="hint">Token counts are unavailable in this version.</p>
+		);
+	}
 	if (rows.length === 0) {
 		return (
 			<div className="empty">
@@ -123,7 +71,12 @@ export function TokenTable({
 	}
 	const today = rows.reduce((sum, r) => sum + r.today, 0);
 	const week = rows.reduce((sum, r) => sum + r.week, 0);
-	const cell = (n: number) => <td title={fullNumber(n)}>{compactNumber(n)}</td>;
+	// The exact count on hover, keyboard focus and touch (a tap focuses).
+	const cell = (n: number) => (
+		<td>
+			<Tip tip={fullNumber(n)}>{compactNumber(n)}</Tip>
+		</td>
+	);
 	return (
 		<div className="tokwrap">
 			<table className="tok">
@@ -176,7 +129,8 @@ export function DetailView({
 	usage: ToolUsage | null;
 	connection: Connection;
 	now: number;
-	tokens: readonly TokenRow[];
+	/** `undefined` when this build has no token counts. */
+	tokens: readonly TokenRow[] | undefined;
 	onBack: () => void;
 	onRetry: () => void;
 }) {
@@ -186,8 +140,12 @@ export function DetailView({
 	if (usage === null) {
 		limits = (
 			<div className="lims">
-				<SkeletonPanel />
-				<SkeletonPanel />
+				<div className="lim" aria-hidden="true">
+					<SkeletonRow />
+				</div>
+				<div className="lim" aria-hidden="true">
+					<SkeletonRow />
+				</div>
 			</div>
 		);
 	} else if (usage.state === "unavailable") {
@@ -196,7 +154,9 @@ export function DetailView({
 		limits = (
 			<div className="lims">
 				{WINDOW_KINDS.map((kind) => (
-					<LimitPanel key={kind} window={usage.windows[kind]} now={now} />
+					<div key={kind} className="lim">
+						<LimitRow window={usage.windows[kind]} now={now} detail />
+					</div>
 				))}
 			</div>
 		);
@@ -235,13 +195,13 @@ export function DetailView({
 				{limits}
 			</section>
 			<section>
-				<h2 className="section-label">Data</h2>
+				<h2 className="section-label">Data source</h2>
 				<dl className="facts">
 					<dt>Captured</dt>
 					<dd>{captured}</dd>
 					<dt>Plan</dt>
 					<dd>{plan}</dd>
-					<dt>From</dt>
+					<dt>Source</dt>
 					<dd className="from">{SOURCE[tool]}</dd>
 				</dl>
 			</section>

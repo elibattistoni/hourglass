@@ -41,7 +41,10 @@ export interface UsageMonitorProps {
 	onOpen: (tool: ToolId) => void;
 	onBack: () => void;
 	onRetry: () => void;
-	/** Tokens by model per tool; empty until core provides them. */
+	/**
+	 * Tokens by model per tool. A tool missing here shows "unavailable in this
+	 * version" (until core provides them); an empty list, "No token counts yet".
+	 */
 	tokens?: Partial<Record<ToolId, readonly TokenRow[]>>;
 	/** Tighter padding, for the popover. */
 	compact?: boolean;
@@ -94,8 +97,6 @@ export function tabTitle(tools: Record<ToolId, ToolUsage> | null): string {
 	return [...alerts, APP_TITLE].join(" · ");
 }
 
-const NO_TOKENS: readonly TokenRow[] = [];
-
 export function UsageMonitor({
 	snapshot,
 	connection,
@@ -142,7 +143,7 @@ export function UsageMonitor({
 				usage={tools?.[view] ?? null}
 				connection={connection}
 				now={now}
-				tokens={tokens?.[view] ?? NO_TOKENS}
+				tokens={tokens?.[view]}
 				onBack={onBack}
 				onRetry={onRetry}
 			/>
@@ -153,12 +154,12 @@ export function UsageMonitor({
 				<header className="apphead">
 					<h1>{APP_TITLE}</h1>
 					<div className="head-tools">
-						{onThemeChange !== undefined && (
-							<ThemeSwitch theme={theme} onChange={onThemeChange} />
-						)}
 						<ConnectionStatus connection={connection} onRetry={onRetry} />
 						{onRefresh !== undefined && (
 							<RefreshButton refreshing={refreshing} onRefresh={onRefresh} />
+						)}
+						{onThemeChange !== undefined && (
+							<ThemeSwitch theme={theme} onChange={onThemeChange} />
 						)}
 					</div>
 				</header>

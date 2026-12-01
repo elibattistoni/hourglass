@@ -1,13 +1,13 @@
-/** The pieces that show one limit: rings, legend key, row, reset time. */
-import {
-	isTimestamp,
-	type QuotaWindow,
-	WINDOW_KINDS,
-	type WindowKind,
-} from "@ai-usage-monitor/core";
-import { type MouseEvent, useRef, useState } from "react";
+/** One limit as a row: label, % used, a bar, % left and the reset time. */
+import { isTimestamp, type QuotaWindow } from "@ai-usage-monitor/core";
 import { LIMIT_LABEL } from "./copy";
-import { exactTime, resetText, windowDisplay } from "./format";
+import {
+	calendarTime,
+	duration,
+	exactTime,
+	resetText,
+	windowDisplay,
+} from "./format";
 import { Tip } from "./Tip";
 
 /** Class names that set a limit's colours (see styles.css). */
@@ -17,137 +17,13 @@ export function limitClasses(window: QuotaWindow, level: string): string {
 	return classes.join(" ");
 }
 
-const RADIUS: Record<WindowKind, number> = { fiveHour: 42, weekly: 29 };
-/** Half the ring's stroke width: where an empty ring's edges go. */
-const HALF_STROKE = 4.5;
-
-/** Which ring the pointer is over, and where (relative to the rings). */
-interface RingHover {
-	kind: WindowKind;
-	x: number;
-	y: number;
-}
+const capitalize = (text: string) =>
+	text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
- * Two concentric rings, outer 5 hours, inner week, each filled clockwise from
- * the top with the percentage used. `pathLength` 100 makes the dash length
- * the percentage. Hovering a ring shows its limit and % used in a tooltip
- * outlined in the ring's colour. Decorative for screen readers: the rows
- * carry every value.
+ * `Resets in 2h 14m`, `Resets Wed 16:00`, `Reset at 12:40`, with the exact
+ * time in a tooltip (hover and keyboard focus).
  */
-export function Rings({
-	windows,
-}: {
-	windows: Record<WindowKind, QuotaWindow>;
-}) {
-	const [hover, setHover] = useState<RingHover | null>(null);
-	const wrapRef = useRef<HTMLDivElement>(null);
-	const track = (kind: WindowKind) => ({
-		onMouseMove: (event: MouseEvent) => {
-			const box = wrapRef.current?.getBoundingClientRect();
-			if (box === undefined) return;
-			setHover({
-				kind,
-				x: event.clientX - box.left,
-				y: event.clientY - box.top,
-			});
-		},
-		onMouseLeave: () => setHover(null),
-	});
-	const hovered = hover === null ? null : windows[hover.kind];
-	const hoveredDisplay = hovered === null ? null : windowDisplay(hovered);
-	return (
-		<div className="ring-wrap" ref={wrapRef}>
-			<svg className="ring" viewBox="0 0 100 100" aria-hidden="true">
-				{WINDOW_KINDS.map((kind) => {
-					const window = windows[kind];
-					const { shown, level } = windowDisplay(window);
-					const r = RADIUS[kind];
-					return (
-						// biome-ignore lint/a11y/noStaticElementInteractions: hover only repeats the % used that the rows show as text
-						<g
-							key={kind}
-							className={limitClasses(window, level)}
-							{...track(kind)}
-						>
-							{shown === null ? (
-								<circle className="track-none" cx="50" cy="50" r={r} />
-							) : (
-								<circle className="track" cx="50" cy="50" r={r} />
-							)}
-							{shown === 0 && (
-								// An empty track is the whole graphic, so it gets thin edges.
-								<>
-									<circle
-										className="edge"
-										cx="50"
-										cy="50"
-										r={r - HALF_STROKE}
-									/>
-									<circle
-										className="edge"
-										cx="50"
-										cy="50"
-										r={r + HALF_STROKE}
-									/>
-								</>
-							)}
-							{shown !== null && shown > 0 && (
-								<circle
-									className="arc"
-									cx="50"
-									cy="50"
-									r={r}
-									pathLength={100}
-									strokeDasharray={`${shown} 100`}
-								/>
-							)}
-						</g>
-					);
-				})}
-			</svg>
-			{hover !== null && hovered !== null && hoveredDisplay !== null && (
-				<div
-					className={`ring-tip ${limitClasses(hovered, hoveredDisplay.level)}`}
-					style={{ left: hover.x, top: hover.y }}
-					aria-hidden="true"
-				>
-					<span className="ring-tip-label">{LIMIT_LABEL[hover.kind]}</span>
-					<span className="ring-tip-value">
-						{hoveredDisplay.shown === null
-							? "no data"
-							: `${hoveredDisplay.shown}% used`}
-					</span>
-				</div>
-			)}
-		</div>
-	);
-}
-
-/**
- * Legend: a 16 px copy of the rings with this limit's ring drawn in its
- * colour, so it names the ring by position and works without colour.
- */
-export function LegendKey({ kind }: { kind: WindowKind }) {
-	return (
-		<svg className="key" viewBox="0 0 16 16" aria-hidden="true">
-			<circle
-				cx="8"
-				cy="8"
-				r="6.5"
-				className={kind === "fiveHour" ? "on" : undefined}
-			/>
-			<circle
-				cx="8"
-				cy="8"
-				r="2.75"
-				className={kind === "weekly" ? "on" : undefined}
-			/>
-		</svg>
-	);
-}
-
-/** `resets in` **2h 14m**, with the exact time in a tooltip. */
 export function ResetTime({
 	resetsAt,
 	now,
@@ -158,62 +34,103 @@ export function ResetTime({
 	className: string;
 }) {
 	const { lead, time } = resetText(resetsAt, now);
-	const content = (
-		<>
-			{lead}
-			{time !== null && <strong>{time}</strong>}
-		</>
-	);
-	if (!isTimestamp(resetsAt))
-		return <span className={className}>{content}</span>;
+	const text = capitalize(time === null ? lead : `${lead}${time}`);
+	if (!isTimestamp(resetsAt)) return <span className={className}>{text}</span>;
 	return (
 		<Tip className={className} tip={exactTime(resetsAt)}>
-			{content}
+			{text}
 		</Tip>
 	);
 }
 
 /**
- * One limit on a card: label, percentage used, level word, reset time. CSS
- * lays it out as a two-by-two row on a wide card and as a column on a narrow
- * one.
+ * The detail view's reset, with the exact date printed (for touch screens):
+ * `Resets in 1h 25m (today, 14:40)`, `Reset today, 12:40. New numbers…`.
  */
-export function LimitRow({
-	window,
-	now,
-}: {
-	window: QuotaWindow;
-	now: number;
-}) {
-	const { shown, level, badge } = windowDisplay(window);
-	return (
-		<div className={`li ${limitClasses(window, level)}`}>
-			<span className="label">
-				<LegendKey kind={window.kind} />
-				{LIMIT_LABEL[window.kind]}
-			</span>
-			<span className="wv">
-				{shown === null ? (
-					<span className="nodata">no data</span>
-				) : (
-					<>
-						<b className="num">{shown}%</b> used
-					</>
-				)}
-			</span>
-			{badge !== null && <Badge window={window} text={badge} />}
-			{shown !== null && (
-				<ResetTime resetsAt={window.resetsAt} now={now} className="wr" />
-			)}
-		</div>
-	);
+function exactReset(window: QuotaWindow, now: number): string {
+	const { resetsAt } = window;
+	if (!isTimestamp(resetsAt)) return "Reset time unknown";
+	const when = calendarTime(resetsAt, now);
+	if (window.state === "reset" || resetsAt <= now) {
+		return `Reset ${when}. New numbers come with the next reply.`;
+	}
+	return `Resets in ${duration(resetsAt - now)} (${when})`;
 }
 
-/** The level word, or a neutral `Reset` pill. */
+/** The level word (`Low remaining`, `Almost out`, `Limit reached`) or `Reset`. */
 export function Badge({ window, text }: { window: QuotaWindow; text: string }) {
 	return (
 		<span className={window.state === "reset" ? "badge badge-reset" : "badge"}>
 			{text}
 		</span>
+	);
+}
+
+/**
+ * A bar filled with the percentage used, on a track of the same length for
+ * every limit. Decorative: the text carries the value. A limit without data
+ * gets an outlined track and no fill.
+ */
+function Bar({ shown }: { shown: number | null }) {
+	return (
+		<div className={shown === null ? "bar bar-none" : "bar"} aria-hidden="true">
+			{shown !== null && shown > 0 && <span style={{ width: `${shown}%` }} />}
+		</div>
+	);
+}
+
+/**
+ * One limit:
+ *
+ *     5-hour limit  [Low remaining]        78% used
+ *     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ *     22% left                     Resets in 1h 25m
+ *
+ * The same row on the glance and in the detail view; the detail view prints
+ * the exact reset date and says why a limit has no data.
+ */
+export function LimitRow({
+	window,
+	now,
+	detail = false,
+}: {
+	window: QuotaWindow;
+	now: number;
+	detail?: boolean;
+}) {
+	const { shown, level, badge } = windowDisplay(window);
+	return (
+		<div className={`lrow ${limitClasses(window, level)}`}>
+			<div className="lrow-top">
+				<span className="lrow-label">{LIMIT_LABEL[window.kind]}</span>
+				{badge !== null && <Badge window={window} text={badge} />}
+				<span className="wv">
+					{shown === null ? (
+						<span className="nodata">No data</span>
+					) : (
+						<>
+							<b className="num">{shown}%</b> used
+						</>
+					)}
+				</span>
+			</div>
+			<Bar shown={shown} />
+			{shown === null ? (
+				detail && (
+					<div className="lrow-meta">
+						The last reading had no value for this limit.
+					</div>
+				)
+			) : (
+				<div className="lrow-meta">
+					<span className="left">{100 - shown}% left</span>
+					{detail ? (
+						<span className="wr">{exactReset(window, now)}</span>
+					) : (
+						<ResetTime resetsAt={window.resetsAt} now={now} className="wr" />
+					)}
+				</div>
+			)}
+		</div>
 	);
 }

@@ -9,8 +9,8 @@ import {
 } from "@ai-usage-monitor/core";
 import type { ReactNode } from "react";
 import { REPLIER, TOOL_NAME } from "./copy";
-import { ageText, exactTime, windowDisplay } from "./format";
-import { LimitRow, Rings } from "./limits";
+import { ageText, exactTime } from "./format";
+import { LimitRow } from "./limits";
 import { Tip } from "./Tip";
 
 const EMPTY: Record<
@@ -19,7 +19,7 @@ const EMPTY: Record<
 > = {
 	claude: {
 		"no-source": {
-			title: "Claude limits not set up",
+			title: "Claude Code limits not set up",
 			text: "The status-line script saves them. Add it once (README, “Status line”); numbers appear after Claude Code’s next reply.",
 		},
 		"no-quota-data": {
@@ -81,9 +81,12 @@ function DetailsButton({
 	);
 }
 
-/** Tool name, plan chip, `Old data` chip and data age. */
+/**
+ * Tool name, plan chip, `Old data` chip and when the tool captured the
+ * numbers. The capture time wraps below the name when the row is too narrow.
+ */
 function CardHead({ usage }: { usage: AvailableUsage }) {
-	const age = `as of ${ageText(usage.ageSeconds)}`;
+	const age = `Captured ${ageText(usage.ageSeconds)}`;
 	return (
 		<div className="card-head">
 			<h2>{TOOL_NAME[usage.tool]}</h2>
@@ -130,18 +133,13 @@ export function ToolCard({
 	if (windows.some((w) => w.state === "reset")) {
 		hints.push("New numbers come with the next reply.");
 	}
-	// Without any level word the narrow layout leaves that row out.
-	const anyBadge = windows.some((w) => windowDisplay(w).badge !== null);
 	return (
 		<article className={stale ? "card is-stale" : "card"}>
 			<CardHead usage={usage} />
-			<div className="lv">
-				<Rings windows={usage.windows} />
-				<div className={anyBadge ? "lgrid" : "lgrid no-badge"}>
-					{windows.map((w) => (
-						<LimitRow key={w.kind} window={w} now={now} />
-					))}
-				</div>
+			<div className="lrows">
+				{windows.map((w) => (
+					<LimitRow key={w.kind} window={w} now={now} />
+				))}
 			</div>
 			<div className="card-foot">
 				{hints.length > 0 && <p className="hint">{hints.join(" ")}</p>}
@@ -158,17 +156,25 @@ export function SkeletonCard({ tool }: { tool: ToolId }) {
 			<div className="card-head">
 				<h2>{TOOL_NAME[tool]}</h2>
 			</div>
-			<div className="lv">
-				<div className="skel skel-ring" />
-				<div className="lgrid">
-					{[0, 1].map((i) => (
-						<div key={i} className="skel-li">
-							<div className="skel skel-value" />
-							<div className="skel skel-reset" />
-						</div>
-					))}
-				</div>
+			<div className="lrows">
+				{[0, 1].map((i) => (
+					<SkeletonRow key={i} />
+				))}
 			</div>
 		</article>
+	);
+}
+
+/** A placeholder in the shape of a limit row. */
+export function SkeletonRow() {
+	return (
+		<div className="lrow skel-row">
+			<div className="lrow-top">
+				<div className="skel skel-label" />
+				<div className="skel skel-value" />
+			</div>
+			<div className="skel skel-bar" />
+			<div className="skel skel-reset" />
+		</div>
 	);
 }

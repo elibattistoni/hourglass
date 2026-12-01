@@ -1,8 +1,8 @@
 /*
- * Styles for the glance and detail views. Ported from docs/ui-mockup.html (the
- * .app block); docs/ui-design.md has the rules. Colours are tokens with a light
- * and a dark value, following the system setting. `data-theme` on any element
- * forces one theme inside it (used by the dev gallery).
+ * Styles for the glance and detail views; docs/ui-design.md has the rules.
+ * Colours are tokens with a light and a dark value, following the system
+ * setting. `data-theme` on any element forces one theme inside it (the theme
+ * switch sets it on <html>; the dev gallery on each frame).
  */
 :root,
 [data-theme="light"] {
@@ -18,7 +18,6 @@
 	--a-faint: #697482;
 	--a-track: #e7eaef;
 	--a-ok: #2f6f8f;
-	--a-ok2: #6b5bd6;
 	--a-low: #a96900;
 	--a-low-text: #8a5300;
 	--a-crit: #c93a30;
@@ -42,7 +41,6 @@
 		--a-faint: #929caa;
 		--a-track: #262c35;
 		--a-ok: #5aa6c8;
-		--a-ok2: #a597f0;
 		--a-low: #e8a93a;
 		--a-low-text: #f0b54d;
 		--a-crit: #ff6f61;
@@ -66,7 +64,6 @@
 	--a-faint: #929caa;
 	--a-track: #262c35;
 	--a-ok: #5aa6c8;
-	--a-ok2: #a597f0;
 	--a-low: #e8a93a;
 	--a-low-text: #f0b54d;
 	--a-crit: #ff6f61;
@@ -87,12 +84,15 @@ body {
 	color: var(--a-text);
 }
 
+/* The page: a centred, top-aligned column, about 1000 px of content, 32 px gutters (16 px on
+   small screens). */
 .app {
 	--fill: var(--a-ok);
 	--value: var(--a-text);
+	--gutter: 32px;
 	container-type: inline-size;
 	box-sizing: border-box;
-	max-width: 1040px;
+	max-width: calc(1000px + 2 * var(--gutter));
 	min-height: 100vh;
 	margin: 0 auto;
 	background: var(--a-bg);
@@ -126,10 +126,9 @@ body {
 	border: 0;
 }
 
-/* Window, level and state set two variables; components read only those. */
-.k-weekly {
-	--fill: var(--a-ok2);
-}
+/* Level and state set two variables; components read only those. One blue-teal fill for every
+   healthy limit (each bar has its own label), amber and red with a word at a level. Healthy
+   numbers use the normal text colour, so colour marks only the row that needs attention. */
 .lvl-low {
 	--fill: var(--a-low);
 	--value: var(--a-low-text);
@@ -140,98 +139,41 @@ body {
 	--value: var(--a-crit-text);
 }
 .st-unavailable {
-	--value: var(--a-faint);
+	--value: var(--a-muted);
 }
-/* Stale numbers are grey; rings and bars keep their colour. */
+/* Old numbers are grey; bars keep their colour. */
 .is-stale {
 	--value: var(--a-muted);
 }
 
-/* Header and connection */
+/* Header: title on the left; connection, re-read and theme on the right (they wrap below the
+   title when there is no room). */
 .apphead {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 12px;
-	padding: 28px 32px 0;
+	gap: 12px 16px;
+	padding: 32px var(--gutter) 0;
 	flex-wrap: wrap;
 }
 .apphead h1 {
-	font-size: 15px;
-	font-weight: 650;
-	letter-spacing: -0.01em;
+	font-size: 26px;
+	line-height: 32px;
+	font-weight: 700;
+	letter-spacing: -0.015em;
 	margin: 0;
 }
 .head-tools {
 	display: flex;
 	align-items: center;
-	gap: 14px;
+	gap: 12px;
 	flex-wrap: wrap;
-}
-/* Theme switch (monitor, sun, moon) and the Refresh button: 16 px icons. */
-.icon {
-	display: block;
-	width: 16px;
-	height: 16px;
-}
-.seg {
-	display: inline-flex;
-	margin: 0;
-	padding: 0;
-	min-inline-size: 0;
-	border: 1px solid var(--a-line);
-	border-radius: 8px;
-	overflow: hidden;
-}
-.seg button {
-	background: var(--a-surface);
-	color: var(--a-muted);
-	border: 0;
-	padding: 5px 9px;
-	cursor: pointer;
-}
-.seg button + button {
-	border-left: 1px solid var(--a-line);
-}
-.seg button[aria-pressed="true"] {
-	background: var(--a-text);
-	color: var(--a-bg);
-}
-.seg button:hover:not([aria-pressed="true"]),
-.iconbtn:hover {
-	color: var(--a-text);
-}
-.seg button:focus-visible {
-	outline: 2px solid var(--a-focus);
-	outline-offset: -2px;
-}
-.iconbtn {
-	background: var(--a-surface);
-	color: var(--a-muted);
-	border: 1px solid var(--a-line);
-	border-radius: 8px;
-	padding: 5px 7px;
-	cursor: pointer;
-}
-.iconbtn:focus-visible {
-	outline: 2px solid var(--a-focus);
-	outline-offset: 2px;
-}
-@media (prefers-reduced-motion: no-preference) {
-	.iconbtn[aria-busy="true"] .icon {
-		animation: aum-spin 0.8s linear infinite;
-	}
-	@keyframes aum-spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
 }
 .conn {
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
-	font-size: 12.5px;
+	font-size: 13px;
 	color: var(--a-muted);
 	white-space: nowrap;
 }
@@ -247,6 +189,98 @@ body {
 .conn-wait .dot {
 	background: var(--a-faint);
 }
+
+/* Theme switch (monitor, sun, moon) and the re-read button: 16 px icons with a label on hover
+   and keyboard focus. */
+.icon {
+	display: block;
+	width: 16px;
+	height: 16px;
+}
+.seg {
+	display: inline-flex;
+	margin: 0;
+	padding: 0;
+	min-inline-size: 0;
+	border: 1px solid var(--a-line);
+	border-radius: 8px;
+}
+.seg button,
+.iconbtn {
+	background: var(--a-surface);
+	color: var(--a-muted);
+	border: 0;
+	padding: 5px 9px;
+	cursor: pointer;
+}
+.seg button:first-child {
+	border-radius: 7px 0 0 7px;
+}
+.seg button:last-child {
+	border-radius: 0 7px 7px 0;
+}
+.seg button + button {
+	border-left: 1px solid var(--a-line);
+}
+.seg button[aria-pressed="true"] {
+	background: var(--a-text);
+	color: var(--a-bg);
+}
+.seg button:hover:not([aria-pressed="true"]),
+.iconbtn:hover {
+	color: var(--a-text);
+}
+.iconbtn {
+	border: 1px solid var(--a-line);
+	border-radius: 8px;
+	padding: 5px 7px;
+}
+.seg button:focus-visible,
+.iconbtn:focus-visible {
+	outline: 2px solid var(--a-focus);
+	outline-offset: 2px;
+	position: relative;
+	z-index: 1;
+}
+[data-label] {
+	position: relative;
+}
+[data-label]:hover::after,
+[data-label]:focus-visible::after {
+	content: attr(data-label);
+	position: absolute;
+	top: calc(100% + 8px);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 10;
+	padding: 4px 8px;
+	border-radius: 6px;
+	background: var(--a-tip);
+	color: var(--a-tip-text);
+	font: 400 12px / 16px var(--a-sans);
+	white-space: nowrap;
+	pointer-events: none;
+}
+/* The last control's label sits right-aligned, so it stays inside the page. */
+.head-tools > :last-child [data-label]:last-child:hover::after,
+.head-tools > :last-child [data-label]:last-child:focus-visible::after,
+.head-tools > [data-label]:last-child:hover::after,
+.head-tools > [data-label]:last-child:focus-visible::after {
+	left: auto;
+	right: 0;
+	transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.iconbtn[aria-busy="true"] .icon {
+		animation: aum-spin 0.8s linear infinite;
+	}
+	@keyframes aum-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+}
+
 .linkbtn,
 .details,
 .back {
@@ -263,7 +297,7 @@ body {
 }
 .details,
 .back {
-	font-size: 13px;
+	font-size: 14px;
 	font-weight: 550;
 }
 .details {
@@ -283,8 +317,8 @@ body {
 	border-radius: 4px;
 }
 .banner {
-	margin: 20px 32px 0;
-	padding: 9px 12px;
+	margin: 20px var(--gutter) 0;
+	padding: 10px 14px;
 	border: 1px solid var(--a-banner-line);
 	background: var(--a-banner);
 	border-radius: 8px;
@@ -297,27 +331,25 @@ body {
 	margin: 0;
 }
 
-/* Cards */
+/* Cards: Claude Code first, Codex second; side by side only when both still fit comfortably. */
 .cards {
 	display: grid;
-	gap: 24px;
-	padding: 24px 32px 40px;
+	gap: 16px;
+	padding: 24px var(--gutter) 40px;
+	align-items: start;
 }
-/* Two cards side by side only when each still gets the wide layout (about 410 px per card). */
 @container (min-width: 880px) {
 	.cards {
 		grid-template-columns: 1fr 1fr;
 	}
 }
-/* Each card is a container: its limits switch layout by the card's own width, not the window's. */
 .card {
-	container-type: inline-size;
 	background: var(--a-surface);
 	border: 1px solid var(--a-line);
-	border-radius: 14px;
-	padding: 28px 32px 24px;
+	border-radius: 12px;
+	padding: 22px 24px 18px;
 	display: grid;
-	gap: 28px;
+	gap: 8px;
 	min-width: 0;
 	margin: 0;
 }
@@ -325,15 +357,20 @@ body {
 .dimmed .card {
 	background: var(--a-bg);
 }
+/* Name, plan, Old data on the left; the capture time on the right, or on its own line below
+   the name when the row is too narrow. */
 .card-head {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	flex-wrap: wrap;
+	gap: 4px 8px;
 	min-width: 0;
 }
 .card-head h2 {
-	font-size: 16px;
-	font-weight: 650;
+	font-size: 19px;
+	line-height: 26px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
 	margin: 0;
 }
 .chip {
@@ -355,35 +392,55 @@ body {
 }
 .age {
 	margin-left: auto;
-	font-size: 12px;
+	font-size: 13px;
 	color: var(--a-muted);
 	white-space: nowrap;
 }
 
-/* Detail view limit: label + number, bar, reset time. */
-.win {
+/* A limit row:
+     5-hour limit  [Low remaining]        78% used
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     22% left                     Resets in 1h 25m
+   The same on the glance and in the detail view; one quiet divider between the two rows. */
+.lrows {
 	display: grid;
-	gap: 12px;
 }
-.win-top {
+.lrow {
+	display: grid;
+	padding: 16px 0;
+}
+.lrow + .lrow {
+	border-top: 1px solid var(--a-line);
+}
+.lrows .lrow:last-child {
+	padding-bottom: 8px;
+}
+.lrow-top {
 	display: flex;
 	align-items: baseline;
-	gap: 8px;
+	flex-wrap: wrap;
+	gap: 4px 10px;
 }
-.wl {
-	font-size: 13px;
-	color: var(--a-muted);
-	font-weight: 550;
+.lrow-label {
+	font-size: 15px;
+	font-weight: 600;
+	white-space: nowrap;
 }
 .badge {
+	align-self: center;
 	font-size: 12px;
 	line-height: 16px;
 	font-weight: 650;
-	padding: 1px 7px;
-	border-radius: 5px;
+	padding: 2px 8px;
+	border-radius: 6px;
 	color: var(--value);
-	box-shadow: inset 0 0 0 1.5px var(--fill);
+	background: color-mix(in srgb, var(--fill) 14%, transparent);
 	white-space: nowrap;
+}
+.badge-reset {
+	color: var(--a-muted);
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--a-muted);
 }
 .wv {
 	margin-left: auto;
@@ -394,22 +451,19 @@ body {
 .num {
 	font-size: 30px;
 	line-height: 1;
-	font-weight: 650;
+	font-weight: 700;
 	letter-spacing: -0.02em;
 	color: var(--value);
 }
-.wr {
-	font-size: 13px;
-	line-height: 18px;
+/* Muted, not faint: faint fell to 4.43:1 on a disconnected card (page colour). */
+.nodata {
+	font-size: 14px;
 	color: var(--a-muted);
 }
-.wr strong {
-	font-weight: 600;
-	color: var(--a-text);
-}
 .bar {
-	height: 8px;
-	border-radius: 4px;
+	height: 6px;
+	margin: 10px 0 8px;
+	border-radius: 3px;
 	background: var(--a-track);
 	position: relative;
 	overflow: hidden;
@@ -417,205 +471,26 @@ body {
 .bar > span {
 	position: absolute;
 	inset: 0 auto 0 0;
-	border-radius: 4px;
+	border-radius: 3px;
 	background: var(--fill);
 }
-.st-unavailable .bar {
+/* No data: an outlined track and no fill. */
+.bar-none {
 	background: transparent;
 	box-shadow: inset 0 0 0 1px var(--a-faint);
 }
-
-/* Limits on a card: the rings centred on top (272 px; 128 px on a card with under 360 px of
-   content: popover, phone), the two limits below in two columns that share their rows (label,
-   number, level word, reset), so the values line up even when only one limit has a level word. */
-.lv {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	justify-items: center;
-	gap: 28px;
-}
-.lgrid {
-	display: grid;
-	width: 100%;
-	max-width: 440px;
-	grid-template-columns: 1fr 1fr;
-	grid-template-rows: repeat(4, auto);
-	gap: 6px 32px;
-}
-.lgrid.no-badge {
-	grid-template-rows: repeat(3, auto);
-}
-.li {
-	display: grid;
-	grid-row: span 4;
-	grid-template-rows: subgrid;
-	grid-template-areas: "label" "value" "badge" "reset";
-	align-items: baseline;
-	justify-items: start;
-}
-.no-badge .li {
-	grid-row: span 3;
-	grid-template-areas: "label" "value" "reset";
-}
-/* Plain text with an inline key. */
-.li .label {
-	grid-area: label;
-	white-space: nowrap;
-	font-size: 14px;
-	font-weight: 550;
-	color: var(--a-muted);
-}
-.li .badge {
-	grid-area: badge;
-}
-.badge-reset {
-	color: var(--a-muted);
-	box-shadow: inset 0 0 0 1px var(--a-muted);
-}
-.li .wv {
-	grid-area: value;
-	margin-left: 0;
-}
-/* The big number takes its ring's colour (teal, violet, or the level's amber or red); old data
-   stays grey. */
-.li:not(.is-stale) .num {
-	color: var(--fill);
-}
-.li .wr {
-	grid-area: reset;
-	white-space: nowrap;
-}
-.ring-wrap {
-	position: relative;
-}
-.ring,
-.skel.skel-ring {
-	width: 272px;
-	height: 272px;
-	display: block;
-}
-.skel.skel-ring {
-	border-radius: 50%;
-}
-.skel-li {
-	display: grid;
-	gap: 6px;
-	grid-row: span 4;
-}
-.skel-value {
-	height: 22px;
-}
-.skel-reset {
-	height: 14px;
-	width: 60%;
-}
-.skel-bar {
-	height: 8px;
-}
-/* A ring's tooltip: its limit and % used, outlined in the ring's colour, below the pointer. */
-.ring-tip {
-	position: absolute;
-	z-index: 10;
-	transform: translate(-50%, 18px);
-	display: grid;
-	gap: 2px;
-	padding: 6px 10px;
-	border: 1.5px solid var(--fill);
-	border-radius: 8px;
-	background: var(--a-surface);
-	color: var(--a-text);
-	white-space: nowrap;
-	pointer-events: none;
-	box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
-}
-.ring-tip-label {
-	font-size: 12px;
-	color: var(--a-muted);
-}
-.ring-tip-value {
-	font-size: 14px;
-	font-weight: 650;
-}
-@container (max-width: 359px) {
-	.lv {
-		gap: 14px;
-	}
-	.ring,
-	.skel.skel-ring {
-		width: 128px;
-		height: 128px;
-	}
-	.lgrid {
-		max-width: none;
-		gap: 4px 12px;
-	}
-	.num {
-		font-size: 22px;
-	}
-}
-/* Popover: tighter padding. */
-.compact .apphead {
-	padding: 14px 16px 0;
-}
-.compact .banner {
-	margin: 12px 12px 0;
-}
-.compact .cards {
-	padding: 12px;
-	gap: 12px;
-}
-.compact .card {
-	padding: 16px 16px 12px;
-	gap: 18px;
-}
-.compact .detail {
-	padding: 14px 16px 20px;
-	gap: 22px;
-}
-.ring circle {
-	fill: none;
-	stroke-width: 9;
-}
-.ring .track {
-	stroke: var(--a-track);
-}
-/* An empty track (0% or reset) is the whole graphic, so it gets a thin edge. */
-.ring .edge {
-	stroke: var(--a-faint);
-	stroke-width: 0.75;
-}
-.ring .track-none {
-	stroke: var(--a-faint);
-	stroke-width: 1.5;
-	stroke-dasharray: 2 3;
-}
-/* Flat ends: round caps would add half the stroke width at each end, so a ring would show
-   more than the number says (about 5 points on the inner ring). */
-.ring .arc {
-	stroke: var(--fill);
-	transform: rotate(-90deg);
-	transform-origin: 50px 50px;
-}
-/* Legend: a tiny copy of the rings with this row's ring drawn, so it works in any colour. */
-.key {
-	display: inline-block;
-	width: 16px;
-	height: 16px;
-	margin-right: 8px;
-	vertical-align: -3px;
-}
-.key circle {
-	fill: none;
-	stroke: var(--a-faint);
-	stroke-width: 1.25;
-}
-.key .on {
-	stroke: var(--fill);
-	stroke-width: 2.5;
-}
-.nodata {
+.lrow-meta {
+	display: flex;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 2px 16px;
 	font-size: 13px;
-	color: var(--a-faint);
+	line-height: 18px;
+	color: var(--a-muted);
+}
+.lrow-meta .wr {
+	margin-left: auto;
+	text-align: right;
 }
 
 .card-foot {
@@ -624,6 +499,7 @@ body {
 	justify-content: space-between;
 	gap: 10px;
 	flex-wrap: wrap;
+	padding-top: 4px;
 }
 .hint {
 	font-size: 14px;
@@ -632,12 +508,12 @@ body {
 	margin: 0;
 }
 .slow-hint {
-	padding: 0 32px 32px;
+	padding: 0 var(--gutter) 32px;
 }
 .empty {
 	display: grid;
 	gap: 4px;
-	padding: 4px 0 2px;
+	padding: 8px 0 4px;
 }
 .empty b {
 	font-size: 15px;
@@ -649,9 +525,29 @@ body {
 	max-width: 46ch;
 }
 
+/* Connecting: placeholders in the same footprint as the rows. */
 .skel {
 	background: var(--a-skel);
 	border-radius: 6px;
+}
+.skel-row .lrow-top {
+	justify-content: space-between;
+}
+.skel-label {
+	height: 18px;
+	width: 40%;
+}
+.skel-value {
+	height: 30px;
+	width: 22%;
+}
+.skel-bar {
+	height: 6px;
+	margin: 10px 0 8px;
+}
+.skel-reset {
+	height: 14px;
+	width: 55%;
 }
 @media (prefers-reduced-motion: no-preference) {
 	.skel {
@@ -674,8 +570,8 @@ body {
 	}
 }
 
-/* Tooltips: the exact time behind a relative one, on hover and keyboard focus, below the text
-   so they don't cover the number above it. */
+/* Tooltips: the exact value behind a relative or compact one, on hover and keyboard focus,
+   below the text so they don't cover the number above it. */
 .tip {
 	position: relative;
 }
@@ -703,9 +599,9 @@ body {
 
 /* Detail view */
 .detail {
-	padding: 28px 32px 48px;
+	padding: 28px var(--gutter) 48px;
 	display: grid;
-	gap: 36px;
+	gap: 32px;
 }
 .detail-top {
 	display: grid;
@@ -715,15 +611,14 @@ body {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: 12px;
 }
-.detail-nav .back {
-	font-size: 12.5px;
-}
 .detail-title {
-	font-size: 18px;
-	font-weight: 650;
-	letter-spacing: -0.01em;
+	font-size: 26px;
+	line-height: 32px;
+	font-weight: 700;
+	letter-spacing: -0.015em;
 	margin: 0;
 }
 .section-label {
@@ -732,7 +627,7 @@ body {
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
 	color: var(--a-muted);
-	margin: 0 0 14px;
+	margin: 0 0 12px;
 	font-weight: 600;
 }
 .lims {
@@ -748,16 +643,20 @@ body {
 	background: var(--a-surface);
 	border: 1px solid var(--a-line);
 	border-radius: 12px;
-	padding: 20px 22px;
+	padding: 4px 20px 6px;
+}
+.lim .lrow {
+	padding: 14px 0 12px;
 }
 dl.facts {
 	display: grid;
 	grid-template-columns: max-content 1fr;
-	gap: 12px 28px;
+	gap: 10px 24px;
 	margin: 0;
 	font-size: 14px;
 	line-height: 20px;
 }
+/* About 60 characters per line. */
 dl.facts .from {
 	max-width: 62ch;
 }
@@ -786,11 +685,11 @@ dl.facts dd {
 	text-align: right;
 	font-weight: 500;
 	color: var(--a-muted);
-	padding: 4px 0 10px 16px;
+	padding: 4px 0 8px 16px;
 }
 .tok td {
 	text-align: right;
-	padding: 10px 0 10px 16px;
+	padding: 9px 0 9px 16px;
 	border-top: 1px solid var(--a-line);
 }
 .tok .model {
@@ -808,27 +707,50 @@ dl.facts dd {
 	margin-top: 4px;
 }
 
-/* Small screens (phone): keep the space, but less of it at the sides. */
+/* Small screens (phone, popover): the same rows, less space at the sides. */
 @container (max-width: 520px) {
+	/* On the children: a container query can't restyle the container (.app) itself. */
+	.apphead,
+	.banner,
+	.cards,
+	.slow-hint,
+	.detail {
+		--gutter: 16px;
+	}
 	.apphead {
-		padding: 20px 16px 0;
+		padding-top: 20px;
 	}
-	.banner {
-		margin: 16px 16px 0;
-	}
-	.cards {
-		padding: 16px 16px 28px;
-		gap: 16px;
+	.apphead h1,
+	.detail-title {
+		font-size: 22px;
+		line-height: 28px;
 	}
 	.card {
-		padding: 22px 20px 18px;
-		gap: 22px;
+		padding: 18px 18px 14px;
 	}
-	.slow-hint {
-		padding: 0 16px 24px;
+	.num {
+		font-size: 28px;
 	}
 	.detail {
-		padding: 20px 16px 32px;
-		gap: 28px;
+		padding-top: 20px;
+		gap: 26px;
 	}
+}
+/* Popover: tighter still. */
+.compact .apphead,
+.compact .banner,
+.compact .cards,
+.compact .slow-hint,
+.compact .detail {
+	--gutter: 12px;
+}
+.compact .apphead {
+	padding-top: 14px;
+}
+.compact .card {
+	padding: 14px 16px 12px;
+}
+.compact .detail {
+	padding-top: 14px;
+	gap: 22px;
 }

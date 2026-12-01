@@ -121,22 +121,33 @@ function parseUsage(
 
 const COUNT_KEYS = ["input", "output", "cacheWrite", "cacheRead"] as const;
 
+/** More models than any real week: the table would be unreadable anyway. */
+export const MAX_TOKEN_ROWS = 100;
+
+/**
+ * The most one count may be: low enough that a row's sum and the table's
+ * total stay exact integers (100 rows × 3 counts × 1e13 < 2^53).
+ */
+export const MAX_TOKEN_COUNT = 1e13;
+
 function parseCounts(value: unknown): TokenCounts | null {
 	if (!isObject(value)) return null;
 	for (const key of COUNT_KEYS) {
 		const n = value[key];
-		if (!Number.isSafeInteger(n) || (n as number) < 0) return null;
+		if (!Number.isInteger(n) || (n as number) < 0) return null;
+		if ((n as number) > MAX_TOKEN_COUNT) return null;
 	}
 	return value as unknown as TokenCounts;
 }
 
 /**
  * A tool's tokens by model as table rows, or `undefined` unless every row is
- * well formed: a model name that can be shown, appearing once, and counts
- * where today is part of the week.
+ * well formed: at most {@link MAX_TOKEN_ROWS} rows, a model name that can be
+ * shown, appearing once, and counts up to {@link MAX_TOKEN_COUNT} where today
+ * is part of the week.
  */
 function parseTokens(value: unknown): TokenRow[] | undefined {
-	if (!Array.isArray(value)) return undefined;
+	if (!Array.isArray(value) || value.length > MAX_TOKEN_ROWS) return undefined;
 	const rows: TokenRow[] = [];
 	const models = new Set<string>();
 	for (const item of value) {

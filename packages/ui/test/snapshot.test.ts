@@ -278,6 +278,15 @@ describe("parseUsageMessage tokens", () => {
 		});
 	});
 
+	it("accepts 100 models with counts of 1e13, and their sums stay exact", () => {
+		const big = counts(1e13, 1e13, 1e13, 1e13);
+		const rows = Array.from({ length: 100 }, (_, i) => row(`m${i}`, big, big));
+		const parsed = parseUsageMessage(withTokens(rows));
+		const week = parsed?.tokens?.claude?.reduce((sum, r) => sum + r.week, 0);
+		expect(week).toBe(3e15);
+		expect(Number.isSafeInteger(week)).toBe(true);
+	});
+
 	it("has no tokens when the server sends none or null", () => {
 		expect(
 			parseUsageMessage(JSON.stringify(message()))?.tokens,
@@ -306,6 +315,11 @@ describe("parseUsageMessage tokens", () => {
 			[row("m", counts(1), { ...counts(1), output: "2" })],
 		],
 		["an unsafe integer", [row("m", counts(1), counts(2 ** 53))]],
+		["a count above 1e13", [row("m", counts(1), counts(1e13 + 1))]],
+		[
+			"more than 100 models",
+			Array.from({ length: 101 }, (_, i) => row(`m${i}`, counts(1), counts(1))),
+		],
 		[
 			"today larger than the week",
 			[row("m", counts(0, 0, 0, 5), counts(1, 1, 1, 1))],

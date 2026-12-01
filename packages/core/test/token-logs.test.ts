@@ -401,7 +401,7 @@ describe("codexTokenEntries with usage records", () => {
 		// core/src/session/mod.rs, ForkPersistence::Copied, rust-v0.172.0).
 		const now = "2026-12-01T18:00:00.000Z";
 		const text = [
-			sessionMeta(SESSION),
+			sessionMeta(SESSION, { forked_from_id: PARENT }),
 			sessionMeta(PARENT),
 			turnContext("gpt-6.2-sol"),
 			record("resp_p1", REPLY_1, PARENT, now),
@@ -544,5 +544,32 @@ describe("codexTokenEntries: forks, upgrades and ownership", () => {
 			claudeLine({}, { id: "a" }, { requestId: "b|c" }),
 		);
 		expect(c?.key).not.toBe(d?.key);
+	});
+});
+
+describe("codexTokenEntries: ownership edge cases", () => {
+	const outputs = (text: string) =>
+		codexTokenEntries(text, newCodexTokenState()).map((e) => e.counts.output);
+
+	it("switches to records only on a record of its own thread", () => {
+		const text = [
+			sessionMeta(SESSION),
+			record("resp_x", REPLY_1, PARENT),
+			tokenCount(REPLY_2, TOTAL_2),
+		].join("\n");
+		expect(outputs(text)).toEqual([20]);
+	});
+
+	it("never lets a later header own the file, even after a malformed first one", () => {
+		const text = [
+			JSON.stringify({
+				timestamp: AT,
+				type: "session_meta",
+				payload: "broken",
+			}),
+			sessionMeta(PARENT),
+			record("resp_p1", REPLY_1, PARENT),
+		].join("\n");
+		expect(outputs(text)).toEqual([]);
 	});
 });

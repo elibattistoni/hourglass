@@ -163,7 +163,7 @@ export interface CodexTokenState {
 	/** The model of the current turn, from the last `turn_context`; `null` if unknown. */
 	model: string | null;
 	/**
-	 * Whether the file has had a well-formed `token_usage_record`. From then
+	 * Whether the file has had a well-formed record of its own thread. From then
 	 * on records are the source and `token_count` events are ignored; older
 	 * logs have only the events.
 	 */
@@ -287,11 +287,13 @@ export function codexTokenEntries(
 		const event = parseJson(line);
 		if (event === null) continue;
 		if (event.type === "session_meta") {
-			// Only the first: a fork's copied history can hold the parent's.
-			if (!state.sawMeta && isObject(event.payload)) {
+			// Only the first, even if malformed: a fork's copied history can
+			// hold the parent's, which must never become the owner.
+			if (!state.sawMeta) {
 				state.sawMeta = true;
-				state.sessionId = idOf(event.payload.id);
-				const parent = event.payload.forked_from_id;
+				const payload = isObject(event.payload) ? event.payload : {};
+				state.sessionId = idOf(payload.id);
+				const parent = payload.forked_from_id;
 				state.isFork = parent !== undefined && parent !== null;
 			}
 		} else if (event.type === "turn_context") {
@@ -302,9 +304,8 @@ export function codexTokenEntries(
 			}
 		} else if (event.type === "token_usage_record") {
 			const record = parseRecord(event);
-			if (record === null) continue;
+			if (record === null || record.thread !== state.sessionId) continue;
 			state.hasRecords = true;
-			if (record.thread !== state.sessionId) continue;
 			entries.push({
 				at: record.at,
 				model: state.model ?? UNKNOWN_MODEL,

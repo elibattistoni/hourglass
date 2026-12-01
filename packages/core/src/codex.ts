@@ -8,7 +8,6 @@
  * unexpected is skipped. Only numbers, timestamps and the plan name are
  * extracted: the logs also hold prompts and code, which are never kept.
  */
-import type { FileSource } from "./files.js";
 import {
 	isFiniteNumber,
 	isObject,
@@ -16,6 +15,7 @@ import {
 	type Json,
 	trimSlash,
 } from "./guards.js";
+import { type LogSource, LogTail } from "./log-tail.js";
 import {
 	CLOCK_SKEW_TOLERANCE_SECONDS,
 	type NormalizeOptions,
@@ -26,6 +26,7 @@ import {
 	type UnavailableReason,
 	type WindowKind,
 } from "./model.js";
+import { codexLogDirs } from "./token-logs.js";
 
 /** `$CODEX_HOME` if set, else `~/.codex`. */
 export function codexHomeFrom(
@@ -42,9 +43,6 @@ const WINDOW_BY_MINUTES: Readonly<Record<number, WindowKind>> = {
 	300: "fiveHour",
 	10080: "weekly",
 };
-
-/** Folders under `$CODEX_HOME` that hold session logs. */
-const LOG_DIRS = ["sessions", "archived_sessions"] as const;
 
 /** A plan name is shown to the user, so accept only a short identifier. */
 const PLAN_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
@@ -122,6 +120,33 @@ export function parseCodexQuotaLine(line: string): QuotaReading | null {
 	return { capturedAt: millis / 1000, plan, windows };
 }
 
+/** What one log has said so far, for a cutoff time. */
+interface QuotaLogState {
+	/** The newest reading dated at or before the cutoff. */
+	latest: QuotaReading | null;
+	/** Some reading was dated after the cutoff and left out. */
+	ahead: boolean;
+}
+
+function foldReadings(
+	text: string,
+	notAfter: number,
+	state: QuotaLogState,
+): void {
+	for (const line of text.split("\n")) {
+		const reading = parseCodexQuotaLine(line);
+		if (reading === null) continue;
+		if (reading.capturedAt > notAfter) {
+			state.ahead = true;
+		} else if (
+			state.latest === null ||
+			reading.capturedAt > state.latest.capturedAt
+		) {
+			state.latest = reading;
+		}
+	}
+}
+
 /**
  * The newest reading in one log's text, by the entries' own timestamps,
  * ignoring entries dated after `notAfter` (Unix seconds).
@@ -130,76 +155,76 @@ export function latestInLog(
 	text: string,
 	notAfter = Number.POSITIVE_INFINITY,
 ): QuotaReading | null {
-	let latest: QuotaReading | null = null;
-	for (const line of text.split("\n")) {
-		const reading = parseCodexQuotaLine(line);
-		if (
-			reading !== null &&
-			reading.capturedAt <= notAfter &&
-			(latest === null || reading.capturedAt > latest.capturedAt)
-		) {
-			latest = reading;
-		}
-	}
-	return latest;
+	const state: QuotaLogState = { latest: null, ahead: false };
+	foldReadings(text, notAfter, state);
+	return state.latest;
 }
 
 /**
- * The newest quota reading across all session logs, active and archived.
- * Entries are compared by their own timestamps, never by file modification
- * time: with two sessions open, the most recently written file can hold the
- * older numbers. Entries dated more than {@link CLOCK_SKEW_TOLERANCE_SECONDS}
- * after `now` are ignored.
+ * Reads the newest quota reading across all session logs, active and
+ * archived, keeping each log's newest reading between calls: an unchanged log
+ * is not read again, and a grown one only from where the last call stopped
+ * (see {@link LogTail}). Create it once and reuse it.
  */
-export async function readLatestCodexQuota(
-	files: FileSource,
-	codexHome: string,
-	now: number,
-): Promise<QuotaReading | UnavailableReason> {
-	const home = trimSlash(codexHome);
-	const listed = await Promise.all(
-		LOG_DIRS.map((dir) => files.listFiles(`${home}/${dir}`)),
-	);
-	const paths = [...new Set(listed.flat())]
-		.filter((path) => path.endsWith(".jsonl"))
-		.sort();
-	if (paths.length === 0) return "no-source";
+export class CodexQuotaReader {
+	private readonly tail: LogTail<QuotaLogState>;
 
-	const notAfter = now + CLOCK_SKEW_TOLERANCE_SECONDS;
-
-	let latest: QuotaReading | null = null;
-	for (const path of paths) {
-		let text: string;
-		try {
-			text = await files.readText(path);
-		} catch {
-			// Deleted or archived between listing and reading. An archived log's
-			// new path may be missing from this listing; the next call finds it,
-			// so a rescan isn't worth the extra code.
-			continue;
-		}
-		const reading = latestInLog(text, notAfter);
-		if (
-			reading !== null &&
-			(latest === null || reading.capturedAt > latest.capturedAt)
-		) {
-			latest = reading;
-		}
+	constructor(files: LogSource) {
+		// An unreadable log is left out: the others still give the newest reading.
+		this.tail = new LogTail(
+			files,
+			() => ({ latest: null, ahead: false }),
+			"skip",
+		);
 	}
-	return latest ?? "no-quota-data";
+
+	/**
+	 * The newest reading at time `now` (Unix seconds). Entries are compared
+	 * by their own timestamps, never by file modification time: with two
+	 * sessions open, the most recently written file can hold the older
+	 * numbers. Entries dated more than {@link CLOCK_SKEW_TOLERANCE_SECONDS}
+	 * after `now` are ignored.
+	 */
+	read(
+		codexHome: string,
+		now: number,
+	): Promise<QuotaReading | UnavailableReason> {
+		const notAfter = now + CLOCK_SKEW_TOLERANCE_SECONDS;
+		return this.tail.update(
+			codexLogDirs(codexHome),
+			{
+				parse: (text, state) => foldReadings(text, notAfter, state),
+				// A log's state holds only its newest reading for the cutoff it was
+				// read with. If a reading was too new then, it may count now; if the
+				// clock went back, the kept one may be too new now and an older one
+				// should count. Either way: read that log again from the start.
+				restart: (state) =>
+					state.ahead ||
+					(state.latest !== null && state.latest.capturedAt > notAfter),
+			},
+			({ states, listed }) => {
+				if (listed === 0) return "no-source";
+				let latest: QuotaReading | null = null;
+				for (const { latest: reading } of states) {
+					if (
+						reading !== null &&
+						(latest === null || reading.capturedAt > latest.capturedAt)
+					) {
+						latest = reading;
+					}
+				}
+				return latest ?? "no-quota-data";
+			},
+		);
+	}
 }
 
 /** Codex usage in the normalized model at time `now` (Unix seconds). */
 export async function readCodexUsage(
-	files: FileSource,
+	reader: CodexQuotaReader,
 	codexHome: string,
 	now: number,
 	options: NormalizeOptions = {},
 ): Promise<ToolUsage> {
-	return toToolUsage(
-		"codex",
-		await readLatestCodexQuota(files, codexHome, now),
-		now,
-		options,
-	);
+	return toToolUsage("codex", await reader.read(codexHome, now), now, options);
 }

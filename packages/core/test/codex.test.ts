@@ -12,12 +12,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	CodexQuotaReader,
 	codexHomeFrom,
-	type FileSource,
+	type LogSource,
 	latestInLog,
 	parseCodexQuotaLine,
+	type QuotaReading,
 	readCodexUsage,
-	readLatestCodexQuota,
+	type UnavailableReason,
 } from "../src/index.js";
 import { nodeFiles } from "../src/node.js";
 
@@ -28,12 +30,12 @@ const T_12_00 = Date.parse("2026-11-30T12:00:00Z") / 1000;
 const FIVE_HOUR_RESET = 1796050800; // 2026-11-30T15:00:00Z
 const WEEKLY_RESET = 1796374800; // 2026-12-04T09:00:00Z
 
-/** A token_count line with optional overrides of the event and rate_limits. */
+/** A token_count line, with its line break, with optional overrides of the event and rate_limits. */
 function line(
 	limits: Record<string, unknown> = {},
 	event: Record<string, unknown> = {},
 ): string {
-	return JSON.stringify({
+	return `${JSON.stringify({
 		timestamp: "2026-11-30T12:00:00.000Z",
 		type: "event_msg",
 		...event,
@@ -56,20 +58,76 @@ function line(
 				...limits,
 			},
 		},
-	});
+	})}\n`;
 }
 
-function memoryFiles(files: Record<string, string>): FileSource {
+interface MemoryLogs extends LogSource {
+	/** Replaces a file's content with another file's (new identity), like a rename over it. */
+	replace(path: string, text: string): void;
+	/** Appends to a file, keeping its identity. */
+	append(path: string, text: string): void;
+	remove(path: string): void;
+	/** Every `readLines` call: path and offset. */
+	reads: { path: string; offset: number }[];
+}
+
+/** An in-memory {@link LogSource}; `mtimeMs` counts writes. */
+function memoryFiles(initial: Record<string, string>): MemoryLogs {
+	const files = new Map<
+		string,
+		{ text: string; mtimeMs: number; id: string }
+	>();
+	let writes = 0;
+	let ids = 0;
+	const write = (path: string, text: string, id = `f${++ids}`) => {
+		files.set(path, { text, mtimeMs: ++writes, id });
+	};
+	for (const [path, text] of Object.entries(initial)) write(path, text);
+	const get = (path: string) => {
+		const file = files.get(path);
+		if (file === undefined) {
+			throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+		}
+		const bytes = Buffer.from(file.text);
+		return { ...file, bytes, size: bytes.length };
+	};
+	const reads: { path: string; offset: number }[] = [];
 	return {
+		reads,
+		replace: (path, text) => write(path, text),
+		append(path, text) {
+			const file = get(path);
+			write(path, file.text + text, file.id);
+		},
+		remove: (path) => files.delete(path),
 		async listFiles(dir) {
-			return Object.keys(files).filter((path) => path.startsWith(`${dir}/`));
+			return [...files.keys()].filter((path) => path.startsWith(`${dir}/`));
 		},
 		async readText(path) {
-			const text = files[path];
-			if (text === undefined) throw new Error(`ENOENT: ${path}`);
-			return text;
+			return get(path).text;
+		},
+		async stat(path) {
+			const { size, mtimeMs, id } = get(path);
+			return { size, mtimeMs, id };
+		},
+		async readLines(path, offset, maxBytes) {
+			reads.push({ path, offset });
+			const { bytes, size, mtimeMs, id } = get(path);
+			const chunk = bytes.subarray(offset, offset + maxBytes);
+			const end = offset + chunk.lastIndexOf(0x0a) + 1;
+			const text = bytes.subarray(offset, end).toString("utf8");
+			return { text, end, size, mtimeMs, id };
 		},
 	};
+}
+
+/** One read with a new reader, like the first refresh after the server starts. */
+function readQuota(
+	files: LogSource,
+	codexHome: string,
+	now: number,
+): Promise<QuotaReading | UnavailableReason> {
+	return new CodexQuotaReader(files).read(codexHome, now);
 }
 
 describe("parseCodexQuotaLine", () => {
@@ -98,7 +156,9 @@ describe("parseCodexQuotaLine", () => {
 		["other limit id", line({ limit_id: "other-model" })],
 		[
 			"rate_limits null",
-			line().replace(/"rate_limits":\{.*\}\}\}$/, '"rate_limits":null}}'),
+			line()
+				.trimEnd()
+				.replace(/"rate_limits":\{.*\}\}\}$/, '"rate_limits":null}}'),
 		],
 		[
 			"no usable window",
@@ -249,19 +309,19 @@ describe("readLatestCodexQuota", () => {
 	const NOW = T_12_00 + 60;
 
 	it("reports no-source when there are no session logs", async () => {
-		expect(
-			await readLatestCodexQuota(memoryFiles({}), "/home/x/.codex", NOW),
-		).toBe("no-source");
+		expect(await readQuota(memoryFiles({}), "/home/x/.codex", NOW)).toBe(
+			"no-source",
+		);
 	});
 
 	it("reports no-quota-data when logs exist but hold no quota entry", async () => {
 		const files = memoryFiles({
 			"/c/sessions/a.jsonl": '{"type":"session_meta"}\n',
 		});
-		expect(await readLatestCodexQuota(files, "/c", NOW)).toBe("no-quota-data");
+		expect(await readQuota(files, "/c", NOW)).toBe("no-quota-data");
 	});
 
-	it("skips a file that cannot be read", async () => {
+	it("skips a file that disappears after listing", async () => {
 		const files = memoryFiles({ "/c/sessions/b.jsonl": line() });
 		const listing = {
 			...files,
@@ -270,8 +330,27 @@ describe("readLatestCodexQuota", () => {
 					? ["/c/sessions/a.jsonl", "/c/sessions/b.jsonl"]
 					: [],
 		};
-		const reading = await readLatestCodexQuota(listing, "/c/", NOW);
+		const reading = await readQuota(listing, "/c/", NOW);
 		expect(reading).toMatchObject({ capturedAt: T_12_00 });
+	});
+
+	it("skips a file that can't be read, instead of failing", async () => {
+		const files = memoryFiles({
+			"/c/sessions/a.jsonl": line({}, { timestamp: "2026-11-30T12:00:30Z" }),
+			"/c/sessions/b.jsonl": line(),
+		});
+		const source: LogSource = {
+			...files,
+			readLines: async (path, offset, max) => {
+				if (path.endsWith("a.jsonl")) {
+					throw Object.assign(new Error("I/O error"), { code: "EIO" });
+				}
+				return files.readLines(path, offset, max);
+			},
+		};
+		expect(await readQuota(source, "/c", NOW)).toMatchObject({
+			capturedAt: T_12_00,
+		});
 	});
 
 	it("compares entries across files by their own timestamps", async () => {
@@ -284,7 +363,7 @@ describe("readLatestCodexQuota", () => {
 				primary: { used_percent: 2, window_minutes: 300 },
 			}),
 		});
-		const reading = await readLatestCodexQuota(files, "/c", NOW);
+		const reading = await readQuota(files, "/c", NOW);
 		expect(
 			typeof reading === "object" && reading.windows.fiveHour?.usedPercent,
 		).toBe(2);
@@ -300,7 +379,7 @@ describe("readLatestCodexQuota", () => {
 				primary: { used_percent: 2, window_minutes: 300 },
 			}),
 		});
-		const reading = await readLatestCodexQuota(files, "/c", NOW);
+		const reading = await readQuota(files, "/c", NOW);
 		expect(
 			typeof reading === "object" && reading.windows.fiveHour?.usedPercent,
 		).toBe(2);
@@ -308,7 +387,7 @@ describe("readLatestCodexQuota", () => {
 
 	it("finds data when every session is archived", async () => {
 		const files = memoryFiles({ "/c/archived_sessions/a.jsonl": line() });
-		expect(await readLatestCodexQuota(files, "/c", NOW)).toMatchObject({
+		expect(await readQuota(files, "/c", NOW)).toMatchObject({
 			capturedAt: T_12_00,
 		});
 	});
@@ -327,7 +406,7 @@ describe("readLatestCodexQuota", () => {
 				primary: { used_percent: 2, window_minutes: 300 },
 			}),
 		});
-		const reading = await readLatestCodexQuota(files, "/c", NOW);
+		const reading = await readQuota(files, "/c", NOW);
 		expect(
 			typeof reading === "object" && reading.windows.fiveHour?.usedPercent,
 		).toBe(2);
@@ -337,7 +416,7 @@ describe("readLatestCodexQuota", () => {
 		const files = memoryFiles({
 			"/c/sessions/a.jsonl": line({}, { timestamp: ahead(300) }),
 		});
-		expect(await readLatestCodexQuota(files, "/c", NOW)).toMatchObject({
+		expect(await readQuota(files, "/c", NOW)).toMatchObject({
 			capturedAt: NOW + 300,
 		});
 	});
@@ -347,20 +426,106 @@ describe("readLatestCodexQuota", () => {
 			"/c/sessions/a.jsonl": line({}, { timestamp: ahead(301) }),
 			"/c/archived_sessions/b.jsonl": line({}, { timestamp: ahead(3_600) }),
 		});
-		expect(await readLatestCodexQuota(files, "/c", NOW)).toBe("no-quota-data");
+		expect(await readQuota(files, "/c", NOW)).toBe("no-quota-data");
 	});
 
 	it("reads each path once even if a source lists it twice", async () => {
-		const reads: string[] = [];
-		const source: FileSource = {
+		const files = memoryFiles({ "/c/sessions/a.jsonl": line() });
+		const source: LogSource = {
+			...files,
 			listFiles: async () => ["/c/sessions/a.jsonl"],
-			readText: async (path) => {
-				reads.push(path);
-				return line();
-			},
 		};
-		await readLatestCodexQuota(source, "/c", NOW);
-		expect(reads).toEqual(["/c/sessions/a.jsonl"]);
+		await readQuota(source, "/c", NOW);
+		expect(files.reads.map((r) => r.path)).toEqual(["/c/sessions/a.jsonl"]);
+	});
+
+	it("leaves a last line without a line break for the next call", async () => {
+		const files = memoryFiles({
+			"/c/sessions/a.jsonl": line().trimEnd(),
+		});
+		expect(await readQuota(files, "/c", NOW)).toBe("no-quota-data");
+	});
+});
+
+describe("CodexQuotaReader between calls", () => {
+	const NOW = T_12_00 + 60;
+	const A = "/c/sessions/a.jsonl";
+	const B = "/c/sessions/b.jsonl";
+	/** A line at `seconds` after 12:00 with this 5-hour percentage. */
+	const at = (seconds: number, used = 10) =>
+		line(
+			{ primary: { used_percent: used, window_minutes: 300 } },
+			{ timestamp: new Date((T_12_00 + seconds) * 1000).toISOString() },
+		);
+	const fiveHour = (reading: QuotaReading | UnavailableReason) =>
+		typeof reading === "object" ? reading.windows.fiveHour?.usedPercent : null;
+
+	it("doesn't read an unchanged log again", async () => {
+		const files = memoryFiles({ [A]: at(0, 1), [B]: at(-60, 2) });
+		const reader = new CodexQuotaReader(files);
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(1);
+		files.reads.length = 0;
+		expect(fiveHour(await reader.read("/c", NOW + 30))).toBe(1);
+		expect(files.reads).toEqual([]);
+	});
+
+	it("reads a grown log only from where it stopped", async () => {
+		const files = memoryFiles({ [A]: at(-60, 1), [B]: at(0, 2) });
+		const reader = new CodexQuotaReader(files);
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(2);
+		const sizeBefore = (await files.stat(A)).size;
+		files.append(A, at(30, 3));
+		files.reads.length = 0;
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(3);
+		expect(files.reads).toEqual([{ path: A, offset: sizeBefore }]);
+	});
+
+	it("keeps a log's newest reading when new lines are older", async () => {
+		const files = memoryFiles({ [A]: at(0, 1) });
+		const reader = new CodexQuotaReader(files);
+		await reader.read("/c", NOW);
+		files.append(A, at(-30, 2));
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(1);
+	});
+
+	it("forgets a replaced log's readings", async () => {
+		const files = memoryFiles({ [A]: at(0, 1), [B]: at(-60, 2) });
+		const reader = new CodexQuotaReader(files);
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(1);
+		// Same size, new content: e.g. moved over by another file.
+		files.replace(A, at(-90, 3));
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(2);
+	});
+
+	it("forgets a deleted log's readings", async () => {
+		const files = memoryFiles({ [A]: at(0, 1), [B]: at(-60, 2) });
+		const reader = new CodexQuotaReader(files);
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(1);
+		files.remove(A);
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(2);
+	});
+
+	it("counts a reading left out as too new once the time reaches it", async () => {
+		// 400 s after 12:00 is past the cutoff at NOW (12:01 + 300 s), not at NOW + 200.
+		const files = memoryFiles({ [A]: at(0, 1) + at(400, 2) });
+		const reader = new CodexQuotaReader(files);
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(1);
+		expect(fiveHour(await reader.read("/c", NOW + 200))).toBe(2);
+	});
+
+	it("drops a kept reading that is too new after the clock goes back", async () => {
+		const files = memoryFiles({ [A]: at(-3_600, 1) + at(0, 2) });
+		const reader = new CodexQuotaReader(files);
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(2);
+		expect(fiveHour(await reader.read("/c", T_12_00 - 1_800))).toBe(1);
+	});
+
+	it("reports no-source once every log is gone", async () => {
+		const files = memoryFiles({ [A]: at(0) });
+		const reader = new CodexQuotaReader(files);
+		await reader.read("/c", NOW);
+		files.remove(A);
+		expect(await reader.read("/c", NOW)).toBe("no-source");
 	});
 });
 
@@ -390,7 +555,11 @@ describe("Codex usage from synthetic session logs on disk", () => {
 			new Date("2026-11-30T20:00:00Z"),
 		);
 
-		const usage = await readCodexUsage(nodeFiles, home, T_12_00 + 60);
+		const usage = await readCodexUsage(
+			new CodexQuotaReader(nodeFiles),
+			home,
+			T_12_00 + 60,
+		);
 
 		expect(usage).toEqual({
 			tool: "codex",
@@ -428,7 +597,11 @@ describe("Codex usage from synthetic session logs on disk", () => {
 			new Date("2026-11-30T20:00:00Z"),
 		);
 
-		const usage = await readCodexUsage(nodeFiles, home, T_12_00 + 60);
+		const usage = await readCodexUsage(
+			new CodexQuotaReader(nodeFiles),
+			home,
+			T_12_00 + 60,
+		);
 		expect(usage).toMatchObject({ capturedAt: T_12_00 });
 	});
 
@@ -441,7 +614,11 @@ describe("Codex usage from synthetic session logs on disk", () => {
 			);
 			await writeFile(join(outside, "x.jsonl"), log);
 			await symlink(outside, join(home, "archived_sessions"));
-			const usage = await readCodexUsage(nodeFiles, home, T_12_00 + 3_600);
+			const usage = await readCodexUsage(
+				new CodexQuotaReader(nodeFiles),
+				home,
+				T_12_00 + 3_600,
+			);
 			expect(usage).toMatchObject({ capturedAt: T_12_00 });
 		} finally {
 			await rm(outside, { recursive: true, force: true });
@@ -449,7 +626,11 @@ describe("Codex usage from synthetic session logs on disk", () => {
 	});
 
 	it("never carries conversation text into the result", async () => {
-		const usage = await readCodexUsage(nodeFiles, home, T_12_00);
+		const usage = await readCodexUsage(
+			new CodexQuotaReader(nodeFiles),
+			home,
+			T_12_00,
+		);
 		expect(JSON.stringify(usage)).not.toMatch(/SYNTHETIC-|synthetic/);
 	});
 
@@ -469,9 +650,7 @@ describe("Codex usage from synthetic session logs on disk", () => {
 				join(outside, "x.jsonl"),
 				join(home, LOG_DIR, "link.jsonl"),
 			);
-			expect(await readLatestCodexQuota(nodeFiles, home, T_12_00)).toBe(
-				"no-source",
-			);
+			expect(await readQuota(nodeFiles, home, T_12_00)).toBe("no-source");
 		} finally {
 			await rm(outside, { recursive: true, force: true });
 		}
@@ -479,7 +658,7 @@ describe("Codex usage from synthetic session logs on disk", () => {
 
 	it("reports no-source when the Codex folder does not exist", async () => {
 		const usage = await readCodexUsage(
-			nodeFiles,
+			new CodexQuotaReader(nodeFiles),
 			join(home, "missing"),
 			T_12_00,
 		);
@@ -492,7 +671,11 @@ describe("Codex usage from synthetic session logs on disk", () => {
 
 	it("uses the older entry's numbers only if nothing newer exists", async () => {
 		await rm(join(home, LOG_DIR, "rollout-b-newer.jsonl"));
-		const usage = await readCodexUsage(nodeFiles, home, T_10_00);
+		const usage = await readCodexUsage(
+			new CodexQuotaReader(nodeFiles),
+			home,
+			T_10_00,
+		);
 		expect(usage.state === "ok" && usage.windows.fiveHour.usedPercent).toBe(20);
 	});
 });

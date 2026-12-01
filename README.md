@@ -166,17 +166,43 @@ estimates.
   on 1 Dec 2026 (Claude: 470M of 477M; Codex: 39M of 41M). Core keeps all four counts (`TokenCounts`), so the rule can
   change in one place.
 - **Claude Code** writes each reply once per content block (2–3 identical lines). Entries with the
-  same `message.id` + `requestId` count once, with the highest value of each count.
+  same `message.id` + `requestId` count once, at the earliest copy's time, with the highest value
+  of each count; the day and week limits apply after that, so the copies' order doesn't matter.
   `<synthetic>` and other names that aren't a short identifier are skipped.
 - **Codex** counts cached input inside `input_tokens`; core splits it out to match Claude's counts.
-  The model comes from the last `turn_context` before an event (`unknown` before the first, or when
-  its name can't be shown). Codex sometimes writes the same `token_count` event twice (6 of 538 in
-  real logs): an event whose `total_token_usage` equals the previous one in the file is skipped.
+  The model comes from the last `turn_context` before a reply (`unknown` before the first, or when
+  its name can't be shown). codex-cli 0.172.0 writes a `token_usage_record` per reply (`usage`,
+  `response_id`, `thread_id`); these are the source, keyed by `response_id`. In real logs they
+  match the `token_count` events exactly (571 replies, same output total).
+- **Codex forks:** a forked session's file gets the parent's history again, token records
+  included, with new timestamps (codex-rs `core/src/session/mod.rs`, `ForkPersistence::Copied`,
+  rust-v0.172.0). Without care that usage would count twice, under "Today". Only records whose
+  `thread_id` is the file's own session (its first `session_meta`) count. The fixture is built from
+  the source, not a real fork.
+- **Older Codex logs** (no records) use `token_count` events: `last_token_usage` per reply, and an
+  event whose `total_token_usage` equals the previous one in the file is a repeat (6 of 538 in real
+  logs). A fork of such a session can still count the parent twice.
+- **Strict input:** timestamps must carry an offset (`Z` or `±hh:mm`), otherwise `Date.parse`
+  would guess local time; ids are printable ASCII up to 200 characters (kept only in memory, to spot
+  repeats); one reply's counts are at most 1 billion each; a Codex running total may be any safe
+  integer (it grows with every reply). The UI accepts at most 100 models and counts up to 1e13, so
+  its sums stay exact.
 - **Reading:** `TokenLogReader` keeps what it parsed between calls. A file not modified since Monday
   is skipped unread; an unchanged file isn't read again; a grown one is read from the end of the
-  last complete line (a line still being written waits); a file that got smaller is read from the
-  start. On the real logs (109 MB Claude, 26 MB Codex) the first read takes ~240 ms, later ones
-  3–10 ms. Calls run one at a time.
+  last complete line, in reads of at most 8 MB (a line still being written waits; a single line
+  over 8 MB, e.g. a huge tool output, is skipped). A file that got smaller, or another file moved
+  to the same path (new device/inode, also checked on the read itself), is read from the start.
+  Entries up to an hour before Monday are kept so a reply's copies across Monday 00:00 still merge.
+  On the real logs (109 MB Claude, 26 MB Codex) the first read takes ~230 ms, later ones 1–3 ms.
+  Calls run one at a time.
+- **Read errors:** a file that disappears (deleted, or archived since listing) is skipped; any
+  other error (e.g. no permission) fails the read, so the server sends `tokens: null` and the table
+  says the counts couldn't be read, instead of showing incomplete totals as complete.
+- **Accepted limits:** a log's modification time is trusted as an upper bound for the times inside
+  it, so a log restored from a backup with an old date, or a clock jump just before Monday, can be
+  left out. Like the quota readers, the reader doesn't defend against a folder inside the log
+  folders being swapped for a link between listing and reading: that needs write access to your
+  own home folder.
 - **The server doesn't watch `~/.claude/projects`:** Claude Code writes to it several times a
   second while replying, and every update re-reads all Codex logs for the quota. Token counts
   refresh with the status-line snapshot (after each Claude Code reply), Codex log changes and the

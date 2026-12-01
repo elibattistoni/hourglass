@@ -22,7 +22,11 @@ import {
 import { DetailView, type TokenRow } from "./detail";
 import { LEVEL_WORD, windowDisplay } from "./format";
 import type { UsageSnapshot } from "./snapshot";
-import { type ThemePreference, ThemeSwitch } from "./ThemeSwitch";
+import {
+	RefreshButton,
+	type ThemePreference,
+	ThemeSwitch,
+} from "./ThemeSwitch";
 
 /** `glance`, or the tool whose detail view is open. */
 export type View = "glance" | ToolId;
@@ -48,6 +52,12 @@ export interface UsageMonitorProps {
 	 */
 	theme?: ThemePreference;
 	onThemeChange?: (theme: ThemePreference) => void;
+	/**
+	 * The Refresh button in the glance header, left out when missing. It asks
+	 * the source for fresh numbers now; `refreshing` spins its icon.
+	 */
+	onRefresh?: () => void;
+	refreshing?: boolean;
 }
 
 /**
@@ -98,6 +108,8 @@ export function UsageMonitor({
 	compact = false,
 	theme = "system",
 	onThemeChange,
+	onRefresh,
+	refreshing = false,
 }: UsageMonitorProps) {
 	const rootRef = useRef<HTMLElement>(null);
 	const shownView = useRef(view);
@@ -145,6 +157,9 @@ export function UsageMonitor({
 							<ThemeSwitch theme={theme} onChange={onThemeChange} />
 						)}
 						<ConnectionStatus connection={connection} onRetry={onRetry} />
+						{onRefresh !== undefined && (
+							<RefreshButton refreshing={refreshing} onRefresh={onRefresh} />
+						)}
 					</div>
 				</header>
 				{connection.state === "disconnected" && (

@@ -9,7 +9,11 @@ export { DetailView, type TokenRow, TokenTable } from "./detail";
 export * from "./format";
 export { LegendKey, LimitRow, ResetTime, Rings } from "./limits";
 export { parseUsageMessage, type UsageSnapshot } from "./snapshot";
-export { type ThemePreference, ThemeSwitch } from "./ThemeSwitch";
+export {
+	RefreshButton,
+	type ThemePreference,
+	ThemeSwitch,
+} from "./ThemeSwitch";
 export { Tip } from "./Tip";
 export {
 	tabTitle,

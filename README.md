@@ -28,7 +28,8 @@ subscription elsewhere (claude.ai, ChatGPT, another computer). Chat apps are not
 |---|---|---|
 | Claude Code | Status-line JSON, `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at` in Unix seconds). [Docs](https://code.claude.com/docs/en/statusline) | Official. Pro/Max/Ultra only, present after the first reply in a session. Push-only, so the status-line script (`packages/statusline`) saves it to `~/.cache/ai-usage-monitor/claude-rate-limits.json`. Per-model weekly windows (e.g. Fable) shown by `/usage` are **not** included. |
 | Codex | `~/.codex/sessions/**/*.jsonl`, `token_count` events, `rate_limits.primary` (300 min) / `secondary` (10080 min) with `used_percent`, `resets_at` | Undocumented format, may change with CLI updates. Honors `$CODEX_HOME`. |
-| Claude Code tokens by model | `~/.claude/projects/*/*.jsonl`, `message.model` and `message.usage` | Undocumented format. Not used by the spike yet. |
+| Claude Code tokens by model | `~/.claude/projects/**/*.jsonl` (subagent logs included), `assistant` lines: `message.model`, `message.usage`, `message.id`, `requestId` | Undocumented format. Honors `$CLAUDE_CONFIG_DIR`. See "Tokens by model". |
+| Codex tokens by model | Same session logs: `turn_context` (`payload.model`) and `token_count` (`info.last_token_usage`, `info.total_token_usage`) | Undocumented format. See "Tokens by model". |
 
 ## Stack and layout (decided for R1, being built)
 
@@ -154,6 +155,33 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
 Tests import `@ai-usage-monitor/core` from source (a Vitest alias, and `paths` in
 `packages/statusline/tsconfig.json`), so they run without a build. `pnpm build` builds core first.
 
+## Tokens by model (`packages/core`, `tokens.ts` and `token-logs.ts`)
+
+For the detail view: tokens per model **today** (since local midnight) and **this week** (since
+Monday 00:00 local time), from both tools' session logs. Model names and numbers only; no cost
+estimates.
+
+- **What the table counts:** input + output + cache writes (`countedTokens`). Cache reads are left
+  out: they are context sent again at a lower price and made up 96–98% of all tokens in real logs
+  on 1 Dec 2026 (Claude: 470M of 477M; Codex: 39M of 41M). Core keeps all four counts (`TokenCounts`), so the rule can
+  change in one place.
+- **Claude Code** writes each reply once per content block (2–3 identical lines). Entries with the
+  same `message.id` + `requestId` count once, with the highest value of each count.
+  `<synthetic>` and other names that aren't a short identifier are skipped.
+- **Codex** counts cached input inside `input_tokens`; core splits it out to match Claude's counts.
+  The model comes from the last `turn_context` before an event (`unknown` before the first, or when
+  its name can't be shown). Codex sometimes writes the same `token_count` event twice (6 of 538 in
+  real logs): an event whose `total_token_usage` equals the previous one in the file is skipped.
+- **Reading:** `TokenLogReader` keeps what it parsed between calls. A file not modified since Monday
+  is skipped unread; an unchanged file isn't read again; a grown one is read from the end of the
+  last complete line (a line still being written waits); a file that got smaller is read from the
+  start. On the real logs (109 MB Claude, 26 MB Codex) the first read takes ~240 ms, later ones
+  3–10 ms. Calls run one at a time.
+- **The server doesn't watch `~/.claude/projects`:** Claude Code writes to it several times a
+  second while replying, and every update re-reads all Codex logs for the quota. Token counts
+  refresh with the status-line snapshot (after each Claude Code reply), Codex log changes and the
+  30 s refresh.
+
 ## Local server (`apps/server`)
 
 Serves the usage as JSON, pushes live updates and serves the built dashboard (`apps/web/dist`). Plain `node:http`, no dependencies besides core.
@@ -166,7 +194,7 @@ AI_USAGE_MONITOR_PORT=5000 pnpm --filter @ai-usage-monitor/server start   # 1024
 
 | Path | What |
 |---|---|
-| `GET /api/usage` | `{ generatedAt, tools: { claude, codex } }`, each `{ usage, glance }`: the core model (`ToolUsage`) plus the window that runs out first. Never cached. |
+| `GET /api/usage` | `{ generatedAt, tools: { claude, codex } }`, each `{ usage, glance, tokens }`: the core model (`ToolUsage`), the window that runs out first, and tokens by model (`ModelTokens[]`, or `null` when the logs couldn't be read). Never cached. |
 | `GET /api/events` | Server-sent events: an `event: usage` message with the same JSON when a page connects, when a source file changes, and every 30 s. Use `EventSource` in the browser (see below for reconnecting). |
 | `GET /…` | Files of the built UI; `/` is `index.html`. Without a build, a 404 that points to `/api/usage`. |
 

@@ -6,6 +6,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { EventHub } from "./events.js";
+import { serialRunner } from "./serial.js";
 import { serveStatic } from "./static.js";
 import { shareInFlight, type UsagePayload } from "./usage.js";
 import { type WatchTarget, watchSources } from "./watch.js";
@@ -118,26 +119,12 @@ export async function startServer(
 
 	// Pushes run one at a time and never reuse a read that started before
 	// the change that triggered them; a change during a push queues one more.
-	let pushing = false;
-	let pushAgain = false;
-	const push = async () => {
-		if (pushing) {
-			pushAgain = true;
-			return;
-		}
-		pushing = true;
-		do {
-			pushAgain = false;
-			if (events.size === 0) continue;
-			try {
-				events.send("usage", await options.readUsage());
-			} catch (error) {
-				// Log and go on: a change queued during this read still runs.
-				log(`Reading usage failed: ${String(error)}`);
-			}
-		} while (pushAgain);
-		pushing = false;
-	};
+	const push = serialRunner(
+		async () => {
+			if (events.size > 0) events.send("usage", await options.readUsage());
+		},
+		(error) => log(`Reading usage failed: ${String(error)}`),
+	);
 
 	let port = options.port;
 

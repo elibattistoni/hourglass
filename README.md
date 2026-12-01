@@ -158,12 +158,16 @@ AI_USAGE_MONITOR_PORT=5000 pnpm --filter @ai-usage-monitor/server start   # 1024
 | Path | What |
 |---|---|
 | `GET /api/usage` | `{ generatedAt, tools: { claude, codex } }`, each `{ usage, glance }`: the core model (`ToolUsage`) plus the window that runs out first. Never cached. |
-| `GET /api/events` | Server-sent events: an `event: usage` message with the same JSON when a page connects, when a source file changes, and every 30 s. Use `EventSource` in the browser; it reconnects on its own. |
+| `GET /api/events` | Server-sent events: an `event: usage` message with the same JSON when a page connects, when a source file changes, and every 30 s. Use `EventSource` in the browser (see below for reconnecting). |
+| `GET /…` | Files of the built UI; `/` is `index.html`. Until it exists, a 404 that points to `/api/usage`. |
 
 The dashboard uses only `/api/events`: its first message arrives on connect, so it needs no separate
 `/api/usage` call. Using both could show older numbers, because a slow `/api/usage` answer can
 arrive after a newer update. `/api/usage` is for scripts and debugging.
-| `GET /…` | Files of the built UI; `/` is `index.html`. Until it exists, a 404 that points to `/api/usage`. |
+
+`EventSource` reconnects by itself after a dropped connection, but gives up for good after an error
+status such as the 503 at the stream limit. The dashboard must then create a new `EventSource`
+itself, with a growing delay between attempts.
 
 Security (the data is only percentages and times, but the server shouldn't be a way into this
 computer):
@@ -176,8 +180,13 @@ computer):
 - **Requests from other sites' pages are refused** (403) before any work: a page on any site can
   send requests to 127.0.0.1, and each would make the server read every Codex log. Accepted:
   `Sec-Fetch-Site` `same-origin` (the dashboard) or `none` (a typed URL), and no `Origin` other
-  than the server's own. curl and other tools send neither header and are allowed.
-- Ports below 1024 are refused: on port 80 browsers leave the port out of the Host header.
+  than the server's own. curl and other tools send neither header and are allowed. This needs a
+  current browser: one too old to send `Sec-Fetch-Site` (e.g. Safari before 16.4) also omits
+  `Origin` on a simple cross-site GET, so a page there could still trigger reads (never read the
+  answers).
+- Ports below 1024 are refused: on port 80 browsers leave the port out of the Host header. So are
+  the ports browsers block ([Fetch "bad port"](https://fetch.spec.whatwg.org/#bad-port) list, e.g.
+  6000), where the dashboard couldn't connect.
 - **Only GET and HEAD.** The server changes nothing, so there's nothing for a forged request to do.
 - **Static files:** `..`, hidden files (`.env`), backslashes, NUL bytes and broken encoding are
   refused; links that lead outside the build folder, or to a hidden file inside it, are not
@@ -201,8 +210,8 @@ Live updates:
 - The timer also pushes because states change with time alone: data turns stale after an hour and
   a window shows as reset once its reset time passes, without any file changing.
 - Sources are read only while a page is connected. Pushes run one at a time, and a change during a
-  read queues one more read (also when that read fails), so a page never ends up with numbers from
-  before the last change. It can briefly get the older read first; the newer one follows at once.
+  read queues one more read (also when that read fails, or when logging the failure throws), so a
+  page never ends up with numbers from before the last change. It can briefly get the older read first; the newer one follows at once.
 - `/api/usage` requests that arrive together share one read (every read parses all Codex logs).
 - macOS reports file changes with some delay, and sometimes reports changes made just before the
   watch started; tests wait for that before acting.

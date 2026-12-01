@@ -1,0 +1,168 @@
+/**
+ * The whole UI: the glance view or one tool's detail view. It receives data
+ * and callbacks and reads nothing itself, so the dashboard and the R0.2
+ * popover use it unchanged.
+ */
+import {
+	type ToolId,
+	type ToolUsage,
+	usageAt,
+	WINDOW_KINDS,
+} from "@ai-usage-monitor/core";
+import { type ReactNode, useEffect, useRef } from "react";
+import { SkeletonCard, ToolCard } from "./card";
+import { type Connection, ConnectionStatus, LostBanner } from "./connection";
+import {
+	APP_TITLE,
+	SERVER_START_COMMAND,
+	SHORT_LABEL,
+	TOOL_IDS,
+	TOOL_NAME,
+} from "./copy";
+import { DetailView, type TokenRow } from "./detail";
+import { LEVEL_WORD, windowDisplay } from "./format";
+import type { UsageSnapshot } from "./snapshot";
+
+/** `glance`, or the tool whose detail view is open. */
+export type View = "glance" | ToolId;
+
+export interface UsageMonitorProps {
+	/** The last data received, or `null` before the first message. */
+	snapshot: UsageSnapshot | null;
+	connection: Connection;
+	/** The current time (Unix seconds); every relative time uses it. */
+	now: number;
+	view: View;
+	onOpen: (tool: ToolId) => void;
+	onBack: () => void;
+	onRetry: () => void;
+	/** Tokens by model per tool; empty until core provides them. */
+	tokens?: Partial<Record<ToolId, readonly TokenRow[]>>;
+	/** Tighter padding, for the popover. */
+	compact?: boolean;
+}
+
+/**
+ * Each tool's usage as of `now`: data age, stale and reset move on with the
+ * clock between messages, and while disconnected.
+ */
+export function toolsAt(
+	snapshot: UsageSnapshot,
+	now: number,
+): Record<ToolId, ToolUsage> {
+	return {
+		claude: usageAt(snapshot.tools.claude, now),
+		codex: usageAt(snapshot.tools.codex, now),
+	};
+}
+
+/**
+ * The page title, led by any limit that needs attention, e.g.
+ * `Codex 5h low · AI usage`.
+ */
+export function tabTitle(tools: Record<ToolId, ToolUsage> | null): string {
+	const alerts: string[] = [];
+	for (const tool of TOOL_IDS) {
+		const usage = tools?.[tool];
+		if (usage === undefined || usage.state === "unavailable") continue;
+		for (const kind of WINDOW_KINDS) {
+			const { level } = windowDisplay(usage.windows[kind]);
+			if (level === "ok") continue;
+			alerts.push(
+				`${TOOL_NAME[tool]} ${SHORT_LABEL[kind]} ${LEVEL_WORD[level].toLowerCase()}`,
+			);
+		}
+	}
+	return [...alerts, APP_TITLE].join(" · ");
+}
+
+const NO_TOKENS: readonly TokenRow[] = [];
+
+export function UsageMonitor({
+	snapshot,
+	connection,
+	now,
+	view,
+	onOpen,
+	onBack,
+	onRetry,
+	tokens,
+	compact = false,
+}: UsageMonitorProps) {
+	const rootRef = useRef<HTMLElement>(null);
+	const shownView = useRef(view);
+
+	// Moving between views moves focus: to Back when a detail view opens, and
+	// back to that tool's Details button when it closes.
+	useEffect(() => {
+		const previous = shownView.current;
+		shownView.current = view;
+		const root = rootRef.current;
+		if (previous === view || root === null) return;
+		const target =
+			view === "glance"
+				? root.querySelector<HTMLElement>(`[data-open="${previous}"]`)
+				: root.querySelector<HTMLElement>("[data-back]");
+		target?.focus();
+	}, [view]);
+
+	const tools = snapshot === null ? null : toolsAt(snapshot, now);
+	const disconnected = connection.state === "disconnected";
+	const classes = ["app"];
+	if (disconnected) classes.push("dimmed");
+	if (compact) classes.push("compact");
+
+	let body: ReactNode;
+	if (view !== "glance") {
+		body = (
+			<DetailView
+				tool={view}
+				usage={tools?.[view] ?? null}
+				connection={connection}
+				now={now}
+				tokens={tokens?.[view] ?? NO_TOKENS}
+				onBack={onBack}
+				onRetry={onRetry}
+			/>
+		);
+	} else {
+		body = (
+			<>
+				<header className="apphead">
+					<h1>{APP_TITLE}</h1>
+					<ConnectionStatus connection={connection} onRetry={onRetry} />
+				</header>
+				{connection.state === "disconnected" && (
+					<LostBanner lastMessageAt={connection.lastMessageAt} now={now} />
+				)}
+				<div className="cards">
+					{TOOL_IDS.map((tool) =>
+						tools === null ? (
+							<SkeletonCard key={tool} tool={tool} />
+						) : (
+							<ToolCard
+								key={tool}
+								usage={tools[tool]}
+								now={now}
+								onOpen={onOpen}
+							/>
+						),
+					)}
+				</div>
+				{tools === null &&
+					connection.state === "connecting" &&
+					connection.slow && (
+						<p className="hint slow-hint">
+							Still connecting. Is the server running?{" "}
+							<code>{SERVER_START_COMMAND}</code>
+						</p>
+					)}
+			</>
+		);
+	}
+	return (
+		<main ref={rootRef} className={classes.join(" ")}>
+			{body}
+		</main>
+	);
+}

@@ -175,8 +175,8 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
   one). The error is on the safe side (less left than real). To fix it at once, delete
   `~/.cache/ai-usage-monitor/claude-rate-limits.json`; the next reply saves a new one.
 - The status line prints the merged numbers, so it matches the snapshot. When every window in the
-  JSON has expired (e.g. a session left open for over a week), it prints only the model; the
-  snapshot still shows the windows as reset.
+  JSON has expired (e.g. a session left open for over a week), it prints only the model and
+  effort; the snapshot still shows the windows as reset.
 - Two runs within the same ~2 ms can still lose one update. There's no lock on purpose: a lock left
   behind by a cancelled run would block saving. The active session's next update repairs it.
 - The reader finds the file through `listFiles` and opens it without following links. A snapshot
@@ -419,8 +419,13 @@ the page (`location.href = "/"`).
 
 ## Status line
 
-It shows e.g. `Opus · 5h 24% used · 7d 41% used`, takes about 30 ms per update, and saves the Claude
-quota for the dashboard (see "Claude snapshot rules").
+It shows e.g. `Opus · high · 5h 24% used · 7d 41% used`, takes about 30 ms per update, and saves
+the Claude quota for the dashboard (see "Claude snapshot rules").
+
+The second part is the session's effort level, from `effort.level` in the JSON Claude Code pipes in.
+It's the level set for the session, not one raised by a skill, a subagent or `ultrathink`. Only
+`low`, `medium`, `high`, `xhigh` and `max` are printed: when the field is missing (the model has no
+effort setting) or holds anything else, that part is left out. It isn't saved in the snapshot.
 
 ```sh
 pnpm statusline:install             # add it to Claude Code's settings

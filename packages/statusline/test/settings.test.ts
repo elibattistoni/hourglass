@@ -55,6 +55,8 @@ describe("isOurs", () => {
 			type: "command",
 			command: 'node "/a b/packages/statusline/dist/main.js"',
 		},
+		// Shell whitespace around it.
+		{ type: "command", command: `\t node ${SCRIPT}\n` },
 	])("recognizes %j", (value) => {
 		expect(isOurs(value)).toBe(true);
 	});
@@ -99,6 +101,9 @@ describe("isOurs", () => {
 		{ type: "command", command: "node\n/x/packages/statusline/dist/main.js" },
 		{ type: "command", command: "node ~/x/packages/statusline/dist/main.js" },
 		{ type: "command", command: "node x/packages/statusline/dist/main.js" },
+		// A no-break space is part of the file name for the shell.
+		{ type: "command", command: `node ${SCRIPT}\u00a0` },
+		{ type: "command", command: `\u00a0node ${SCRIPT}` },
 	])("doesn't claim %j", (value) => {
 		expect(isOurs(value)).toBe(false);
 	});

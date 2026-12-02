@@ -55,7 +55,9 @@ export function isOurs(value: StatusLineValue | undefined): boolean {
 	if (!isObject(value) || value.type !== "command") return false;
 	const command = value.command;
 	if (typeof command !== "string") return false;
-	const trimmed = command.trim();
+	// Only what the shell splits on: trim() would also drop e.g. a no-break
+	// space, which the shell keeps as part of the file name.
+	const trimmed = command.replace(/^[ \t\n]+|[ \t\n]+$/g, "");
 	return NODE_WITH_ONE_ARGUMENT.test(trimmed) && OUR_SCRIPT.test(trimmed);
 }
 

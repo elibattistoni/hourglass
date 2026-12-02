@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -203,6 +203,44 @@ describe("runningMonitor", () => {
 		expect(await runningMonitor(url, 100)).toBeNull();
 		expect(Date.now() - started).toBeLessThan(2000);
 		other?.closeAllConnections();
+	});
+
+	it("gives up on a server that switches protocols", async () => {
+		// Node closes such a request with no error and no abort.
+		const upgrading = createNetServer((socket) => {
+			socket.once("data", () =>
+				socket.write(
+					"HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n",
+				),
+			);
+		});
+		await new Promise<void>((resolve) =>
+			upgrading.listen(0, "127.0.0.1", resolve),
+		);
+		try {
+			const { port } = upgrading.address() as AddressInfo;
+			const started = Date.now();
+			expect(
+				await runningMonitor(`http://127.0.0.1:${port}/`, 1000),
+			).toBeNull();
+			expect(Date.now() - started).toBeLessThan(500);
+		} finally {
+			await new Promise((resolve) => upgrading.close(resolve));
+		}
+	});
+
+	it("takes a 304 for the page as no dashboard, like fetch did", async () => {
+		const usage = JSON.stringify(fakePayload(1));
+		const url = await serveOther((req, res) => {
+			if (req.url === "/api/usage") {
+				res.writeHead(200, { "content-type": "application/json" });
+				res.end(usage);
+			} else {
+				res.writeHead(304);
+				res.end();
+			}
+		});
+		expect(await runningMonitor(url)).toBe("api-only");
 	});
 
 	it("gives both requests one time limit together", async () => {

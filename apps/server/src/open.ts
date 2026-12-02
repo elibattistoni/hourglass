@@ -87,7 +87,7 @@ export async function runningMonitor(
 			"codex" in tools;
 		if (!isMonitor) return null;
 		const page = await getDirect(new URL("", url), signal, false);
-		if (page.status >= 300 && page.status < 400) return null;
+		if (REDIRECTS.has(page.status)) return null;
 		const html = page.contentType.startsWith("text/html");
 		return isOk(page.status) && html ? "dashboard" : "api-only";
 	} catch {
@@ -96,6 +96,12 @@ export async function runningMonitor(
 }
 
 const isOk = (status: number) => status >= 200 && status < 300;
+
+/**
+ * Fetch's redirect statuses: what `fetch` with `redirect: "error"` refused
+ * (e.g. a `304` isn't one: it's a page that isn't the dashboard).
+ */
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 interface Answer {
 	status: number;
@@ -109,7 +115,8 @@ interface Answer {
  * default agent: with Node's proxy support on (`NODE_USE_ENV_PROXY`), both send
  * requests for `127.0.0.1` to `HTTP_PROXY`, even with `NO_PROXY=localhost`.
  * `agent: false` uses a fresh agent without proxy settings. Redirects aren't
- * followed.
+ * followed. Rejects when the request closes before an answer: e.g. on a
+ * `101 Switching Protocols`, Node closes it with no error and no abort.
  */
 function getDirect(
 	url: URL,
@@ -139,5 +146,7 @@ function getDirect(
 			response.on("error", reject);
 		});
 		request.on("error", reject);
+		// After an answer this is a no-op: the promise has already settled.
+		request.on("close", () => reject(new Error(`${url} closed unanswered`)));
 	});
 }

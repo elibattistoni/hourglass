@@ -6,8 +6,7 @@
  * timestamps are read: the logs also hold prompts and code, which are never
  * kept. No cost estimates.
  */
-import type { FileSource } from "./files.js";
-import { trimSlash } from "./guards.js";
+import { type LogSource, LogTail } from "./log-tail.js";
 import { CLOCK_SKEW_TOLERANCE_SECONDS } from "./model.js";
 
 /** Token counts of one reply or a sum of replies. */
@@ -155,40 +154,6 @@ export function tokensByModel(
 	);
 }
 
-/** Size, modification time and identity of a file. */
-export interface LogStat {
-	size: number;
-	mtimeMs: number;
-	/**
-	 * Identifies the file itself, not its path (device and inode on Node):
-	 * it changes when another file is moved to the same path.
-	 */
-	id: string;
-}
-
-/** A {@link FileSource} that can also read a growing log from where it left off. */
-export interface LogSource extends FileSource {
-	/** Size, modification time and identity of a regular file. */
-	stat(path: string): Promise<LogStat>;
-	/**
-	 * Complete lines from byte `offset` on, reading at most about `maxBytes`:
-	 * the text up to and including the last line break read, the byte offset
-	 * just after it, and the file's size, modification time and identity as
-	 * seen by this read (before reading). A
-	 * line still being written is left for the next call; a single line longer
-	 * than `maxBytes` is skipped (`text` empty, `end` after it). Rejects like
-	 * `readText`.
-	 */
-	readLines(
-		path: string,
-		offset: number,
-		maxBytes: number,
-	): Promise<{ text: string; end: number } & LogStat>;
-}
-
-/** The most text one read turns into lines, so a huge log can't fill the memory at once. */
-export const MAX_READ_BYTES = 8 * 1024 * 1024;
-
 /**
  * How long the copies of one reply can be apart. Entries this much older than
  * the week are kept, so a reply whose first copy is just before Monday 00:00
@@ -202,47 +167,25 @@ const REPLY_SPAN_SECONDS = 60 * 60;
  */
 export type TokenLogParser<S> = (text: string, state: S) => TokenEntry[];
 
-interface CachedLog<S> {
-	size: number;
-	mtimeMs: number;
-	id: string;
-	/** Bytes already parsed. */
-	offset: number;
-	state: S;
+interface TokenLogState<S> {
+	parser: S;
 	entries: TokenEntry[];
 }
 
-/** The file is gone (deleted, or archived to another path since listing). */
-function isMissing(error: unknown): boolean {
-	const code = (error as { code?: unknown } | null)?.code;
-	return code === "ENOENT" || code === "ENOTDIR";
-}
-
-/** Which entries a read keeps (Unix seconds, inclusive). */
-interface Range {
-	from: number;
-	until: number;
-}
-
-/** Thrown when a file was replaced between `stat` and the read. */
-class ReplacedError extends Error {}
-
 /**
  * Reads token entries from all `.jsonl` logs under some folders, keeping what
- * it has parsed between calls: an unchanged file is not read again, and a
- * grown one only from where the last call stopped. Logs are append-only; a
- * file that got smaller or was replaced by another file is read again from
- * the start.
+ * it has parsed between calls (see {@link LogTail}).
  */
 export class TokenLogReader<S> {
-	private readonly cache = new Map<string, CachedLog<S>>();
-	private queue: Promise<unknown> = Promise.resolve();
+	private readonly tail: LogTail<TokenLogState<S>>;
 
 	constructor(
-		private readonly files: LogSource,
+		files: LogSource,
 		private readonly parse: TokenLogParser<S>,
-		private readonly newState: () => S,
-	) {}
+		newState: () => S,
+	) {
+		this.tail = new LogTail(files, () => ({ parser: newState(), entries: [] }));
+	}
 
 	/**
 	 * Entries logged from an hour before `since` (Unix seconds; see
@@ -250,132 +193,41 @@ export class TokenLogReader<S> {
 	 * as each stretch is parsed. A file last modified before that hour can't
 	 * hold any and is skipped without being read. A file that disappears is
 	 * skipped; any other read error rejects, so incomplete counts never look
-	 * complete. Calls run one at a time, so they never share a half-updated
-	 * cache.
+	 * complete.
 	 */
 	read(
 		dirs: readonly string[],
 		since: number,
 		until = Number.POSITIVE_INFINITY,
 	): Promise<TokenEntry[]> {
-		const range = { from: since - REPLY_SPAN_SECONDS, until };
-		const run = this.queue.then(() => this.readNow(dirs, range));
-		this.queue = run.catch(() => undefined);
-		return run;
-	}
-
-	private async readNow(
-		dirs: readonly string[],
-		range: Range,
-	): Promise<TokenEntry[]> {
-		const listed = await Promise.all(
-			dirs.map((dir) => this.files.listFiles(trimSlash(dir))),
-		);
-		const paths = new Set(listed.flat().filter((p) => p.endsWith(".jsonl")));
-		for (const path of this.cache.keys()) {
-			if (!paths.has(path)) this.cache.delete(path);
-		}
-		const result: TokenEntry[] = [];
-		for (const path of [...paths].sort()) {
-			const log = await this.update(path, range);
-			// A loop, not push(...entries): spreading a long list overflows the stack.
-			if (log !== null) for (const entry of log.entries) result.push(entry);
-		}
-		return result;
-	}
-
-	/**
-	 * Brings one file's cached entries up to date. A file replaced while it
-	 * was read is read once more from the start; if that is replaced too, the
-	 * read fails rather than leave the file out.
-	 */
-	private async update(
-		path: string,
-		range: Range,
-	): Promise<CachedLog<S> | null> {
-		try {
-			try {
-				return await this.updateOnce(path, range);
-			} catch (error) {
-				if (!(error instanceof ReplacedError)) throw error;
-				this.cache.delete(path);
-				return await this.updateOnce(path, range);
-			}
-		} catch (error) {
-			this.cache.delete(path);
-			// Gone (deleted, or archived since listing): the next call won't list it.
-			if (isMissing(error)) return null;
-			throw error;
-		}
-	}
-
-	private async updateOnce(
-		path: string,
-		range: Range,
-	): Promise<CachedLog<S> | null> {
-		const { size, mtimeMs, id } = await this.files.stat(path);
-		if (mtimeMs / 1000 < range.from) {
-			this.cache.delete(path);
-			return null;
-		}
-		let log = this.cache.get(path);
-		const rewritten =
-			log !== undefined && size === log.size && mtimeMs !== log.mtimeMs;
-		if (log === undefined || id !== log.id || size < log.size || rewritten) {
-			log = {
-				size: 0,
-				mtimeMs: 0,
-				id,
-				offset: 0,
-				state: this.newState(),
-				entries: [],
-			};
-		}
-		if (size !== log.size || mtimeMs !== log.mtimeMs) {
-			await this.readNewLines(path, log, range, size);
-		}
-		this.cache.set(path, log);
-		return log;
-	}
-
-	/**
-	 * Parses the file from `log.offset` to its last complete line, keeping
-	 * only entries in `range`. Size and modification time are recorded as the
-	 * last read saw them, so a write during the read shows up next time.
-	 */
-	private async readNewLines(
-		path: string,
-		log: CachedLog<S>,
-		range: Range,
-		expected: number,
-	): Promise<void> {
+		const from = since - REPLY_SPAN_SECONDS;
 		const inRange = (entry: TokenEntry) =>
-			entry.at >= range.from && entry.at <= range.until;
-		log.entries = log.entries.filter(inRange);
-		for (;;) {
-			const chunk = await this.files.readLines(
-				path,
-				log.offset,
-				MAX_READ_BYTES,
-			);
-			// Another file, or this one cut shorter than what was already read
-			// or than `stat` saw: start again from a fresh state.
-			if (
-				chunk.id !== log.id ||
-				chunk.size < log.offset ||
-				chunk.size < expected
-			) {
-				throw new ReplacedError(path);
-			}
-			for (const entry of this.parse(chunk.text, log.state)) {
-				if (inRange(entry)) log.entries.push(entry);
-			}
-			log.size = chunk.size;
-			log.mtimeMs = chunk.mtimeMs;
-			if (chunk.end <= log.offset) return; // no complete line yet
-			log.offset = chunk.end;
-			if (log.offset >= chunk.size) return;
-		}
+			entry.at >= from && entry.at <= until;
+		return this.tail.update(
+			dirs,
+			{
+				parse: (text, state) => {
+					for (const entry of this.parse(text, state.parser)) {
+						if (inRange(entry)) state.entries.push(entry);
+					}
+				},
+				skip: ({ mtimeMs }) => mtimeMs / 1000 < from,
+				// Only when the file changed: an unchanged file keeps (and returns)
+				// all its entries, so a call with a narrower range doesn't lose
+				// entries for good. tokensByModel filters by period anyway.
+				beforeRead: (state) => {
+					state.entries = state.entries.filter(inRange);
+				},
+			},
+			({ states }) => {
+				const result: TokenEntry[] = [];
+				for (const state of states) {
+					// A loop, not push(...entries): spreading a long list overflows the stack.
+					for (const entry of state.entries) result.push(entry);
+				}
+				return result;
+			},
+		);
 	}
 }
 

@@ -9,15 +9,23 @@ export {
 	snapshotDirFrom,
 } from "./claude.js";
 export {
+	CodexQuotaReader,
 	codexHomeFrom,
 	latestInLog,
 	parseCodexQuotaLine,
 	readCodexUsage,
-	readLatestCodexQuota,
 } from "./codex.js";
 export { shownUsedPercent } from "./display.js";
 export type { FileSource } from "./files.js";
 export { isTimestamp, MAX_TIMESTAMP_SECONDS } from "./guards.js";
+export {
+	type LogSource,
+	type LogStat,
+	LogTail,
+	MAX_READ_BYTES,
+	type TailHooks,
+	type TailResult,
+} from "./log-tail.js";
 export {
 	type AvailableUsage,
 	CLOCK_SKEW_TOLERANCE_SECONDS,
@@ -54,9 +62,7 @@ export {
 } from "./token-logs.js";
 export {
 	countedTokens,
-	type LogSource,
 	localPeriods,
-	MAX_READ_BYTES,
 	type ModelTokens,
 	type Periods,
 	readTokensByModel,

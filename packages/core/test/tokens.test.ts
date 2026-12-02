@@ -528,6 +528,22 @@ describe("TokenLogReader edge cases", () => {
 		}
 	});
 
+	it("prunes to a narrower range only when the file changed", async () => {
+		const path = join(dir, "s.jsonl");
+		await writeFile(path, claudeLine("m1", 10));
+		const reader = claudeTokenReader(nodeFiles);
+		expect(outputs(await reader.read([dir], since))).toEqual([10]);
+		// E.g. the clock went back: `until` before the entry (an hour ago).
+		const narrow = NOW - 3_601;
+		// Unchanged: the cached entries come back as they are, and stay.
+		expect(outputs(await reader.read([dir], since, narrow))).toEqual([10]);
+		expect(outputs(await reader.read([dir], since))).toEqual([10]);
+		// Changed: entries outside the range are pruned before the new lines are read.
+		const twoHoursAgo = new Date((NOW - 7_200) * 1000).toISOString();
+		await appendFile(path, claudeLine("m2", 20, twoHoursAgo));
+		expect(outputs(await reader.read([dir], since, narrow))).toEqual([20]);
+	});
+
 	it("starts again when a file shrinks but stays past the last whole line", async () => {
 		const path = join(dir, "s.jsonl");
 		const partial = '{"type":"assistant","half":';

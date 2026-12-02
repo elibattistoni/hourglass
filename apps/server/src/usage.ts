@@ -1,4 +1,5 @@
 import {
+	CodexQuotaReader,
 	type CodexTokenState,
 	claudeTokenReader,
 	codexLogDirs,
@@ -69,10 +70,11 @@ export function usageReader(sources: UsageSources): UsageReader {
 	const codexTokens: TokenLogReader<CodexTokenState> = codexTokenReader(
 		sources.files,
 	);
+	const codexQuota = new CodexQuotaReader(sources.files);
 	return async (now) => {
 		const [claude, codex, claudeRows, codexRows] = await Promise.all([
 			readClaudeUsage(sources.files, sources.snapshotDir, now),
-			readCodexUsage(sources.files, sources.codexHome, now),
+			readCodexUsage(codexQuota, sources.codexHome, now),
 			tokensOrNull(claudeTokens, [sources.claudeProjectsDir], now),
 			tokensOrNull(codexTokens, codexLogDirs(sources.codexHome), now),
 		]);
@@ -88,7 +90,7 @@ export function usageReader(sources: UsageSources): UsageReader {
 
 /**
  * Wraps a reader so concurrent callers share one read in flight instead of
- * each reading every Codex log again.
+ * each reading the sources again.
  */
 export function shareInFlight<T>(read: () => Promise<T>): () => Promise<T> {
 	let inFlight: Promise<T> | null = null;

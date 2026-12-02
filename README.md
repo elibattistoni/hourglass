@@ -110,8 +110,24 @@ Codex parser rules (the log format is undocumented, so every field is checked):
 - Windows are matched by `window_minutes` (300, 10080), falling back to position
   (`primary`, `secondary`) when it's missing; unknown durations are ignored.
 - Entries with a `limit_id` other than `codex` are skipped, so a different quota is never mixed in.
-- Every log is read in full on each call (3.7 MB across 4 logs on the dev machine). Caching by file
-  size and modification time can come later if the logs grow.
+- **Read incrementally** (`CodexQuotaReader`, the same `LogTail` as the token reader): for each log
+  it keeps only the newest reading and how far it has read. An unchanged log isn't read again, a
+  grown one only from where the last call stopped; a log that got smaller or was replaced is read
+  from the start (rules under "Tokens by model"). Only complete lines are read: a last line without
+  its line break waits for the next call. On the real logs (23 files, 30 MB, 1 Dec 2026) the first
+  read takes ~57 ms, later ones 1–2 ms (the old full read took ~40 ms every time).
+- A log whose readings were left out as dated in the future, or whose kept reading is in the future
+  after the clock went back, is read from the start on the next call, so the right reading counts
+  once the time is right. Such a log costs a full read per call while it lasts.
+- A log that can't be read (e.g. no permission) is left out; the newest reading in the others still
+  counts.
+- **Accepted limits of the incremental reads** (Codex only ever appends to its logs):
+  - a log cut short and rewritten in place that is larger than before by the next read keeps the
+    reading from its old start (the same limit as the token reader);
+  - an unchanged log is only opened and checked, not read: if reading its content starts failing
+    while opening still works (e.g. a failing disk), its kept reading still counts;
+  - a single line over 8 MB is skipped, like in the token reader. Quota lines are far smaller: the
+    longest of 664 in the real logs on 2 Dec 2026 was 915 bytes.
 
 Claude snapshot rules (the status-line JSON is documented, but still checked field by field):
 
@@ -224,8 +240,9 @@ estimates.
   and filling the gap from running totals would count every reply twice if Codex ever wrote a
   record after its event. A compaction run by a newly chosen model just before that model's first
   turn is listed under the previous model (totals stay right).
-- **The server doesn't watch `~/.claude/projects`:** Claude Code writes to it several times a
-  second while replying, and every update re-reads all Codex logs for the quota. Token counts
+- **The server doesn't watch `~/.claude/projects` (yet):** Claude Code writes to it several times a
+  second while replying. Until 1 Dec 2026 every update re-read all Codex logs for the quota; now
+  updates read only what changed, so watching it is a separate task still to measure. Token counts
   refresh with the status-line snapshot (after each Claude Code reply), Codex log changes and the
   30 s refresh.
 
@@ -262,7 +279,7 @@ computer):
   `localhost:<port>` are accepted, everything else gets 403. Absolute URLs in the request line get
   400. No CORS headers, so other sites' pages can't read the responses.
 - **Requests from other sites' pages are refused** (403) before any work: a page on any site can
-  send requests to 127.0.0.1, and each would make the server read every Codex log. Accepted:
+  send requests to 127.0.0.1, and each would make the server read the logs again. Accepted:
   `Sec-Fetch-Site` `same-origin` (the dashboard) or `none` (a typed URL), and no `Origin` other
   than the server's own. curl and other tools send neither header and are allowed. This needs a
   current browser: one too old to send `Sec-Fetch-Site` (e.g. Safari before 16.4) also omits
@@ -296,7 +313,8 @@ Live updates:
 - Sources are read only while a page is connected. Pushes run one at a time, and a change during a
   read queues one more read (also when that read fails, or when logging the failure throws), so a
   page never ends up with numbers from before the last change. It can briefly get the older read first; the newer one follows at once.
-- `/api/usage` requests that arrive together share one read (every read parses all Codex logs).
+- `/api/usage` requests that arrive together share one read (the first read after start parses
+  every log).
 - macOS reports file changes with some delay, and sometimes reports changes made just before the
   watch started; tests wait for that before acting.
 

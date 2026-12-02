@@ -36,6 +36,14 @@ function input(rateLimits?: unknown, displayName: unknown = "Opus"): string {
 	});
 }
 
+/** `input(rateLimits)` with the session's effort level set to `high`. */
+function inputWithEffort(rateLimits?: unknown): string {
+	return JSON.stringify({
+		...JSON.parse(input(rateLimits)),
+		effort: { level: "high" },
+	});
+}
+
 const BOTH = {
 	five_hour: { used_percentage: 23.5, resets_at: FIVE_HOUR_RESET },
 	seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
@@ -98,6 +106,45 @@ describe("formatStatusLine", () => {
 	])("handles %s", (_, payload, expected) => {
 		expect(formatStatusLine(payload, NOW)).toBe(expected);
 	});
+
+	function withEffort(effort: unknown, rateLimits?: unknown): unknown {
+		return { ...JSON.parse(input(rateLimits)), effort };
+	}
+
+	it("shows the effort level after the model", () => {
+		expect(formatStatusLine(withEffort({ level: "high" }, BOTH), NOW)).toBe(
+			"Opus · high · 5h 24% used · 7d 42% used",
+		);
+	});
+
+	it.each(["low", "medium", "high", "xhigh", "max"])(
+		"shows the %s level",
+		(level) => {
+			expect(formatStatusLine(withEffort({ level }), NOW)).toBe(
+				`Opus · ${level}`,
+			);
+		},
+	);
+
+	it("shows the effort level when there is no model name", () => {
+		const payload = { effort: { level: "max" } };
+		expect(formatStatusLine(payload, NOW)).toBe("max");
+	});
+
+	it.each([
+		["no effort field", undefined],
+		["a null effort", null],
+		["an effort that is not an object", "high"],
+		["no level", {}],
+		["a non-string level", { level: 3 }],
+		["an unknown level", { level: "extreme" }],
+		["a level in another case", { level: "HIGH" }],
+		["a level with an escape sequence", { level: "\u001b[31mhigh" }],
+	])("leaves the effort out for %s", (_, effort) => {
+		expect(formatStatusLine(withEffort(effort, BOTH), NOW)).toBe(
+			"Opus · 5h 24% used · 7d 42% used",
+		);
+	});
 });
 
 describe("runStatusLine", () => {
@@ -115,9 +162,9 @@ describe("runStatusLine", () => {
 		JSON.parse(await readFile(join(dir, FILE), "utf8")) as unknown;
 
 	it("saves numbers only, nothing else from the payload", async () => {
-		const result = await runStatusLine(input(BOTH), dir, NOW);
+		const result = await runStatusLine(inputWithEffort(BOTH), dir, NOW);
 		expect(result).toEqual({
-			line: "Opus · 5h 24% used · 7d 42% used",
+			line: "Opus · high · 5h 24% used · 7d 42% used",
 			saveError: null,
 		});
 		const text = await readFile(join(dir, FILE), "utf8");
@@ -128,7 +175,16 @@ describe("runStatusLine", () => {
 				seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
 			},
 		});
-		for (const leak of ["secret", "private", "Opus", "usd", "spend", "62.8"]) {
+		for (const leak of [
+			"secret",
+			"private",
+			"Opus",
+			"usd",
+			"spend",
+			"62.8",
+			"effort",
+			"high",
+		]) {
 			expect(text).not.toContain(leak);
 		}
 	});
@@ -315,8 +371,10 @@ describe("statusLineMain", () => {
 
 	it("prints the line and nothing on stderr when all goes well", async () => {
 		const dir = join(root, "cache");
-		expect(await statusLineMain(async () => input(BOTH), dir, NOW)).toEqual({
-			stdout: "Opus · 5h 24% used · 7d 42% used\n",
+		expect(
+			await statusLineMain(async () => inputWithEffort(BOTH), dir, NOW),
+		).toEqual({
+			stdout: "Opus · high · 5h 24% used · 7d 42% used\n",
 			stderr: "",
 		});
 	});

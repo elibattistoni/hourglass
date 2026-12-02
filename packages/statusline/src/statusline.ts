@@ -61,10 +61,30 @@ function modelName(payload: unknown): string {
 		.slice(0, MAX_MODEL_NAME);
 }
 
+/** The levels Claude Code sends as `effort.level`; anything else is left out. */
+const EFFORT_LEVELS: ReadonlySet<string> = new Set([
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max",
+]);
+
 /**
- * E.g. `Opus · 5h 24% used · 7d 42% used`: the model from the payload, the
- * numbers from `quota` (by default the payload's own), rounded up like every
- * UI (`shownUsedPercent`).
+ * The session's effort level, or `""` when it's missing (the model doesn't
+ * support effort) or not a known level. Only known levels are printed, so
+ * this field can't inject text either.
+ */
+function effortLevel(payload: unknown): string {
+	const effort = (payload as { effort?: unknown } | null)?.effort;
+	const level = (effort as { level?: unknown } | null)?.level;
+	return typeof level === "string" && EFFORT_LEVELS.has(level) ? level : "";
+}
+
+/**
+ * E.g. `Opus · high · 5h 24% used · 7d 42% used`: the model and effort level
+ * from the payload, the numbers from `quota` (by default the payload's own),
+ * rounded up like every UI (`shownUsedPercent`).
  */
 export function formatStatusLine(
 	payload: unknown,
@@ -74,6 +94,8 @@ export function formatStatusLine(
 	const parts: string[] = [];
 	const name = modelName(payload);
 	if (name !== "") parts.push(name);
+	const effort = effortLevel(payload);
+	if (effort !== "") parts.push(effort);
 	const usage = toToolUsage("claude", quota ?? "no-quota-data", now);
 	if (usage.state !== "unavailable") {
 		for (const [label, kind] of LABELS) {

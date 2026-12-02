@@ -103,6 +103,20 @@ describe("toToolUsage", () => {
 		expect(usage).toMatchObject({ state: "ok", ageSeconds: 0 });
 	});
 
+	it("reports capture time and age in whole seconds, rounding the capture time down", () => {
+		const usage = toToolUsage(
+			"codex",
+			reading({ capturedAt: NOW - 0.023 }),
+			NOW,
+		);
+		expect(usage).toMatchObject({ capturedAt: NOW - 1, ageSeconds: 1 });
+	});
+
+	it("rounds a capture time a fraction ahead of now down to now, with age 0", () => {
+		const usage = toToolUsage("codex", reading({ capturedAt: NOW + 0.4 }), NOW);
+		expect(usage).toMatchObject({ capturedAt: NOW, ageSeconds: 0 });
+	});
+
 	it("passes an unavailable reason through", () => {
 		expect(toToolUsage("claude", "no-source", NOW)).toEqual({
 			tool: "claude",

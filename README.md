@@ -96,6 +96,9 @@ can't hang the read) for the server and the status line. Biome's
 - **Glance**: `glance()` returns the window with the lowest `leftPercent`. The UI shows both windows
   and highlights that one.
 - All times are Unix seconds, percentages 0–100 and unrounded.
+- `capturedAt` and `ageSeconds` are whole seconds. Codex log times carry milliseconds: the Codex
+  reader keeps them to pick the newest entry, and `toToolUsage` rounds the capture time down
+  afterwards (down, so the age never goes negative).
 
 Codex parser rules (the log format is undocumented, so every field is checked):
 

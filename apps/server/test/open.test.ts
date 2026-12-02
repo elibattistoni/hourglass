@@ -200,6 +200,22 @@ describe("runningMonitor", () => {
 		other?.closeAllConnections();
 	});
 
+	it("gives both requests one time limit together", async () => {
+		const usage = JSON.stringify(fakePayload(1));
+		const url = await serveOther((req, res) => {
+			// Each answer alone fits in the limit; both together don't.
+			setTimeout(() => {
+				const isApi = req.url === "/api/usage";
+				res.writeHead(200, {
+					"content-type": isApi ? "application/json" : "text/html",
+				});
+				res.end(isApi ? usage : "<!doctype html>");
+			}, 150);
+		});
+		expect(await runningMonitor(url, 250)).toBeNull();
+		expect(await runningMonitor(url, 1000)).toBe("dashboard");
+	});
+
 	it("is false when nothing listens", async () => {
 		const url = await serveOther(() => {});
 		await new Promise((resolve) => other?.close(resolve));

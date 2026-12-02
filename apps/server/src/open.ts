@@ -64,17 +64,16 @@ export type RunningMonitor = "dashboard" | "api-only" | null;
  * What answers at `url` when the port is taken: `"dashboard"` if an AI usage
  * monitor serves both its usage JSON (`/api/usage`) and the dashboard page
  * (`/`), `"api-only"` if it runs without a dashboard build, `null` for
- * anything else or no answer within `timeoutMs`. Redirects aren't followed.
+ * anything else or no answer within `timeoutMs` (for both requests
+ * together). Redirects aren't followed.
  */
 export async function runningMonitor(
 	url: string,
 	timeoutMs = 3000,
 ): Promise<RunningMonitor> {
+	const signal = AbortSignal.timeout(timeoutMs);
 	const get = (path: string) =>
-		fetch(new URL(path, url), {
-			signal: AbortSignal.timeout(timeoutMs),
-			redirect: "error",
-		});
+		fetch(new URL(path, url), { signal, redirect: "error" });
 	try {
 		const usage = await get("api/usage");
 		if (!usage.ok) return null;

@@ -33,14 +33,21 @@ to undo it.
 
 ## Privacy by design
 
-- Reads **no passwords, login tokens or browser cookies**, and calls **no undocumented web endpoints**.
+- The monitor reads **no passwords, login tokens or browser cookies**, and calls **no undocumented
+  web endpoints**. The status-line setup is the exception: `pnpm statusline:install` and
+  `uninstall` read the whole Claude Code settings file, whose `env` can hold tokens, to change one
+  entry and back the file up. They never print it (see "Status line").
 - Makes **no network calls to other computers**. Everything comes from files already on your
   computer. The only connections stay on `127.0.0.1`: the browser to the local server, and
-  `pnpm start` checking whether the monitor already runs on its port.
-- From the session logs it extracts **numbers only** (percentages, reset times, token counts, model
-  names), never conversation content. Those files contain your prompts and code.
-- The file it saves holds numbers only and is readable only by you (folder `0700`, file `0600`).
-- The status line prints only the model's name, the effort level and the two percentages.
+  `pnpm start` checking whether the monitor already runs on its port (straight to the port, never
+  through a proxy).
+- From the session logs it extracts **usage metadata only**: percentages, reset times, token
+  counts, model names and the Codex plan name. Never conversation content: those files contain your
+  prompts and code.
+- The file it saves holds only Claude Code's percentages, reset times and when they were read, and
+  is readable only by you (folder `0700`, file `0600`).
+- The status line prints only the model's name, the effort level and the quota percentages, each
+  when Claude Code sends it.
 
 Trade-off: numbers update only when Claude Code or Codex replies, so they can lag if you use the same
 subscription elsewhere (claude.ai, ChatGPT, another computer). Chat apps are not covered.
@@ -49,9 +56,9 @@ subscription elsewhere (claude.ai, ChatGPT, another computer). Chat apps are not
 
 | Claim | Evidence |
 |---|---|
-| No conversation content in any output | `apps/server/test/privacy.test.ts` writes Claude Code logs (subagent logs included) and Codex logs in their real formats, with a marker in prompts, answers, thinking, tool input and output, instructions, paths, lines that mention the keywords the parsers look for, and broken JSON lines (V8's `JSON.parse` errors quote about 10 characters around the error, so the marker is short). The marker must not appear in `/api/usage`, the live updates, the server's log, stdout or stderr. `packages/statusline/test/privacy.test.ts` does the same for the status-line input (session id, paths, workspace, cost) on stdout, stderr and every file written. Both fail on a deliberate leak (a parse error printed to stderr). |
-| No network calls | The same server test records every outgoing TCP connection attempt (Node's `net.client.socket` diagnostics channel) while the server reads the logs and serves them: only `127.0.0.1`. A source scan allows network code only in these places: `node:http` in `apps/server/src/server.ts` (the server), `fetch` in `apps/server/src/open.ts` (to `127.0.0.1`), `EventSource` in `apps/web/src/stream.ts` (`/api/events`), and `child_process` in `open.ts` (opens the browser) and `packages/statusline/src/acl.ts` (macOS `chmod` and `ls`, to remove ACLs). Network code anywhere else fails the test. In the browser, the page's Content Security Policy (`default-src 'self'`) blocks other sites too. |
-| Private files | Snapshot folder `0700`, file `0600`, written atomically; a symbolic link or a folder of another user is refused. Snapshot and settings backups get no ACL (access list) on macOS: one inherited from a folder above, which could let other accounts read the file whatever its `0600` says, is removed before any byte is written, or the write stops (`packages/statusline/test/statusline.test.ts`, `setup.test.ts`). |
+| No conversation content in any output | `apps/server/test/privacy.test.ts` writes Claude Code logs (subagent logs included) and Codex logs in their real formats, with a marker in prompts, answers, thinking, tool input and output, instructions, paths, lines that mention the keywords the parsers look for, and broken JSON lines (V8's `JSON.parse` errors quote about 10 characters around the error, so the marker is short). It then does what a dashboard does, from start to shutdown: reads `/api/usage`, follows the live stream, adds new lines with the marker to both logs (read incrementally: only what's new) until the update shows their numbers, and reads `/api/usage` again. The marker must not appear in anything received (status lines, headers, bodies, the stream's comments and messages), the server's log, stdout or stderr, and the server must write no file. `packages/statusline/test/privacy.test.ts` does the same for the status-line input (session id, paths, workspace, and a distinctive cost number) on stdout, stderr and every file written; its entry point prints only what that test checks. Both fail on a deliberate leak (a parse error printed to stderr; log lines printed only on incremental reads). |
+| No network calls | The same server session, with every outgoing TCP connection attempt recorded until shutdown (Node's `net.client.socket` diagnostics channel): only the server's own `127.0.0.1:<port>`. That test sees TCP from this process only; the rest is covered by a source scan, a regression check that catches new network code (imports, also bare `import "…"`, and calls by name; not renamed calls or where an allowed one connects). It allows: `node:http` in `apps/server/src/server.ts` (the server) and `apps/server/src/open.ts` (the check for a running monitor, without a proxy: `fetch` sends even requests for `127.0.0.1` to the proxy when Node's proxy support is on, so `fetch` is allowed nowhere), `EventSource` in `apps/web/src/stream.ts` (`/api/events`), and `child_process` in `open.ts` (opens the browser) and `packages/statusline/src/acl.ts` (macOS `chmod` and `ls`, to remove ACLs). `net`, `tls`, `https`, `http2`, `dgram` (UDP), `dns`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` and dynamic `import()`/`require()` are allowed nowhere. In the browser, the page's Content Security Policy (`default-src 'self'`) blocks other sites too. |
+| Private files | Snapshot folder `0700`, file `0600`, written atomically; a symbolic link or a folder of another user is refused. On macOS the snapshot, its folder and the settings backups get no ACL (access list): one inherited from a folder above, which could let other accounts read a file whatever its `0600` says, or add and delete files in the folder whatever its `0700` says, is removed before any byte is written, or the write stops and the previous snapshot stays (`packages/statusline/test/statusline.test.ts`, `setup.test.ts`). A snapshot saved before this check gets it at the next save, i.e. the next Claude Code reply. |
 | Server reachable only from this computer | Bound to `127.0.0.1`. The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>` (blocks DNS rebinding: another site's name pointed at `127.0.0.1`); requests from other sites' pages are refused (`Sec-Fetch-Site`, `Origin`); hidden files and paths outside the build are refused (`apps/server/test/server.test.ts`). |
 | Dependencies | Core, server and status line have no third-party runtime dependencies; the page bundles React and React DOM. `pnpm audit`: no known vulnerabilities (91 installed packages). pnpm runs no install scripts, and none were blocked (`pnpm ignored-builds`: none). |
 
@@ -204,7 +211,9 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
   dated more than 5 minutes after now is ignored (same clock-skew rule as Codex).
 - The script writes atomically (temp file, then rename), creates the folder `0700` and the file
   `0600`, and refuses a folder that is a symbolic link or belongs to another user (checked, and its
-  permissions set, through one handle opened without following links). Temp files older than 60 s
+  permissions set, through one handle opened without following links). On macOS it removes any ACL
+  the folder and the temp file inherited from the folders above, before any byte is written (see
+  "Privacy by design"). Temp files older than 60 s
   that a cancelled run left behind are removed on the next run.
 - It always prints a line and exits 0, even when reading stdin or saving fails, so the status line
   is never blanked. Errors go to stderr.
@@ -308,7 +317,9 @@ browser they started, so after 3 s the browser counts as opened. The opener isn'
 the dashboard already running nothing else keeps the process alive, and Node exited with code 13
 ("unsettled top-level await") before the opener finished.
 
-If the port is taken, `--open` asks the server there (3 s timeout, no redirects): if `/api/usage`
+If the port is taken, `--open` asks the server there (3 s timeout, no redirects; `node:http` with
+its own agent, not `fetch`, so a proxy set with `NODE_USE_ENV_PROXY` and `HTTP_PROXY` is never
+used, even when `NO_PROXY` misses `127.0.0.1`): if `/api/usage`
 returns this server's usage JSON and `/` the dashboard page, it opens that page; if only the JSON
 answers (a server started without the web build), it says so and exits 1; anything else gets the
 "port is in use" error. **Accepted limit:** this doesn't prove the server belongs to you. Ports

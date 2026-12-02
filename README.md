@@ -121,6 +121,13 @@ Codex parser rules (the log format is undocumented, so every field is checked):
   once the time is right. Such a log costs a full read per call while it lasts.
 - A log that can't be read (e.g. no permission) is left out; the newest reading in the others still
   counts.
+- **Accepted limits of the incremental reads** (Codex only ever appends to its logs):
+  - a log cut short and rewritten in place that is larger than before by the next read keeps the
+    reading from its old start (the same limit as the token reader);
+  - an unchanged log is only opened and checked, not read: if reading its content starts failing
+    while opening still works (e.g. a failing disk), its kept reading still counts;
+  - a single line over 8 MB is skipped, like in the token reader. Quota lines are far smaller: the
+    longest of 664 in the real logs on 2 Dec 2026 was 915 bytes.
 
 Claude snapshot rules (the status-line JSON is documented, but still checked field by field):
 

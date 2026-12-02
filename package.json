@@ -7,6 +7,9 @@
 		"node": ">=26"
 	},
 	"scripts": {
+		"statusline:install": "pnpm build && node packages/statusline/dist/setup-main.js install",
+		"statusline:uninstall": "pnpm build && node packages/statusline/dist/setup-main.js uninstall",
+		"statusline:status": "pnpm build && node packages/statusline/dist/setup-main.js status",
 		"build": "pnpm -r run build",
 		"typecheck": "pnpm -r run typecheck",
 		"test": "vitest run",

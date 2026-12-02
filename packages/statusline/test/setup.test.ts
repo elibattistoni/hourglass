@@ -1,11 +1,13 @@
 import {
 	chmod,
+	link,
 	lstat,
 	mkdir,
 	mkdtemp,
 	readdir,
 	readFile,
 	readlink,
+	realpath,
 	rm,
 	stat,
 	symlink,
@@ -16,9 +18,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	INSTALL_BACKUP_SUFFIX,
+	installBackupPath,
 	runSetup,
 	type SetupIo,
 	UNINSTALL_BACKUP_SUFFIX,
+	UPDATE_BACKUP_SUFFIX,
 } from "../src/setup.js";
 
 let dir: string;
@@ -61,6 +65,7 @@ async function run(
 	options: {
 		answer?: boolean | null;
 		onAsk?: () => Promise<void>;
+		beforeWrite?: () => Promise<void>;
 		script?: string;
 	} = {},
 ): Promise<Run> {
@@ -87,6 +92,7 @@ async function run(
 						return answer;
 					},
 	};
+	if (options.beforeWrite) io.beforeWrite = options.beforeWrite;
 	const code = await runSetup(args, io);
 	expect(out + err).not.toContain(SECRET);
 	return { code, out, err, questions };
@@ -350,10 +356,131 @@ describe("install", () => {
 			statusLine: ours(),
 		});
 		expect(await mode(target)).toBe(0o640);
-		expect(await readFile(settingsPath + INSTALL_BACKUP_SUFFIX, "utf8")).toBe(
-			'{"theme": "dark"}\n',
+		// Per target: named after the file the link points to, next to the link.
+		const backup = installBackupPath(settingsPath, await realpath(target));
+		expect(backup).toMatch(
+			/settings\.json\.before-ai-usage-monitor\.[0-9a-f]{6}\.bak$/,
 		);
+		expect(await readFile(backup, "utf8")).toBe('{"theme": "dark"}\n');
+		expect(await exists(settingsPath + INSTALL_BACKUP_SUFFIX)).toBe(false);
 		expect((await readdir(dotfiles)).sort()).toEqual(["claude-settings.json"]);
+	});
+
+	it("keeps a backup per link target, so uninstall restores each profile's own line", async () => {
+		await mkdir(configDir);
+		const work = join(dir, "work.json");
+		const home = join(dir, "home.json");
+		const workLine = { type: "command", command: "~/bin/work.sh" };
+		const homeLine = { type: "command", command: "~/bin/home.sh" };
+		await writeFile(work, JSON.stringify({ statusLine: workLine }));
+		await writeFile(home, JSON.stringify({ statusLine: homeLine }));
+		const pointTo = async (target: string) => {
+			await rm(settingsPath, { force: true });
+			await symlink(target, settingsPath);
+		};
+		await pointTo(work);
+		expect((await run(["install", "--replace"])).code).toBe(0);
+		await pointTo(home);
+		expect((await run(["install", "--replace"])).code).toBe(0);
+		await pointTo(work);
+		expect((await run(["uninstall"])).code).toBe(0);
+		expect(JSON.parse(await readFile(work, "utf8"))).toEqual({
+			statusLine: workLine,
+		});
+		await pointTo(home);
+		expect((await run(["uninstall"])).code).toBe(0);
+		expect(JSON.parse(await readFile(home, "utf8"))).toEqual({
+			statusLine: homeLine,
+		});
+	});
+
+	it("writes in place: same file, so hard links (and ACLs, attributes) stay", async () => {
+		await writeSettings({ theme: "dark" });
+		const hardLink = join(dir, "hard-link.json");
+		await link(settingsPath, hardLink);
+		const { ino } = await stat(settingsPath);
+		expect((await run(["install"])).code).toBe(0);
+		expect((await stat(settingsPath)).ino).toBe(ino);
+		expect(JSON.parse(await readFile(hardLink, "utf8"))).toEqual({
+			theme: "dark",
+			statusLine: ours(),
+		});
+	});
+
+	it("refuses a read-only settings file, leaving the backups as they were", async () => {
+		const before = await writeSettings({ statusLine: OTHER }, 0o444);
+		const result = await run(["install", "--replace"]);
+		expect(result.code).toBe(1);
+		expect(result.err).toContain("Nothing was changed.");
+		expect(await readFile(settingsPath, "utf8")).toBe(before);
+		expect(await exists(settingsPath + INSTALL_BACKUP_SUFFIX)).toBe(false);
+	});
+
+	it("puts the old backup back when the file changes after the backups are set", async () => {
+		const backup = settingsPath + INSTALL_BACKUP_SUFFIX;
+		await writeSettings({ statusLine: OTHER });
+		await writeFile(backup, '{"statusLine": "from an earlier install"}\n');
+		const changed = `${JSON.stringify({ statusLine: OTHER, theme: "light" })}\n`;
+		const result = await run(["install", "--replace"], {
+			beforeWrite: () => writeFile(settingsPath, changed),
+		});
+		expect(result.code).toBe(1);
+		expect(result.err).toMatch(/changed while this was running/);
+		expect(await readFile(settingsPath, "utf8")).toBe(changed);
+		expect(await readFile(backup, "utf8")).toBe(
+			'{"statusLine": "from an earlier install"}\n',
+		);
+		await expectNoTempFiles();
+	});
+
+	it("doesn't recreate a file deleted just before the write", async () => {
+		await writeSettings({ statusLine: OTHER });
+		const result = await run(["install", "--replace"], {
+			beforeWrite: () => rm(settingsPath),
+		});
+		expect(result.code).toBe(1);
+		expect(await exists(settingsPath)).toBe(false);
+		expect(await exists(settingsPath + INSTALL_BACKUP_SUFFIX)).toBe(false);
+	});
+
+	it("refuses a file replaced (same content) just before the write", async () => {
+		const before = await writeSettings({ statusLine: OTHER });
+		const result = await run(["install", "--replace"], {
+			beforeWrite: async () => {
+				await rm(settingsPath);
+				await writeFile(settingsPath, before);
+			},
+		});
+		expect(result.code).toBe(1);
+		expect(await readFile(settingsPath, "utf8")).toBe(before);
+	});
+
+	it("doesn't overwrite a file created just before the write, keeping the old backup", async () => {
+		const backup = settingsPath + INSTALL_BACKUP_SUFFIX;
+		await mkdir(configDir);
+		await writeFile(backup, '{"statusLine": "old"}\n');
+		const result = await run(["install"], {
+			beforeWrite: () => writeFile(settingsPath, '{"theme": "new"}\n'),
+		});
+		expect(result.code).toBe(1);
+		expect(await readFile(settingsPath, "utf8")).toBe('{"theme": "new"}\n');
+		expect(await readFile(backup, "utf8")).toBe('{"statusLine": "old"}\n');
+	});
+
+	it("keeps the install backup and saves an update backup when reinstalling over its own line", async () => {
+		const original = await writeSettings({ statusLine: OTHER });
+		await run(["install"], { answer: true });
+		const elsewhere = join(dir, "old-clone/packages/statusline/dist/main.js");
+		const moved = await writeSettings({ statusLine: ours(elsewhere) });
+		const result = await run(["install"]);
+		expect(result.code).toBe(0);
+		const update = settingsPath + UPDATE_BACKUP_SUFFIX;
+		expect(result.out).toContain(`Backup: ${update}`);
+		expect(await readFile(update, "utf8")).toBe(moved);
+		expect(await mode(update)).toBe(0o600);
+		expect(await readFile(settingsPath + INSTALL_BACKUP_SUFFIX, "utf8")).toBe(
+			original,
+		);
 	});
 
 	it("refuses a link to a file that doesn't exist", async () => {
@@ -479,6 +606,34 @@ describe("uninstall", () => {
 		const result = await run(["uninstall"]);
 		expect(result.code).toBe(0);
 		expect(await exists(settingsPath)).toBe(false);
+	});
+
+	it("refuses a backup that isn't valid UTF-8, changing nothing", async () => {
+		const before = await writeSettings({ statusLine: ours() });
+		const backup = settingsPath + INSTALL_BACKUP_SUFFIX;
+		const bad = Buffer.from(
+			'{"statusLine": {"type": "command", "command": "caf\xe9"}}',
+			"latin1",
+		);
+		await writeFile(backup, bad);
+		const result = await run(["uninstall"]);
+		expect(result.code).toBe(1);
+		expect(result.err).toMatch(/Can't read the backup .*UTF-8/);
+		expect(await readFile(settingsPath, "utf8")).toBe(before);
+		expect((await readFile(backup)).equals(bad)).toBe(true);
+		expect(await exists(settingsPath + UNINSTALL_BACKUP_SUFFIX)).toBe(false);
+	});
+
+	it("puts the uninstall backup back when the file changes just before the write", async () => {
+		await writeSettings({ statusLine: ours() });
+		const uninstallBackup = settingsPath + UNINSTALL_BACKUP_SUFFIX;
+		await writeFile(uninstallBackup, "earlier\n");
+		const result = await run(["uninstall"], {
+			beforeWrite: () => writeFile(settingsPath, '{"theme": "x"}'),
+		});
+		expect(result.code).toBe(1);
+		expect(await readFile(uninstallBackup, "utf8")).toBe("earlier\n");
+		expect(await readFile(settingsPath, "utf8")).toBe('{"theme": "x"}');
 	});
 
 	it("refuses a backup it can't read, changing nothing", async () => {

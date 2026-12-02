@@ -7,6 +7,7 @@
 		"node": ">=26"
 	},
 	"scripts": {
+		"start": "pnpm build && node apps/server/dist/main.js --open",
 		"statusline:install": "pnpm build && node packages/statusline/dist/setup-main.js install",
 		"statusline:uninstall": "pnpm build && node packages/statusline/dist/setup-main.js uninstall",
 		"statusline:status": "pnpm build && node packages/statusline/dist/setup-main.js status",

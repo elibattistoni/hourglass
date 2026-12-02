@@ -453,7 +453,9 @@ How the edit stays safe:
 - **Backups**, readable only by you, next to the settings file. One is written before every
   change to an existing file. Permissions `0600`, and on macOS no ACL: a new file inherits its
   folder's inheritable ACL entries, which can let another account read it whatever `0600` says,
-  so they are removed before any settings byte is written, and the run stops if that fails.
+  so they are removed before any settings byte is written, and the run stops if that fails. The
+  check confirms (by inode) that it looked at the file being written, not another one put at its
+  name.
   (Linux "default ACLs" work the same way and aren't removed: check with `getfacl` if your
   `~/.claude` folder has one.)
   - `settings.json.before-ai-usage-monitor.bak`: the file before install. When `settings.json`
@@ -486,12 +488,17 @@ How the edit stays safe:
   renamed away and replaced); and that again after the write. If a check before the write
   refuses, the backups go back to what they were, so a refused run changes nothing: the earlier
   backup is renamed aside (kept as it is) until the write is done, and only put back if the
-  backup is still this run's own (another install may have finished meanwhile). A settings file
+  backup is still this run's own and nothing else is at its name (another install may have
+  finished meanwhile); the put-back can't overwrite (a hard link, which fails if the name is
+  taken). If even a temp file can't be cleaned up, the message names it: it holds a full copy of
+  the settings, so delete it. A settings file
   that didn't exist is created only if it still doesn't (`O_EXCL`).
 - **If the write fails halfway** (a disk error, or the path replaced during the write), the old
-  content is written back through the same open file and the backups are kept; the message says
-  so, without "Nothing was changed". If even that fails, it says the file may be incomplete and
-  which backup to copy over it.
+  content is written back through the same open file; the settings are then as before, so the
+  backups go back to what they were too. If writing back fails as well, every copy is kept (this
+  run's backup and the earlier one, set aside) and the message says the file may be incomplete
+  and which backup holds the old content. If the settings path now leads to another file, the
+  message says so and never tells you to remove or overwrite that file.
 - **Remaining limit:** an editor that doesn't take part in these checks can still change the file
   in the instant between the last check and the write, and that change would be overwritten
   (the backup has the content from before this run).

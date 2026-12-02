@@ -64,7 +64,12 @@ export interface TailHooks<S> {
 	 * (e.g. its state depends on the time of the call).
 	 */
 	restart?(state: S): boolean;
-	/** Called once before new lines of the file are parsed, not when it is unchanged. */
+	/**
+	 * Called before each attempt to read the file's new lines, with the state
+	 * they will be parsed into. Skipped when the file is unchanged. A restart
+	 * (see `restart`) or a retry after the file was replaced calls it again,
+	 * with a fresh state.
+	 */
 	beforeRead?(state: S): void;
 }
 

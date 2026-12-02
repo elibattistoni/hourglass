@@ -13,6 +13,15 @@ export const STATUS_LINE_KEY = "statusLine";
 /** Paths ending like this are this project's status-line script. */
 const OUR_SCRIPT = /\/packages\/statusline\/dist\/main\.js['"]?$/;
 
+/**
+ * `node` and exactly one argument: a plain word, a single-quoted string (with
+ * `'\''` for a quote, as {@link shellQuote} writes it) or a double-quoted one
+ * without anything the shell would expand. So `node wrapper.js …/main.js`,
+ * where our script is only an argument to another one, isn't ours.
+ */
+const NODE_WITH_ONE_ARGUMENT =
+	/^node\s+(?:[^\s'"\\$`;&|<>()]+|'[^']*'(?:\\''[^']*')*|"[^"\\$`]*")$/;
+
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
 
@@ -44,7 +53,7 @@ export function isOurs(value: StatusLineValue | undefined): boolean {
 	const command = value.command;
 	if (typeof command !== "string") return false;
 	const trimmed = command.trim();
-	return /^node\s/.test(trimmed) && OUR_SCRIPT.test(trimmed);
+	return NODE_WITH_ONE_ARGUMENT.test(trimmed) && OUR_SCRIPT.test(trimmed);
 }
 
 function isObject(value: Json | undefined): value is JsonObject {

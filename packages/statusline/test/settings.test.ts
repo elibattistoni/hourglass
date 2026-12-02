@@ -47,6 +47,14 @@ describe("isOurs", () => {
 			command:
 				"node /x/ai-usage-monitor-start/packages/statusline/dist/main.js",
 		},
+		{
+			type: "command",
+			command: commandFor("/tmp/it's here/packages/statusline/dist/main.js"),
+		},
+		{
+			type: "command",
+			command: 'node "/a b/packages/statusline/dist/main.js"',
+		},
 	])("recognizes %j", (value) => {
 		expect(isOurs(value)).toBe(true);
 	});
@@ -64,6 +72,19 @@ describe("isOurs", () => {
 		{ type: "command", command: `bash -c 'node ${SCRIPT}; rm -rf x'` },
 		{ type: "command", command: `node ${SCRIPT} --other` },
 		{ type: "command", command: "node /x/packages/statusline/src/main.ts" },
+		// Our script only as an argument to another one.
+		{
+			type: "command",
+			command: "node /tmp/other-wrapper.js /r/packages/statusline/dist/main.js",
+		},
+		{
+			type: "command",
+			command: "node '/tmp/w.js' '/r/packages/statusline/dist/main.js'",
+		},
+		{ type: "command", command: `node --require /tmp/x.js ${SCRIPT}` },
+		{ type: "command", command: `node $(echo ${SCRIPT})` },
+		{ type: "command", command: `node "$HOME${SCRIPT}"` },
+		{ type: "command", command: `node ${SCRIPT};rm x` },
 	])("doesn't claim %j", (value) => {
 		expect(isOurs(value)).toBe(false);
 	});

@@ -215,7 +215,11 @@ describe("withStatusLine", () => {
 		expect(withStatusLine("{}\n", OURS)).toBe(
 			`{"statusLine":${JSON.stringify(OURS)}}\n`,
 		);
-		expect(withStatusLine("{ }", "x")).toBe('{"statusLine":"x"}');
+		expect(withStatusLine("{ }", "x")).toBe('{"statusLine":"x" }');
+		expect(withStatusLine("{\t \t}\n", "x")).toBe('{"statusLine":"x"\t \t}\n');
+		expect(withStatusLine("{\n\t\n}\n", "x")).toBe(
+			'{\n  "statusLine": "x"\n\t\n}\n',
+		);
 		expect(withStatusLine("{\r\n}\r\n", "x")).toBe(
 			'{\r\n  "statusLine": "x"\r\n}\r\n',
 		);

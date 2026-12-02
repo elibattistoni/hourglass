@@ -168,12 +168,14 @@ function editText(text: string, next: StatusLineValue | undefined): string {
 	const key = JSON.stringify(STATUS_LINE_KEY);
 	const last = members.at(-1);
 	if (last === undefined) {
+		// Inserted right after `{`, so whatever was between the braces stays.
 		// An empty object on one line (`{}`) stays on one line.
+		const head = text.slice(0, open + 1);
 		if (!text.slice(open, close).includes("\n")) {
-			return `${text.slice(0, open + 1)}${key}:${JSON.stringify(next)}${text.slice(close)}`;
+			return `${head}${key}:${JSON.stringify(next)}${text.slice(open + 1)}`;
 		}
 		const unit = "  ";
-		return `${text.slice(0, open + 1)}${eol}${unit}${key}: ${render(next, unit, eol)}${eol}${text.slice(close)}`;
+		return `${head}${eol}${unit}${key}: ${render(next, unit, eol)}${text.slice(open + 1)}`;
 	}
 	const entry =
 		indent === null

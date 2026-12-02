@@ -16,11 +16,12 @@ import {
 	readdir,
 	readFile,
 	rm,
+	stat,
 	writeFile,
 } from "node:fs/promises";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeFiles } from "@ai-usage-monitor/core/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -352,25 +353,43 @@ function laterLines(now: number) {
 	};
 }
 
-/** Starts the server as `main.ts` does, on the sources under `root`. */
-async function startOnSources(log: (message: string) => void) {
+/**
+ * One clock for a whole session (Unix seconds): now, or 2 minutes later just
+ * after local midnight, so every fixture line (up to a minute old) counts in
+ * "today" and "this week" for every read.
+ */
+function sessionNow(): number {
 	const now = Math.floor(Date.now() / 1000);
+	const at = new Date(now * 1000);
+	const sinceMidnight =
+		at.getHours() * 3600 + at.getMinutes() * 60 + at.getSeconds();
+	return sinceMidnight < 120 ? now + 120 : now;
+}
+
+/**
+ * Starts the server as `main.ts` does, on the sources under `root`, with one
+ * clock. A refresh every 200 ms, so an update never waits on a file-watch
+ * event (the watcher has its own tests).
+ */
+async function startOnSources(log: (message: string) => void) {
+	const now = sessionNow();
 	const sources = await writeSources(now);
 	const { dirs } = sources;
-	const filesBefore = await names();
+	const filesBefore = await tree();
 	const readUsage = usageReader({ files: nodeFiles, ...dirs });
 	server = await startServer({
 		port: 0,
-		readUsage: () => readUsage(Math.floor(Date.now() / 1000)),
+		readUsage: () => readUsage(now),
 		webRoot: null,
 		watchTargets: [
 			{ path: dirs.snapshotDir, recursive: false },
 			{ path: join(dirs.codexHome, "sessions"), recursive: true },
 			{ path: join(dirs.codexHome, "archived_sessions"), recursive: true },
 		],
+		refreshIntervalMs: 200,
 		log,
 	});
-	return { running: server, filesBefore, ...sources };
+	return { running: server, now, filesBefore, ...sources };
 }
 
 /** Fails unless the payload really holds the numbers read from the logs. */
@@ -440,18 +459,18 @@ function rawEvents(port: number) {
 /**
  * What a dashboard sees, from start to shutdown: `/api/usage`, the live
  * stream, an update after the logs grow, `/api/usage` again, then the server
- * stops. Returns all of it as received: status lines, headers, bodies, the
- * stream's comments and messages.
+ * stops. Returns all of it exactly as received (status lines, headers,
+ * bodies, the stream's comments and messages), the files before the server
+ * started, and the lines added to the logs.
  */
 async function dashboardSession(log: (message: string) => void) {
-	const now = Math.floor(Date.now() / 1000);
-	const { running, filesBefore, claudeLogPath, codexLogPath } =
+	const { running, now, filesBefore, claudeLogPath, codexLogPath } =
 		await startOnSources(log);
 	const seen: string[] = [];
 	const get = async () => {
 		const response = await request(running.port, "/api/usage");
 		expect(response.status).toBe(200);
-		seen.push(JSON.stringify(response.headers), response.body);
+		seen.push(response.raw);
 		const payload = JSON.parse(response.body) as UsagePayload;
 		expectParsed(payload);
 		return payload;
@@ -475,12 +494,27 @@ async function dashboardSession(log: (message: string) => void) {
 	await running.close();
 	server = null;
 	seen.push(await stream.ended);
-	return { running, filesBefore, seen: seen.join("\n") };
+	return {
+		running,
+		filesBefore,
+		appended: {
+			[relative(root, claudeLogPath)]: later.claude,
+			[relative(root, codexLogPath)]: later.codex,
+		},
+		seen: seen.join("\n"),
+	};
 }
 
-/** Every file and folder under `root`, as names. */
-async function names(): Promise<string[]> {
-	return (await readdir(root, { recursive: true })).sort();
+/** Every file and folder under `root`: its content, or "(folder)". */
+async function tree(): Promise<Record<string, string>> {
+	const found: Record<string, string> = {};
+	for (const name of (await readdir(root, { recursive: true })).sort()) {
+		const path = join(root, name);
+		found[name] = (await stat(path)).isDirectory()
+			? "(folder)"
+			: await readFile(path, "utf8");
+	}
+	return found;
 }
 
 describe("conversation content never leaves the logs", () => {
@@ -496,16 +530,23 @@ describe("conversation content never leaves the logs", () => {
 
 		const { seen } = await dashboardSession((message) => logged.push(message));
 
+		expect(seen).toContain("HTTP/1.1 200 OK\r\n");
 		expect(seen).toContain("event: usage");
 		expect(seen).not.toMatch(LEAK);
 		expect(logged.join("\n")).not.toMatch(LEAK);
 		expect(written.join("")).not.toMatch(LEAK);
 	});
 
-	it("writes no file", async () => {
-		const { filesBefore } = await dashboardSession(() => {});
-		expect(filesBefore.length).toBeGreaterThan(5);
-		expect(await names()).toEqual(filesBefore);
+	it("leaves no new or changed file", async () => {
+		const { filesBefore, appended } = await dashboardSession(() => {});
+		expect(Object.keys(filesBefore).length).toBeGreaterThan(5);
+		// The same files and folders, unchanged but for the test's own lines.
+		const expected = { ...filesBefore };
+		for (const [name, lines] of Object.entries(appended)) {
+			expect(expected[name], name).toBeDefined();
+			expected[name] += lines;
+		}
+		expect(await tree()).toEqual(expected);
 	});
 });
 
@@ -596,7 +637,9 @@ describe("no network code beyond the allowed places", () => {
 			const imports = text.matchAll(
 				/\b(import|export)\s+(type\s+)?(?:[^;]*?\bfrom\s*)?["'](?:node:)?([\w/]+)["']/g,
 			);
-			for (const [, , typeOnly, module = ""] of imports) {
+			for (const [, , typeOnly, path = ""] of imports) {
+				// `dns/promises` counts as `dns`.
+				const module = path.split("/")[0] ?? "";
 				if (typeOnly === undefined && module in NETWORK_MODULES) {
 					found[module] = [...(found[module] ?? []), file];
 				}

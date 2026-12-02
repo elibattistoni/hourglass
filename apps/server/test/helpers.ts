@@ -5,6 +5,8 @@ export interface RawResponse {
 	status: number;
 	headers: Record<string, string>;
 	body: string;
+	/** The whole response as received: status line, every header, body. */
+	raw: string;
 }
 
 /**
@@ -36,6 +38,7 @@ export function rawRequest(
 				status: Number(statusLine.split(" ")[1]),
 				headers: parsed,
 				body: rest.join("\r\n\r\n"),
+				raw: data,
 			});
 		});
 		const lines = Object.entries({ ...headers, Connection: "close" }).map(

@@ -1,0 +1,211 @@
+import { execFileSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+import {
+	commandFor,
+	isOurs,
+	parseSettings,
+	shellQuote,
+	withStatusLine,
+} from "../src/settings.js";
+
+const SCRIPT = "/Users/me/ai-usage-monitor/packages/statusline/dist/main.js";
+const OURS = { type: "command", command: `node ${SCRIPT}` };
+const OURS_JSON = `{
+    "type": "command",
+    "command": "node ${SCRIPT}"
+  }`;
+
+describe("shellQuote and commandFor", () => {
+	it("leaves a plain path as is", () => {
+		expect(commandFor(SCRIPT)).toBe(`node ${SCRIPT}`);
+	});
+
+	it.each([
+		"/Users/me/My Projects/main.js",
+		"/tmp/it's here/main.js",
+		"/tmp/$HOME/`x`/main.js",
+		'/tmp/a"b;c&d|e/main.js',
+	])("quotes %s so the shell passes it unchanged", (path) => {
+		const quoted = shellQuote(path);
+		expect(quoted).not.toBe(path);
+		expect(
+			execFileSync("sh", ["-c", `printf %s ${quoted}`], { encoding: "utf8" }),
+		).toBe(path);
+	});
+});
+
+describe("isOurs", () => {
+	it.each([
+		OURS,
+		{
+			type: "command",
+			command: `node '/a b/packages/statusline/dist/main.js'`,
+		},
+		{ type: "command", command: `  node  ${SCRIPT}  `, padding: 0 },
+		{
+			type: "command",
+			command:
+				"node /x/ai-usage-monitor-start/packages/statusline/dist/main.js",
+		},
+	])("recognizes %j", (value) => {
+		expect(isOurs(value)).toBe(true);
+	});
+
+	it.each([
+		undefined,
+		null,
+		"node /x/packages/statusline/dist/main.js",
+		[OURS],
+		{ type: "static", command: OURS.command },
+		{ command: OURS.command },
+		{ type: "command", command: 42 },
+		{ type: "command", command: "~/bin/statusline.sh" },
+		{ type: "command", command: `nodex ${SCRIPT}` },
+		{ type: "command", command: `bash -c 'node ${SCRIPT}; rm -rf x'` },
+		{ type: "command", command: `node ${SCRIPT} --other` },
+		{ type: "command", command: "node /x/packages/statusline/src/main.ts" },
+	])("doesn't claim %j", (value) => {
+		expect(isOurs(value)).toBe(false);
+	});
+});
+
+describe("parseSettings", () => {
+	it("treats a missing file as empty settings", () => {
+		expect(parseSettings(null)).toEqual({
+			ok: true,
+			settings: {},
+			current: undefined,
+		});
+	});
+
+	it("returns the current status line", () => {
+		const parsed = parseSettings(JSON.stringify({ a: 1, statusLine: OURS }));
+		expect(parsed).toMatchObject({ ok: true, current: OURS });
+	});
+
+	it.each([
+		["", /valid JSON/],
+		["{", /valid JSON/],
+		['{"a": 1,}', /valid JSON/],
+		["// comment\n{}", /valid JSON/],
+		["﻿{}", /valid JSON/],
+		["[]", /JSON object/],
+		["null", /JSON object/],
+		['"x"', /JSON object/],
+		['{"statusLine": 1, "statusLine": 2}', /more than once/],
+		['{"statusLine": 1, "status\\u004cine": 2}', /more than once/],
+	])("refuses %j", (text, reason) => {
+		const parsed = parseSettings(text);
+		expect(parsed.ok).toBe(false);
+		if (!parsed.ok) expect(parsed.reason).toMatch(reason);
+	});
+
+	it("doesn't count a statusLine key inside another object", () => {
+		expect(
+			parseSettings('{"statusLine": 1, "x": {"statusLine": 2}}'),
+		).toMatchObject({ ok: true, current: 1 });
+	});
+});
+
+describe("withStatusLine", () => {
+	it("writes a new file when there is none", () => {
+		expect(withStatusLine(null, OURS)).toBe(
+			`{\n  "statusLine": ${OURS_JSON}\n}\n`,
+		);
+		expect(withStatusLine(null, undefined)).toBe("{}\n");
+	});
+
+	it("adds the entry after the last one, leaving the rest byte for byte", () => {
+		const text = `{
+  "env": { "A": "1.0" },
+  "n": 1.0,
+  "big": 12345678901234567890,
+  "e": 1E+2,
+  "s": "caf\\u00e9 \\"}{[ ]",
+  "theme": "dark"
+}
+`;
+		expect(withStatusLine(text, OURS)).toBe(`{
+  "env": { "A": "1.0" },
+  "n": 1.0,
+  "big": 12345678901234567890,
+  "e": 1E+2,
+  "s": "caf\\u00e9 \\"}{[ ]",
+  "theme": "dark",
+  "statusLine": ${OURS_JSON}
+}
+`);
+	});
+
+	it("follows the file's indent (tabs)", () => {
+		const text = '{\n\t"theme": "dark"\n}';
+		expect(withStatusLine(text, OURS)).toBe(
+			`{\n\t"theme": "dark",\n\t"statusLine": {\n\t\t"type": "command",\n\t\t"command": "node ${SCRIPT}"\n\t}\n}`,
+		);
+	});
+
+	it("stays on one line in a one-line file", () => {
+		expect(withStatusLine('{"theme":"dark"}', OURS)).toBe(
+			`{"theme":"dark","statusLine":${JSON.stringify(OURS)}}`,
+		);
+	});
+
+	it("fills an empty object", () => {
+		expect(withStatusLine("{}\n", OURS)).toBe(
+			`{\n  "statusLine": ${OURS_JSON}\n}\n`,
+		);
+		expect(withStatusLine(" {\n} ", { type: "command", command: "x" })).toBe(
+			' {\n  "statusLine": {\n    "type": "command",\n    "command": "x"\n  }\n} ',
+		);
+	});
+
+	it("replaces only the value of an existing entry", () => {
+		const text = `{
+  "a": [1, 2],
+  "statusLine": {"type": "command", "command": "~/bin/s.sh", "padding": 2},
+  "b": {"statusLine": "nested"}
+}
+`;
+		expect(withStatusLine(text, OURS)).toBe(`{
+  "a": [1, 2],
+  "statusLine": ${OURS_JSON},
+  "b": {"statusLine": "nested"}
+}
+`);
+	});
+
+	it("finds a key written with escapes", () => {
+		const text = '{"status\\u004cine": "old", "a": 1}';
+		expect(withStatusLine(text, "new")).toBe(
+			'{"status\\u004cine": "new", "a": 1}',
+		);
+	});
+
+	it.each([
+		[
+			"in the middle",
+			'{\n  "a": 1,\n  "statusLine": {"x": "}"},\n  "b": 2\n}\n',
+			'{\n  "a": 1,\n  "b": 2\n}\n',
+		],
+		[
+			"first",
+			'{\n  "statusLine": [1, {"x": 2}],\n  "b": 2\n}\n',
+			'{\n  "b": 2\n}\n',
+		],
+		["last", '{\n  "a": 1,\n  "statusLine": null\n}\n', '{\n  "a": 1\n}\n'],
+		["the only one", '{\n  "statusLine": "x"\n}\n', "{}\n"],
+		[
+			"on one line",
+			'{"a":true,"statusLine":-1.5e3,"b":false}',
+			'{"a":true,"b":false}',
+		],
+		["missing", '{"a": 1}', '{"a": 1}'],
+	])("removes the entry when it's %s", (_, text, expected) => {
+		expect(withStatusLine(text, undefined)).toBe(expected);
+	});
+
+	it("throws on settings it can't edit", () => {
+		expect(() => withStatusLine("[1]", OURS)).toThrow(/JSON object/);
+		expect(() => withStatusLine("{", OURS)).toThrow(/valid JSON/);
+	});
+});

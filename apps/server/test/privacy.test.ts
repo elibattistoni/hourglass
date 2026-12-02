@@ -380,8 +380,9 @@ async function sourceFiles(): Promise<string[]> {
 
 /** Node modules that open connections, and where code may import them. */
 const NETWORK_MODULES: Readonly<Record<string, readonly string[]>> = {
-	// The local server itself (createServer, bound to 127.0.0.1).
-	http: ["apps/server/src/server.ts"],
+	// The check for a monitor already on the port (127.0.0.1, no proxy), and
+	// the local server itself (createServer, bound to 127.0.0.1).
+	http: ["apps/server/src/open.ts", "apps/server/src/server.ts"],
 	https: [],
 	http2: [],
 	net: [],
@@ -394,8 +395,9 @@ const NETWORK_MODULES: Readonly<Record<string, readonly string[]>> = {
 
 /** Browser and Node network APIs, and where code may use them. */
 const NETWORK_CALLS: readonly [RegExp, readonly string[]][] = [
-	// Only to 127.0.0.1: is a monitor already running on the port?
-	[/\bfetch\s*\(/, ["apps/server/src/open.ts"]],
+	// Nowhere: with Node's proxy support on, fetch sends even requests for
+	// 127.0.0.1 to the proxy.
+	[/\bfetch\s*\(/, []],
 	// Only the page's own server: `/api/events`.
 	[/\bnew\s+EventSource\s*\(/, ["apps/web/src/stream.ts"]],
 	[/\bXMLHttpRequest\b/, []],

@@ -1,14 +1,19 @@
+import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { argsFrom } from "../src/config.js";
 import { browserCommand, openInBrowser, runningMonitor } from "../src/open.js";
 import { type RunningServer, startServer } from "../src/server.js";
 import { fakePayload } from "./helpers.js";
+
+const run = promisify(execFile);
 
 const URL_ = "http://127.0.0.1:4747/";
 
@@ -214,6 +219,42 @@ describe("runningMonitor", () => {
 		});
 		expect(await runningMonitor(url, 250)).toBeNull();
 		expect(await runningMonitor(url, 1000)).toBe("dashboard");
+	});
+
+	it("connects straight to the port, even with proxy settings on", async () => {
+		monitor = await startServer({
+			port: 0,
+			readUsage: async () => fakePayload(1),
+			webRoot: null,
+			watchTargets: [],
+			log: () => {},
+		});
+		const proxied: string[] = [];
+		const proxy = await serveOther((req, res) => {
+			proxied.push(req.url ?? "");
+			res.writeHead(502);
+			res.end();
+		});
+		// Node reads proxy settings at startup: a new process with them on.
+		const open = fileURLToPath(new URL("../src/open.ts", import.meta.url));
+		const script = `const { runningMonitor } = await import(${JSON.stringify(open)});
+process.stdout.write(String(await runningMonitor(${JSON.stringify(monitor.url)})));`;
+		const { stdout } = await run(
+			process.execPath,
+			["--input-type=module", "--eval", script],
+			{
+				env: {
+					...process.env,
+					NODE_USE_ENV_PROXY: "1",
+					HTTP_PROXY: proxy,
+					http_proxy: proxy,
+					NO_PROXY: "localhost",
+					no_proxy: "localhost",
+				},
+			},
+		);
+		expect(proxied).toEqual([]);
+		expect(stdout).toBe("api-only");
 	});
 
 	it("is false when nothing listens", async () => {

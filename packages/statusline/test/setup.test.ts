@@ -965,6 +965,31 @@ describe("a write that fails or races", () => {
 	);
 
 	it.runIf(process.platform === "darwin")(
+		"never changes the ACL of what a symbolic link at its path points to",
+		async () => {
+			await mkdir(configDir);
+			const path = join(configDir, "temp");
+			const target = join(configDir, "shared");
+			await writeFile(target, "");
+			execFileSync("/bin/chmod", ["+a", "user:nobody allow read", target]);
+			const handle = await open(path, "wx", 0o600);
+			try {
+				await rename(path, join(configDir, "moved"));
+				await symlink(target, path);
+				await expect(
+					dropInheritedAcl(path, handle, "the backup"),
+				).rejects.toThrow(/was replaced/);
+				const listing = execFileSync("/bin/ls", ["-le", target], {
+					encoding: "utf8",
+				});
+				expect(listing).toContain("user:nobody allow read");
+			} finally {
+				await handle.close();
+			}
+		},
+	);
+
+	it.runIf(process.platform === "darwin")(
 		"gives a backup no ACL, even in a folder that passes one on",
 		async () => {
 			await writeSettings({ statusLine: OTHER });

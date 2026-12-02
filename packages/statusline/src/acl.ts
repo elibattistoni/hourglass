@@ -20,8 +20,10 @@ export async function dropInheritedAcl(
 	what: string,
 ): Promise<void> {
 	if (process.platform !== "darwin") return;
-	// Fails on a file system without ACLs; the check below decides.
-	await run("/bin/chmod", ["-N", path]).catch(() => {});
+	// Fails on a file system without ACLs; the check below decides. `-h`: if
+	// a symbolic link was put at `path`, change the link, never what it points
+	// to (the check below then refuses it: another inode).
+	await run("/bin/chmod", ["-h", "-N", path]).catch(() => {});
 	// `-i` prints the inode: the check must be about the file open in
 	// `handle`, not another one put at `path` meanwhile.
 	const { stdout } = await run("/bin/ls", ["-ledi", path], {

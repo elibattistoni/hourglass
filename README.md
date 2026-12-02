@@ -11,6 +11,26 @@ Claude parsers; `packages/statusline` is the status-line script; `apps/server` i
 [`docs/ui-design.md`](docs/ui-design.md) and the mockup in `docs/ui-mockup.html`. Planning and
 decisions live in Notion.
 
+## Setup
+
+Requires Node 26 and pnpm 10, on macOS or Linux. From this folder:
+
+```sh
+pnpm install
+pnpm statusline:install   # once: Claude Code saves its quota through the status line
+pnpm start                # builds, starts the dashboard and opens it in the browser
+```
+
+`pnpm start` serves `http://127.0.0.1:4747/` until Ctrl+C (another port:
+`AI_USAGE_MONITOR_PORT=5000 pnpm start`). If the dashboard is already running on that port, it opens
+the running one. It builds first (under a second), so the dashboard is current after a pull; the
+status line runs the built script too, so it's current after the next `pnpm start` or
+`pnpm statusline:install`.
+
+Without the status line, the dashboard still shows Codex and the token counts, but Claude Code's
+5-hour and weekly limits stay unavailable. See "Status line" below for what install changes and how
+to undo it.
+
 ## Privacy by design
 
 - Reads **no passwords, login tokens or browser cookies**, and calls **no undocumented web endpoints**.
@@ -254,10 +274,18 @@ estimates.
 Serves the usage as JSON, pushes live updates and serves the built dashboard (`apps/web/dist`). Plain `node:http`, no dependencies besides core.
 
 ```sh
+pnpm start                                     # build, start and open in the browser
 pnpm build
-pnpm --filter @ai-usage-monitor/server start   # http://127.0.0.1:4747/
+pnpm --filter @ai-usage-monitor/server start   # http://127.0.0.1:4747/, no browser
 AI_USAGE_MONITOR_PORT=5000 pnpm --filter @ai-usage-monitor/server start   # 1024–65535
 ```
+
+`--open` (what `pnpm start` passes, `src/open.ts`) runs the system's opener without a shell: `open`
+on macOS, `xdg-open` on Linux, `cmd /c start` on Windows (untested). If the port is taken, it asks
+`/api/usage` there (3 s timeout, no redirects) and opens that page only if the answer is this
+server's usage JSON; anything else gets the "port is in use" error. The opener isn't `unref`'d:
+with the dashboard already running nothing else keeps the process alive, and Node exited with code
+13 ("unsettled top-level await") before the opener finished.
 
 | Path | What |
 |---|---|
@@ -382,8 +410,18 @@ the page (`location.href = "/"`).
 
 ## Status line
 
-Build once (`pnpm install` and `pnpm build`), then point Claude Code's status line at the built
-script in `~/.claude/settings.json` (adjust the path to this folder):
+It shows e.g. `Opus · 5h 24% used · 7d 41% used`, takes about 30 ms per update, and saves the Claude
+quota for the dashboard (see "Claude snapshot rules").
+
+```sh
+pnpm statusline:install             # add it to Claude Code's settings
+pnpm statusline:install --replace   # replace another status line without asking
+pnpm statusline:status              # show what's set; changes nothing
+pnpm statusline:uninstall           # remove it, putting back the one from before
+```
+
+Each command builds first, then edits `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json`
+when that's set; code in `packages/statusline/src/setup.ts` and `settings.ts`). Install writes:
 
 ```json
 "statusLine": {
@@ -392,8 +430,37 @@ script in `~/.claude/settings.json` (adjust the path to this folder):
 }
 ```
 
-It shows e.g. `Opus · 5h 24% used · 7d 41% used` and takes about 30 ms per update. Rebuild after
-pulling changes.
+How the edit stays safe:
+
+- **Only the `statusLine` entry changes.** The command finds that entry's bytes in the file and
+  replaces, adds or removes just those; every other byte stays as it was (formatting, key order,
+  numbers). The result is parsed and must equal the old settings apart from `statusLine`, or
+  nothing is written. A new entry follows the file's indent (spaces, tabs or one line).
+- **It shows the change:** the `statusLine` block before and after. The rest of the file is never
+  printed, since `env` can hold tokens.
+- **Backups**, readable only by you (`0600`), next to the settings file:
+  - `settings.json.before-ai-usage-monitor.bak`: the file before install. Reinstalling over this
+    project's own status line (e.g. after moving the folder) keeps the first backup, so the
+    status line from before stays recorded.
+  - `settings.json.before-ai-usage-monitor-uninstall.bak`: the file before uninstall.
+- **Another status line is never replaced without asking.** Install shows both and asks
+  `Replace it? [y/N]` (Enter, Ctrl+C or Ctrl+D mean no). Without a terminal (a script) it refuses
+  unless `--replace` is given.
+- **Uninstall puts back the status line from before install**, taken from the install backup; if
+  there was none, or the backup is gone, it removes the entry. It refuses to touch a status line
+  that isn't this project's.
+- **Nothing is written** if the file isn't valid JSON (comments included), has `statusLine` twice,
+  or changed while the command ran (e.g. Claude Code saved a setting while the question was open).
+  Writes go to a temp file renamed over the original, keeping its permissions. A settings file that
+  is a symbolic link (e.g. dotfiles) stays a link: the file it points to is edited.
+- "This project's status line" means `node …/packages/statusline/dist/main.js` from any folder, so
+  an install from a moved folder or a worktree is recognized. Installing from a worktree prints a
+  warning: the status line breaks once the worktree is removed.
+- Paths with spaces or quotes are quoted for the shell. `node` is looked up on the `PATH` Claude
+  Code runs with (with nvm, the version active where Claude Code was started).
+
+Claude Code picks up the change on its next status-line update; restart open sessions if it
+doesn't.
 
 ## Glance script (spike)
 

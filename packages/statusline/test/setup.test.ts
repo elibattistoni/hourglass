@@ -72,6 +72,7 @@ async function run(
 		onAsk?: () => Promise<void>;
 		beforeWrite?: () => Promise<void>;
 		duringWrite?: SetupIo["duringWrite"];
+		beforeBackupRename?: SetupIo["beforeBackupRename"];
 		script?: string;
 	} = {},
 ): Promise<Run> {
@@ -100,6 +101,9 @@ async function run(
 	};
 	if (options.beforeWrite) io.beforeWrite = options.beforeWrite;
 	if (options.duringWrite) io.duringWrite = options.duringWrite;
+	if (options.beforeBackupRename) {
+		io.beforeBackupRename = options.beforeBackupRename;
+	}
 	const code = await runSetup(args, io);
 	expect(out + err).not.toContain(SECRET);
 	return { code, out, err, questions };
@@ -132,6 +136,11 @@ async function exists(path: string): Promise<boolean> {
 
 async function mode(path: string): Promise<number> {
 	return (await stat(path)).mode & 0o777;
+}
+
+/** Temp files or set-aside backups left next to the settings. */
+async function strayFiles(): Promise<string[]> {
+	return (await readdir(configDir)).filter((n) => /\.(tmp|old)$/.test(n));
 }
 
 /** No temp files left next to the settings. */
@@ -697,25 +706,131 @@ describe("a write that fails or races", () => {
 		["a failed write", "truncated" as const, false],
 		["a failed sync", "written" as const, false],
 	])(
-		"after %s, writes the old content back and keeps the backup",
+		"after %s, writes the old content back and puts the backups back",
 		async (_, stage, short) => {
 			const before = await writeSettings({
 				statusLine: OTHER,
 				env: { K: SECRET },
 			});
+			await writeFile(backup(), "earlier\n");
 			const result = await run(["install", "--replace"], {
 				duringWrite: failAt(stage, async (handle) => {
 					if (short) await handle.write(Buffer.from('{"sta'), 0, 5, 0);
 				}),
 			});
 			expect(result.code).toBe(1);
-			expect(result.err).toContain("Its old content was written back");
-			expect(result.err).toContain(`Backup: ${backup()}`);
-			expect(result.err).not.toContain("Nothing was changed");
+			expect(result.err).toContain("Its old content was written back.");
+			expect(result.err).toContain("Nothing was changed");
 			expect(await readFile(settingsPath, "utf8")).toBe(before);
-			expect(await readFile(backup(), "utf8")).toBe(before);
+			expect(await readFile(backup(), "utf8")).toBe("earlier\n");
+			expect(await strayFiles()).toEqual([]);
 		},
 	);
+
+	it("keeps the earlier uninstall backup when a failed uninstall is undone", async () => {
+		const before = await writeSettings({ statusLine: ours() });
+		const uninstallBackup = settingsPath + UNINSTALL_BACKUP_SUFFIX;
+		await writeFile(uninstallBackup, "earlier\n");
+		const result = await run(["uninstall"], { duringWrite: failAt("written") });
+		expect(result.code).toBe(1);
+		expect(await readFile(settingsPath, "utf8")).toBe(before);
+		expect(await readFile(uninstallBackup, "utf8")).toBe("earlier\n");
+	});
+
+	it("keeps an old install backup when a failed first install is undone", async () => {
+		await mkdir(configDir);
+		await writeFile(backup(), "earlier\n");
+		const result = await run(["install"], { duringWrite: failAt("written") });
+		expect(result.code).toBe(1);
+		expect(result.err).toContain("The new file was removed again.");
+		expect(await exists(settingsPath)).toBe(false);
+		expect(await readFile(backup(), "utf8")).toBe("earlier\n");
+	});
+
+	it("keeps every copy, the earlier backup too, when the old content can't be put back", async () => {
+		const before = await writeSettings({ statusLine: OTHER });
+		await writeFile(backup(), "earlier\n");
+		const result = await run(["install", "--replace"], {
+			duringWrite: failAt("truncated", (handle) => handle.close()),
+		});
+		expect(result.code).toBe(1);
+		expect(await readFile(backup(), "utf8")).toBe(before);
+		const aside = /is kept at (\S+)\.$/m.exec(result.err)?.[1];
+		expect(await readFile(aside as string, "utf8")).toBe("earlier\n");
+	});
+
+	it("doesn't point at a replacement file when a failed new file was moved away", async () => {
+		await mkdir(configDir);
+		const result = await run(["install"], {
+			duringWrite: async (stage) => {
+				if (stage !== "synced") return;
+				await rename(settingsPath, join(dir, "moved.json"));
+				await writeFile(settingsPath, '{"theme": "new"}\n');
+			},
+		});
+		expect(result.code).toBe(1);
+		expect(result.err).toContain("now leads to another file");
+		expect(result.err).not.toContain("remove it");
+		expect(await readFile(settingsPath, "utf8")).toBe('{"theme": "new"}\n');
+	});
+
+	it("doesn't tell to copy over a replacement file when the write-back fails", async () => {
+		const before = await writeSettings({ statusLine: OTHER });
+		const result = await run(["install", "--replace"], {
+			duringWrite: async (stage, handle) => {
+				if (stage !== "synced") return;
+				await rename(settingsPath, join(dir, "moved.json"));
+				await writeFile(settingsPath, '{"theme": "new"}\n');
+				await handle.close();
+			},
+		});
+		expect(result.code).toBe(1);
+		expect(result.err).toContain("now leads to another file");
+		expect(result.err).not.toContain("copy that file over it");
+		expect(result.err).toContain(`The old content is in ${backup()}`);
+		expect(await readFile(backup(), "utf8")).toBe(before);
+		expect(await readFile(settingsPath, "utf8")).toBe('{"theme": "new"}\n');
+	});
+
+	it("doesn't put an earlier backup over one another install saved meanwhile", async () => {
+		await writeSettings({ statusLine: OTHER });
+		await writeFile(
+			backup(),
+			'{"statusLine": {"type": "command", "command": "stale"}}\n',
+		);
+		const result = await run(["install", "--replace"], {
+			beforeBackupRename: async () => {
+				expect((await run(["install", "--replace"])).code).toBe(0);
+				throw eio();
+			},
+		});
+		expect(result.code).toBe(1);
+		expect(JSON.parse(await readFile(backup(), "utf8"))).toEqual({
+			statusLine: OTHER,
+		});
+		expect((await run(["uninstall"])).code).toBe(0);
+		expect(await readSettings()).toEqual({ statusLine: OTHER });
+		expect(await strayFiles()).toEqual([]);
+	});
+
+	it("reports both errors and the leftover copy when temp cleanup fails", async () => {
+		await writeSettings({ statusLine: OTHER });
+		try {
+			const result = await run(["install", "--replace"], {
+				beforeBackupRename: () => chmod(configDir, 0o500),
+			});
+			expect(result.code).toBe(1);
+			expect(result.err).toMatch(
+				/EACCES[^\n]*\nRemoving the temp file failed too/,
+			);
+			expect(result.err).toMatch(
+				/\.tmp holds a full copy of the settings; delete it/,
+			);
+			expect(result.err).not.toContain("Nothing was changed");
+		} finally {
+			await chmod(configDir, 0o700);
+		}
+	});
 
 	it("says the file may be incomplete when the old content can't be put back", async () => {
 		const before = await writeSettings({ statusLine: OTHER });
@@ -771,6 +886,7 @@ describe("a write that fails or races", () => {
 		expect(result.code).toBe(1);
 		expect(result.err).toMatch(/changed while this was running/);
 		expect(result.err).toContain("Its old content was written back");
+		expect(result.err).toContain("now leads to another file");
 		expect(await readFile(moved, "utf8")).toBe(before);
 		expect(await readFile(settingsPath, "utf8")).toBe('{"theme": "new"}\n');
 	});

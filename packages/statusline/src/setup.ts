@@ -19,14 +19,17 @@ import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import {
 	type FileHandle,
+	link,
 	lstat,
 	mkdir,
 	open,
 	readdir,
 	readFile,
+	readlink,
 	realpath,
 	rename,
 	rm,
+	symlink,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -78,6 +81,8 @@ export interface SetupIo {
 	beforeWrite?: () => Promise<void>;
 	/** Tests only: runs at each step of writing settings.json, with its handle. */
 	duringWrite?: (stage: WriteStage, handle: FileHandle) => Promise<void>;
+	/** Tests only: runs just before a new backup is renamed into place. */
+	beforeBackupRename?: (path: string) => Promise<void>;
 }
 
 /** The steps of writing settings.json, for {@link SetupIo.duringWrite}. */
@@ -252,8 +257,11 @@ async function currentTarget(path: string): Promise<string> {
 	}
 }
 
+/** The settings changed while the command ran. */
+class ChangedError extends Error {}
+
 function changedError(file: SettingsFile): Error {
-	return new Error(
+	return new ChangedError(
 		`${file.path} changed while this was running. Run the command again.`,
 	);
 }
@@ -347,7 +355,30 @@ async function assertPathLeadsTo(
 		if (errorCode(error) === "ENOENT") throw changedError(file);
 		throw error;
 	}
-	if (id !== fileId(await handle.stat())) throw changedError(file);
+	if (id !== (await handleId(handle))) throw changedError(file);
+}
+
+const handleIds = new WeakMap<Handle, string>();
+
+/**
+ * The id of the file open in `handle`, read once: it stays known after an
+ * error closes the handle, for the checks that decide the recovery advice.
+ */
+async function handleId(handle: Handle): Promise<string> {
+	let id = handleIds.get(handle);
+	if (id === undefined) {
+		id = fileId(await handle.stat());
+		handleIds.set(handle, id);
+	}
+	return id;
+}
+
+/** Whether the settings path now leads to another file than `handle`'s. */
+async function pathMoved(file: SettingsFile, handle: Handle): Promise<boolean> {
+	return (
+		(await attempt(() => assertPathLeadsTo(file, handle))) instanceof
+		ChangedError
+	);
 }
 
 /** Writing settings.json failed after the file was changed. */
@@ -356,6 +387,8 @@ class WriteFailed extends Error {
 		readonly failure: unknown,
 		/** Why the old content couldn't be put back, or `null` if it was. */
 		readonly restoreFailure: unknown,
+		/** The settings path now leads to another file, which wasn't touched. */
+		readonly moved: boolean,
 	) {
 		super(message(failure));
 	}
@@ -386,6 +419,7 @@ async function writeSettings(
 	const original = file.bytes;
 	const handle = await reopen(file, constants.O_RDWR);
 	try {
+		await handleId(handle);
 		await checkUnchanged(file, handle);
 		await io.duringWrite?.("checked", handle);
 		await assertPathLeadsTo(file, handle);
@@ -402,6 +436,7 @@ async function writeSettings(
 			throw new WriteFailed(
 				error,
 				await attempt(() => replaceContent(handle, original)),
+				await pathMoved(file, handle),
 			);
 		}
 	} finally {
@@ -432,6 +467,7 @@ async function createSettings(
 		throw error;
 	}
 	try {
+		await handleId(handle);
 		try {
 			await writeAll(handle, data);
 			await io.duringWrite?.("written", handle);
@@ -442,6 +478,7 @@ async function createSettings(
 			throw new WriteFailed(
 				error,
 				await attempt(() => removeCreated(file, handle)),
+				await pathMoved(file, handle),
 			);
 		}
 	} finally {
@@ -454,7 +491,7 @@ async function removeCreated(
 	file: SettingsFile,
 	handle: Handle,
 ): Promise<void> {
-	if (fileId(await lstat(file.target)) !== fileId(await handle.stat())) {
+	if (fileId(await lstat(file.target)) !== (await handleId(handle))) {
 		throw new Error(`${file.target} was replaced`);
 	}
 	await rm(file.target);
@@ -512,6 +549,7 @@ async function writeAtomic(
 	path: string,
 	data: Buffer,
 	mode: number,
+	beforeRename?: (path: string) => Promise<void>,
 ): Promise<string> {
 	const temp = join(
 		dirname(path),
@@ -529,12 +567,37 @@ async function writeAtomic(
 		} finally {
 			await file.close();
 		}
+		await beforeRename?.(path);
 		await rename(temp, path);
 		return id;
 	} catch (error) {
-		await rm(temp, { force: true });
+		const failure = await attempt(() => rm(temp, { force: true }));
+		if (failure === null) throw error;
+		throw new ReportedError(
+			`${message(error)}\nRemoving the temp file failed too (${message(failure)}): ${temp} holds a full copy of the settings; delete it.`,
+		);
+	}
+}
+
+/**
+ * Moves `from` to `path` only if nothing is at `path`, in one step (a hard
+ * link fails if the name is taken; a symbolic link is recreated the same
+ * way). Returns false, leaving `from`, if `path` is taken: e.g. by another
+ * run's backup.
+ */
+async function moveIfFree(from: string, path: string): Promise<boolean> {
+	try {
+		if ((await lstat(from)).isSymbolicLink()) {
+			await symlink(await readlink(from), path);
+		} else {
+			await link(from, path);
+		}
+	} catch (error) {
+		if (errorCode(error) === "EEXIST") return false;
 		throw error;
 	}
+	await rm(from);
+	return true;
 }
 
 interface BackupChange {
@@ -553,6 +616,7 @@ interface BackupChange {
 async function setBackup(
 	path: string,
 	bytes: Buffer | null,
+	io: SetupIo,
 ): Promise<BackupChange> {
 	let aside: string | null = join(
 		dirname(path),
@@ -565,13 +629,16 @@ async function setBackup(
 		aside = null;
 	}
 	const earlier = aside;
+	/** Puts the earlier backup back, unless another run saved one since. */
 	const undoAside = async () => {
-		if (earlier !== null) await rename(earlier, path);
+		if (earlier === null) return;
+		// Another run's backup is the newer one: the earlier one goes.
+		if (!(await moveIfFree(earlier, path))) await rm(earlier, { force: true });
 	};
 	let written: string | null = null;
 	if (bytes !== null) {
 		try {
-			written = await writeAtomic(path, bytes, 0o600);
+			written = await writeAtomic(path, bytes, 0o600, io.beforeBackupRename);
 		} catch (error) {
 			const failure = await attempt(undoAside);
 			if (failure === null) throw error;
@@ -595,8 +662,8 @@ async function setBackup(
 				if (earlier !== null) await rm(earlier, { force: true });
 				return;
 			}
-			if (earlier !== null) await undoAside();
-			else if (now !== null) await rm(path);
+			if (now !== null) await rm(path);
+			await undoAside();
 		},
 	};
 }
@@ -617,14 +684,18 @@ async function commit(
 	const changes: BackupChange[] = [];
 	try {
 		for (const [path, bytes] of backups) {
-			changes.push(await setBackup(path, bytes));
+			changes.push(await setBackup(path, bytes, io));
 		}
 		await io.beforeWrite?.();
 		await writeSettings(file, text, io);
 	} catch (error) {
-		if (!(error instanceof WriteFailed)) await rollBack(changes, error);
-		await dropAsides(changes, io);
-		throw writeFailedReport(file, backups, error as WriteFailed);
+		if (!(error instanceof WriteFailed)) return await rollBack(changes, error);
+		if (error.restoreFailure === null) {
+			// The settings are exactly as before: so are the backups.
+			await rollBack(changes, restoredError(file, error));
+		}
+		// The file may be incomplete: keep every copy, the earlier ones too.
+		throw writeFailedReport(file, backups, changes, error);
 	}
 	await dropAsides(changes, io);
 }
@@ -662,30 +733,50 @@ async function dropAsides(changes: BackupChange[], io: SetupIo): Promise<void> {
 	}
 }
 
+function movedNote(file: SettingsFile): string {
+	return `${file.path} now leads to another file, which this run didn't touch: the file it edited was moved away from it.`;
+}
+
+/** The write failed, but the old content is back (then "Nothing was changed."). */
+function restoredError(file: SettingsFile, error: WriteFailed): Error {
+	const back =
+		file.bytes === null
+			? "The new file was removed again."
+			: "Its old content was written back.";
+	return new Error(
+		`Writing ${file.target} failed: ${message(error.failure)}\n${back}${error.moved ? ` ${movedNote(file)}` : ""}`,
+	);
+}
+
+/** The write failed and so did putting the old content back. */
 function writeFailedReport(
 	file: SettingsFile,
 	backups: ReadonlyArray<readonly [string, Buffer | null]>,
+	changes: BackupChange[],
 	error: WriteFailed,
 ): ReportedError {
 	const saved = backups.filter(([, bytes]) => bytes !== null).map(([p]) => p);
-	const failed = `Writing ${file.target} failed: ${message(error.failure)}`;
-	if (error.restoreFailure === null) {
-		const back =
-			file.bytes === null
-				? "The new file was removed again"
-				: "Its old content was written back";
-		const kept = saved.length > 0 ? ` Backup: ${saved.join(", ")}` : "";
-		return new ReportedError(
-			`${failed}\n${back}, so the settings are as before.${kept}`,
+	const lines = [
+		`Writing ${file.target} failed: ${message(error.failure)}`,
+		`Putting the old content back failed too: ${message(error.restoreFailure)}.`,
+	];
+	if (error.moved) {
+		lines.push(movedNote(file), "Leave that file as it is.");
+		if (saved.length > 0) lines.push(`The old content is in ${saved[0]}.`);
+	} else if (file.bytes === null) {
+		lines.push(
+			`${file.target} may be incomplete. There was no settings file before: remove it.`,
+		);
+	} else {
+		lines.push(
+			`${file.target} may be incomplete. Its old content is in ${saved[0]}: copy that file over it.`,
 		);
 	}
-	const fix =
-		file.bytes === null
-			? `There was no settings file before: remove ${file.target}.`
-			: `Its old content is in ${saved[0]}: copy that file over it.`;
-	return new ReportedError(
-		`${failed}\nPutting the old content back failed too: ${message(error.restoreFailure)}.\n${file.target} may be incomplete. ${fix}`,
-	);
+	for (const { path, aside } of changes) {
+		if (aside !== null)
+			lines.push(`The earlier backup ${path} is kept at ${aside}.`);
+	}
+	return new ReportedError(lines.join("\n"));
 }
 
 function show(value: StatusLineValue | undefined): string {

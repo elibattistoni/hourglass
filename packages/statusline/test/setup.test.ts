@@ -241,6 +241,58 @@ describe("install", () => {
 		await expectNoTempFiles();
 	});
 
+	it("writes nothing, and keeps the stricter permissions, when they changed while asking", async () => {
+		const before = await writeSettings({ statusLine: OTHER }, 0o644);
+		const result = await run(["install"], {
+			answer: true,
+			onAsk: () => chmod(settingsPath, 0o600),
+		});
+		expect(result.code).toBe(1);
+		expect(result.err).toMatch(/changed while this was running/);
+		expect(await mode(settingsPath)).toBe(0o600);
+		expect(await readFile(settingsPath, "utf8")).toBe(before);
+		expect(await exists(settingsPath + INSTALL_BACKUP_SUFFIX)).toBe(false);
+	});
+
+	it("leaves an existing backup alone when it refuses a changed file", async () => {
+		const backup = settingsPath + INSTALL_BACKUP_SUFFIX;
+		await writeSettings({ statusLine: OTHER });
+		await writeFile(backup, '{"statusLine": "from an earlier install"}\n');
+		const result = await run(["install"], {
+			answer: true,
+			// e.g. another install finished while this one was asking.
+			onAsk: () =>
+				writeFile(settingsPath, JSON.stringify({ statusLine: ours() })),
+		});
+		expect(result.code).toBe(1);
+		expect(await readFile(backup, "utf8")).toBe(
+			'{"statusLine": "from an earlier install"}\n',
+		);
+		expect(await exists(settingsPath + UNINSTALL_BACKUP_SUFFIX)).toBe(false);
+	});
+
+	it("writes nothing when the link was pointed elsewhere while asking", async () => {
+		await mkdir(configDir);
+		const first = join(dir, "first.json");
+		const second = join(dir, "second.json");
+		const firstText = JSON.stringify({ statusLine: OTHER });
+		const secondText = JSON.stringify({ theme: "dark" });
+		await writeFile(first, firstText);
+		await writeFile(second, secondText);
+		await symlink(first, settingsPath);
+		const result = await run(["install"], {
+			answer: true,
+			onAsk: async () => {
+				await rm(settingsPath);
+				await symlink(second, settingsPath);
+			},
+		});
+		expect(result.code).toBe(1);
+		expect(result.err).toMatch(/changed while this was running/);
+		expect(await readFile(first, "utf8")).toBe(firstText);
+		expect(await readFile(second, "utf8")).toBe(secondText);
+	});
+
 	it.each([
 		["a byte that isn't UTF-8", Buffer.from('{"a": "caf\xe9"}', "latin1")],
 		["a byte-order mark", Buffer.from('\ufeff{"a": 1}', "utf8")],

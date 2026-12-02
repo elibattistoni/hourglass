@@ -144,6 +144,41 @@ function decode(path: string, bytes: Buffer): string {
 	}
 }
 
+/** The file a settings path leads to now: the link's target, or the path. */
+async function currentTarget(path: string): Promise<string> {
+	try {
+		return (await lstat(path)).isSymbolicLink() ? await realpath(path) : path;
+	} catch (error) {
+		if (errorCode(error) === "ENOENT") return path;
+		throw error;
+	}
+}
+
+/**
+ * Throws if the settings changed since they were read: content, permissions,
+ * or (for a link) the file it points to. E.g. Claude Code saved a setting, or
+ * another install ran, while the question was open.
+ */
+async function assertUnchanged(file: SettingsFile): Promise<void> {
+	const changed = new Error(
+		`${file.path} changed while this was running. Run the command again.`,
+	);
+	if ((await currentTarget(file.path)) !== file.target) throw changed;
+	let bytes: Buffer | null = null;
+	let mode = file.mode;
+	try {
+		bytes = await readFile(file.target);
+		mode = (await lstat(file.target)).mode & 0o777;
+	} catch (error) {
+		if (errorCode(error) !== "ENOENT") throw error;
+	}
+	const same =
+		bytes === null || file.bytes === null
+			? bytes === file.bytes
+			: bytes.equals(file.bytes);
+	if (!same || mode !== file.mode) throw changed;
+}
+
 async function isLink(path: string): Promise<boolean> {
 	try {
 		return (await lstat(path)).isSymbolicLink();
@@ -155,12 +190,14 @@ async function isLink(path: string): Promise<boolean> {
 /**
  * Writes `data` to a temp file next to `path`, then renames it over `path`, so
  * a crash never leaves a half-written file. The temp file is created
- * exclusively (`wx`: fails on any existing file or link).
+ * exclusively (`wx`: fails on any existing file or link). `beforeRename` runs
+ * once the temp file is ready; if it throws, nothing is renamed.
  */
 async function writeAtomic(
 	path: string,
 	data: string | Buffer,
 	mode: number,
+	beforeRename?: () => Promise<void>,
 ): Promise<void> {
 	const temp = join(
 		dirname(path),
@@ -175,6 +212,7 @@ async function writeAtomic(
 		} finally {
 			await file.close();
 		}
+		await beforeRename?.();
 		await rename(temp, path);
 	} catch (error) {
 		await rm(temp, { force: true });
@@ -183,29 +221,13 @@ async function writeAtomic(
 }
 
 /**
- * Writes the new settings, unless the file changed since it was read (e.g.
- * Claude Code saved a setting while the question was open). The check and
- * the rename are not one step; the gap is a few milliseconds.
+ * Writes the new settings, checking once more that they didn't change, with
+ * the new file already written next to them. The check and the rename are
+ * still two steps; the gap is about a millisecond.
  */
 async function writeSettings(file: SettingsFile, text: string): Promise<void> {
-	let now: Buffer | null;
-	try {
-		now = await readFile(file.target);
-	} catch (error) {
-		if (errorCode(error) !== "ENOENT") throw error;
-		now = null;
-	}
-	const same =
-		now === null || file.bytes === null
-			? now === file.bytes
-			: now.equals(file.bytes);
-	if (!same) {
-		throw new Error(
-			`${file.path} changed while this was running. Run the command again.`,
-		);
-	}
 	await mkdir(dirname(file.target), { recursive: true, mode: 0o700 });
-	await writeAtomic(file.target, text, file.mode);
+	await writeAtomic(file.target, text, file.mode, () => assertUnchanged(file));
 }
 
 /** Saves the file's current bytes as a backup, readable only by you. */
@@ -286,6 +308,8 @@ async function install(
 		}
 	}
 	const text = withStatusLine(file.text, next);
+	// Before touching the backup: a refused install must leave it as it was.
+	await assertUnchanged(file);
 	const backupPath = file.path + INSTALL_BACKUP_SUFFIX;
 	if (file.bytes === null) {
 		// No settings before: an old backup would bring back a status line
@@ -323,6 +347,7 @@ async function uninstall(settingsPath: string, io: SetupIo): Promise<number> {
 	const previous = await previousStatusLine(backupPath, io);
 	io.out(`Status line now:\n${show(current)}Will become:\n${show(previous)}`);
 	const text = withStatusLine(file.text, previous);
+	await assertUnchanged(file);
 	const uninstallBackup = await backUp(file, UNINSTALL_BACKUP_SUFFIX);
 	await writeSettings(file, text);
 	io.out(`Backup: ${uninstallBackup}\n`);

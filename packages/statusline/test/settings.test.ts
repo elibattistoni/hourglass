@@ -149,6 +149,16 @@ describe("parseSettings", () => {
 			ok: false,
 			reason: "it isn't valid JSON (line 3, column 3)",
 		});
+		// Line breaks that are only \r count as lines too.
+		expect(parseSettings('{\r"a": 1\r"b": 2}')).toEqual({
+			ok: false,
+			reason: "it isn't valid JSON (line 3, column 1)",
+		});
+		// Text from the file that looks like a location isn't taken as one.
+		expect(parseSettings('{"x": position 8}')).toEqual({
+			ok: false,
+			reason: "it isn't valid JSON",
+		});
 	});
 
 	it("doesn't count a statusLine key inside another object", () => {

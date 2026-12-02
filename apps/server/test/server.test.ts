@@ -105,6 +105,45 @@ describe("startServer", () => {
 		expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
 	});
 
+	it("waits on close for reads still running, and what they log", async () => {
+		const logged: string[] = [];
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let started = 0;
+		const running = await start({
+			readUsage: async () => {
+				started++;
+				await held;
+				throw new Error("late");
+			},
+			log: (message) => logged.push(message),
+		});
+		// One read for a request, one for the live stream's first message.
+		void request(running.port, "/api/usage").catch(() => {});
+		const events = await openEvents(running.port);
+		try {
+			while (started < 2) await delay(5);
+			let closed = false;
+			const closing = running.close().then(() => {
+				closed = true;
+			});
+			server = null;
+			await delay(50);
+			expect(closed).toBe(false);
+			release();
+			await within(closing, 2000);
+			expect(logged).toEqual([
+				"Reading usage failed: Error: late",
+				"Reading usage failed: Error: late",
+			]);
+		} finally {
+			release();
+			events.close();
+		}
+	});
+
 	it("refuses a request whose Host is another name (DNS rebinding)", async () => {
 		const { port } = await start();
 		const res = await request(

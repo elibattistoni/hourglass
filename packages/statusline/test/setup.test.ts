@@ -5,10 +5,12 @@ import {
 	lstat,
 	mkdir,
 	mkdtemp,
+	open,
 	readdir,
 	readFile,
 	readlink,
 	realpath,
+	rename,
 	rm,
 	stat,
 	symlink,
@@ -18,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	dropInheritedAcl,
 	INSTALL_BACKUP_SUFFIX,
 	installBackupPath,
 	runSetup,
@@ -825,6 +828,25 @@ describe("a write that fails or races", () => {
 		expect(await readlink(backup())).toBe(archive);
 		expect(await readFile(archive, "utf8")).toBe("archived\n");
 	});
+
+	it.runIf(process.platform === "darwin")(
+		"checks the ACL of the open file, not of another one at its path",
+		async () => {
+			await mkdir(configDir);
+			const path = join(configDir, "temp");
+			const handle = await open(path, "wx", 0o600);
+			try {
+				await dropInheritedAcl(path, handle);
+				await rename(path, join(configDir, "moved"));
+				await writeFile(path, "");
+				await expect(dropInheritedAcl(path, handle)).rejects.toThrow(
+					/was replaced/,
+				);
+			} finally {
+				await handle.close();
+			}
+		},
+	);
 
 	it.runIf(process.platform === "darwin")(
 		"gives a backup no ACL, even in a folder that passes one on",

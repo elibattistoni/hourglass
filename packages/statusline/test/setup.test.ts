@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
 	chmod,
 	link,
@@ -806,6 +807,27 @@ describe("a write that fails or races", () => {
 		expect(await readlink(backup())).toBe(archive);
 		expect(await readFile(archive, "utf8")).toBe("archived\n");
 	});
+
+	it.runIf(process.platform === "darwin")(
+		"gives a backup no ACL, even in a folder that passes one on",
+		async () => {
+			await writeSettings({ statusLine: OTHER });
+			execFileSync("/bin/chmod", [
+				"+a",
+				"user:nobody allow read,file_inherit",
+				configDir,
+			]);
+			try {
+				expect((await run(["install", "--replace"])).code).toBe(0);
+				const listing = execFileSync("/bin/ls", ["-led", backup()], {
+					encoding: "utf8",
+				});
+				expect(listing.trimEnd().split("\n")).toHaveLength(1);
+			} finally {
+				execFileSync("/bin/chmod", ["-N", configDir]);
+			}
+		},
+	);
 });
 
 describe("status", () => {

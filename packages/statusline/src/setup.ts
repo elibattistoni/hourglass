@@ -4,7 +4,7 @@
  *
  * - Changes only the `statusLine` entry (see `settings.ts`), shows it before
  *   and after, and never prints the rest of the file (it can hold tokens).
- * - Saves a copy of the file (`0600`) before every change, and puts
+ * - Saves a copy of the file (`0600`, no ACL) before every change, and puts
  *   the earlier copy back if the change is refused at the last moment.
  * - If writing fails halfway, writes the old content back and keeps the copy.
  * - Writes the settings file in place, so it keeps its ACLs, extended
@@ -14,6 +14,7 @@
  *   target, for a settings file that is a symbolic link).
  * - Writes nothing if the file isn't valid UTF-8 or JSON, or changed meanwhile.
  */
+import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -27,6 +28,7 @@ import {
 	rm,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { promisify } from "node:util";
 import { claudeConfigDirFrom } from "@ai-usage-monitor/core";
 import {
 	commandFor,
@@ -465,11 +467,34 @@ async function isLink(path: string): Promise<boolean> {
 	}
 }
 
+const run = promisify(execFile);
+
+/**
+ * Removes any ACL a new file got from its folder, and checks none is left:
+ * on macOS a new file inherits the folder's inheritable ACL entries, which
+ * can let other accounts read it whatever its `0600` says. Runs on the empty
+ * file, before any settings byte is in it. Elsewhere, see the README (Linux
+ * default ACLs work the same way).
+ */
+async function dropInheritedAcl(path: string): Promise<void> {
+	if (process.platform !== "darwin") return;
+	// Fails on a file system without ACLs; the check below decides.
+	await run("/bin/chmod", ["-N", path]).catch(() => {});
+	const { stdout } = await run("/bin/ls", ["-led", path], {
+		env: { LC_ALL: "C" },
+	});
+	if (stdout.trimEnd().split("\n").length > 1) {
+		throw new Error(
+			`Can't keep the backup private: ${dirname(path)} gives new files an access list (ACL) that could let other accounts read them, and it couldn't be removed. See its entries with: ls -led ${dirname(path)}`,
+		);
+	}
+}
+
 /**
  * Writes `data` to a temp file next to `path`, then renames it over `path`, so
  * a crash never leaves a half-written file. For backups, which are this
  * project's own files. The temp file is created exclusively (`wx`: fails on
- * any existing file or link). Returns the new file's id.
+ * any existing file or link) and has no ACL. Returns the new file's id.
  */
 async function writeAtomic(
 	path: string,
@@ -484,6 +509,7 @@ async function writeAtomic(
 	try {
 		let id: string;
 		try {
+			await dropInheritedAcl(temp);
 			await file.writeFile(data);
 			await file.chmod(mode);
 			await file.sync();

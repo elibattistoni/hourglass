@@ -36,6 +36,14 @@ function input(rateLimits?: unknown, displayName: unknown = "Opus"): string {
 	});
 }
 
+/** `input(rateLimits)` with the session's effort level set to `high`. */
+function inputWithEffort(rateLimits?: unknown): string {
+	return JSON.stringify({
+		...JSON.parse(input(rateLimits)),
+		effort: { level: "high" },
+	});
+}
+
 const BOTH = {
 	five_hour: { used_percentage: 23.5, resets_at: FIVE_HOUR_RESET },
 	seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
@@ -154,9 +162,9 @@ describe("runStatusLine", () => {
 		JSON.parse(await readFile(join(dir, FILE), "utf8")) as unknown;
 
 	it("saves numbers only, nothing else from the payload", async () => {
-		const result = await runStatusLine(input(BOTH), dir, NOW);
+		const result = await runStatusLine(inputWithEffort(BOTH), dir, NOW);
 		expect(result).toEqual({
-			line: "Opus · 5h 24% used · 7d 42% used",
+			line: "Opus · high · 5h 24% used · 7d 42% used",
 			saveError: null,
 		});
 		const text = await readFile(join(dir, FILE), "utf8");
@@ -167,7 +175,16 @@ describe("runStatusLine", () => {
 				seven_day: { used_percentage: 41.2, resets_at: WEEKLY_RESET },
 			},
 		});
-		for (const leak of ["secret", "private", "Opus", "usd", "spend", "62.8"]) {
+		for (const leak of [
+			"secret",
+			"private",
+			"Opus",
+			"usd",
+			"spend",
+			"62.8",
+			"effort",
+			"high",
+		]) {
 			expect(text).not.toContain(leak);
 		}
 	});
@@ -354,8 +371,10 @@ describe("statusLineMain", () => {
 
 	it("prints the line and nothing on stderr when all goes well", async () => {
 		const dir = join(root, "cache");
-		expect(await statusLineMain(async () => input(BOTH), dir, NOW)).toEqual({
-			stdout: "Opus · 5h 24% used · 7d 42% used\n",
+		expect(
+			await statusLineMain(async () => inputWithEffort(BOTH), dir, NOW),
+		).toEqual({
+			stdout: "Opus · high · 5h 24% used · 7d 42% used\n",
 			stderr: "",
 		});
 	});

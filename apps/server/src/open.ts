@@ -106,7 +106,7 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 interface Answer {
 	status: number;
 	contentType: string;
-	/** Empty unless `readBody`. */
+	/** Empty unless `readBody` and a 2xx status. */
 	body: string;
 }
 
@@ -129,7 +129,9 @@ function getDirect(
 				status: response.statusCode ?? 0,
 				contentType: response.headers["content-type"] ?? "",
 			};
-			if (!readBody) {
+			// Like fetch: a failed status is known from the headers, so its body
+			// (maybe slow) isn't waited for.
+			if (!readBody || !isOk(head.status)) {
 				response.destroy();
 				resolve({ ...head, body: "" });
 				return;

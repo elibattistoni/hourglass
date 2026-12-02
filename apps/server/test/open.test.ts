@@ -229,6 +229,18 @@ describe("runningMonitor", () => {
 		}
 	});
 
+	it("doesn't wait for the body of a failed answer, like fetch", async () => {
+		const url = await serveOther((_req, res) => {
+			res.writeHead(404, { "content-type": "text/plain" });
+			res.write("Not found, slowly");
+			// Never ends.
+		});
+		const started = Date.now();
+		expect(await runningMonitor(url, 1000)).toBeNull();
+		expect(Date.now() - started).toBeLessThan(500);
+		other?.closeAllConnections();
+	});
+
 	it("takes a 304 for the page as no dashboard, like fetch did", async () => {
 		const usage = JSON.stringify(fakePayload(1));
 		const url = await serveOther((req, res) => {

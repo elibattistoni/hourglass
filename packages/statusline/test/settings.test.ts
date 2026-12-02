@@ -85,6 +85,20 @@ describe("isOurs", () => {
 		{ type: "command", command: `node $(echo ${SCRIPT})` },
 		{ type: "command", command: `node "$HOME${SCRIPT}"` },
 		{ type: "command", command: `node ${SCRIPT};rm x` },
+		{ type: "command", command: "node #/x/packages/statusline/dist/main.js" },
+		{
+			type: "command",
+			command: "node --import=/x/packages/statusline/dist/main.js",
+		},
+		{
+			type: "command",
+			command: "node '--import=/x/packages/statusline/dist/main.js'",
+		},
+		{ type: "command", command: "node /x*/packages/statusline/dist/main.js" },
+		{ type: "command", command: "node /x?/packages/statusline/dist/main.js" },
+		{ type: "command", command: "node\n/x/packages/statusline/dist/main.js" },
+		{ type: "command", command: "node ~/x/packages/statusline/dist/main.js" },
+		{ type: "command", command: "node x/packages/statusline/dist/main.js" },
 	])("doesn't claim %j", (value) => {
 		expect(isOurs(value)).toBe(false);
 	});

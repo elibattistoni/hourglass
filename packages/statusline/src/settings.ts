@@ -14,13 +14,16 @@ export const STATUS_LINE_KEY = "statusLine";
 const OUR_SCRIPT = /\/packages\/statusline\/dist\/main\.js['"]?$/;
 
 /**
- * `node` and exactly one argument: a plain word, a single-quoted string (with
- * `'\''` for a quote, as {@link shellQuote} writes it) or a double-quoted one
- * without anything the shell would expand. So `node wrapper.js …/main.js`,
- * where our script is only an argument to another one, isn't ours.
+ * `node`, spaces or tabs, and exactly one argument that is an absolute path:
+ * unquoted with only the characters {@link shellQuote} leaves unquoted,
+ * single-quoted (with `'\''` for a quote, as `shellQuote` writes it), or
+ * double-quoted without anything the shell would expand. So these aren't
+ * ours: `node wrapper.js …/main.js` (our script as another one's argument),
+ * `node --import=…/main.js` (an option), `node #…` (a comment), globs, and a
+ * line break after `node` (two commands).
  */
 const NODE_WITH_ONE_ARGUMENT =
-	/^node\s+(?:[^\s'"\\$`;&|<>()]+|'[^']*'(?:\\''[^']*')*|"[^"\\$`]*")$/;
+	/^node[ \t]+(?:\/[\w@%+=:,./-]*|'\/[^']*'(?:\\''[^']*')*|"\/[^"\\$`]*")$/;
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };

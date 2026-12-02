@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	claudeConfigDirFrom,
 	claudeProjectsDirFrom,
 	claudeTokenEntries,
 	codexLogDirs,
@@ -116,6 +117,20 @@ describe("parseClaudeTokenLine", () => {
 			"claude-opus-5-5",
 			"claude-haiku-5-5",
 		]);
+	});
+});
+
+describe("claudeConfigDirFrom", () => {
+	it("uses CLAUDE_CONFIG_DIR when set, without a trailing slash", () => {
+		expect(claudeConfigDirFrom({ CLAUDE_CONFIG_DIR: "/cfg/" }, "/home/u")).toBe(
+			"/cfg",
+		);
+	});
+	it("falls back to ~/.claude when unset or empty", () => {
+		expect(claudeConfigDirFrom({}, "/home/u/")).toBe("/home/u/.claude");
+		expect(claudeConfigDirFrom({ CLAUDE_CONFIG_DIR: "" }, "/home/u")).toBe(
+			"/home/u/.claude",
+		);
 	});
 });
 

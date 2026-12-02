@@ -22,3 +22,18 @@ export function portFrom(value: string | undefined): number | null {
 	if (port < 1024 || port > 65535) return null;
 	return BROWSER_BLOCKED_PORTS.has(port) ? null : port;
 }
+
+export interface MainArgs {
+	/** Open the dashboard in the browser once it runs (`pnpm start`). */
+	open: boolean;
+}
+
+/** The command-line arguments of `main.js`, or `null` for unknown ones. */
+export function argsFrom(argv: readonly string[]): MainArgs | null {
+	let open = false;
+	for (const arg of argv) {
+		if (arg !== "--open") return null;
+		open = true;
+	}
+	return { open };
+}

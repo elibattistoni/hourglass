@@ -82,17 +82,26 @@ function parseJson(line: string): Json | null {
 	}
 }
 
+/**
+ * Claude Code's config folder: `$CLAUDE_CONFIG_DIR` if set, else `~/.claude`.
+ * It holds `settings.json` and the session logs (`projects/`).
+ */
+export function claudeConfigDirFrom(
+	env: Readonly<Record<string, string | undefined>>,
+	homeDir: string,
+): string {
+	const fromEnv = env.CLAUDE_CONFIG_DIR;
+	return fromEnv !== undefined && fromEnv !== ""
+		? trimSlash(fromEnv)
+		: `${trimSlash(homeDir)}/.claude`;
+}
+
 /** `$CLAUDE_CONFIG_DIR/projects` if set, else `~/.claude/projects`. */
 export function claudeProjectsDirFrom(
 	env: Readonly<Record<string, string | undefined>>,
 	homeDir: string,
 ): string {
-	const fromEnv = env.CLAUDE_CONFIG_DIR;
-	const configDir =
-		fromEnv !== undefined && fromEnv !== ""
-			? trimSlash(fromEnv)
-			: `${trimSlash(homeDir)}/.claude`;
-	return `${configDir}/projects`;
+	return `${claudeConfigDirFrom(env, homeDir)}/projects`;
 }
 
 /**

@@ -11,6 +11,26 @@ Claude parsers; `packages/statusline` is the status-line script; `apps/server` i
 [`docs/ui-design.md`](docs/ui-design.md) and the mockup in `docs/ui-mockup.html`. Planning and
 decisions live in Notion.
 
+## Setup
+
+Requires Node 26 and pnpm 10, on macOS or Linux. From this folder:
+
+```sh
+pnpm install
+pnpm statusline:install   # once: Claude Code saves its quota through the status line
+pnpm start                # builds, starts the dashboard and opens it in the browser
+```
+
+`pnpm start` serves `http://127.0.0.1:4747/` until Ctrl+C (another port:
+`AI_USAGE_MONITOR_PORT=5000 pnpm start`). If the dashboard is already running on that port, it opens
+the running one. It builds first (under a second), so the dashboard is current after a pull; the
+status line runs the built script too, so it's current after the next `pnpm start` or
+`pnpm statusline:install`.
+
+Without the status line, the dashboard still shows Codex and the token counts, but Claude Code's
+5-hour and weekly limits stay unavailable. See "Status line" below for what install changes and how
+to undo it.
+
 ## Privacy by design
 
 - Reads **no passwords, login tokens or browser cookies**, and calls **no undocumented web endpoints**.
@@ -254,10 +274,27 @@ estimates.
 Serves the usage as JSON, pushes live updates and serves the built dashboard (`apps/web/dist`). Plain `node:http`, no dependencies besides core.
 
 ```sh
+pnpm start                                     # build, start and open in the browser
 pnpm build
-pnpm --filter @ai-usage-monitor/server start   # http://127.0.0.1:4747/
+pnpm --filter @ai-usage-monitor/server start   # http://127.0.0.1:4747/, no browser
 AI_USAGE_MONITOR_PORT=5000 pnpm --filter @ai-usage-monitor/server start   # 1024–65535
 ```
+
+`--open` (what `pnpm start` passes, `src/open.ts`) runs the system's opener: `open` on macOS and
+`xdg-open` on Linux, without a shell (the URL is an argument); on Windows `cmd /c start`, which goes
+through the command interpreter (untested). Some `xdg-open` setups keep running as long as the
+browser they started, so after 3 s the browser counts as opened. The opener isn't `unref`'d: with
+the dashboard already running nothing else keeps the process alive, and Node exited with code 13
+("unsettled top-level await") before the opener finished.
+
+If the port is taken, `--open` asks the server there (3 s timeout, no redirects): if `/api/usage`
+returns this server's usage JSON and `/` the dashboard page, it opens that page; if only the JSON
+answers (a server started without the web build), it says so and exits 1; anything else gets the
+"port is in use" error. **Accepted limit:** this doesn't prove the server belongs to you. Ports
+aren't per user, so another program, also one run by **another account on a shared computer**,
+could take the port first, answer the same way and get its page opened in your browser. Typing
+the address would open the same page. Checking who owns the port (`lsof`) was left out: it isn't
+always installed and can't see other users' processes everywhere.
 
 | Path | What |
 |---|---|
@@ -382,8 +419,19 @@ the page (`location.href = "/"`).
 
 ## Status line
 
-Build once (`pnpm install` and `pnpm build`), then point Claude Code's status line at the built
-script in `~/.claude/settings.json` (adjust the path to this folder):
+It shows e.g. `Opus · 5h 24% used · 7d 41% used`, takes about 30 ms per update, and saves the Claude
+quota for the dashboard (see "Claude snapshot rules").
+
+```sh
+pnpm statusline:install             # add it to Claude Code's settings
+pnpm statusline:install --replace   # replace another status line without asking
+pnpm statusline:status              # show what's set; changes nothing
+pnpm statusline:uninstall           # remove it, putting back the one from before
+```
+
+Each command builds first. Install and uninstall then edit `~/.claude/settings.json`
+(`$CLAUDE_CONFIG_DIR/settings.json` when that's set); status only reads it. Code in
+`packages/statusline/src/setup.ts`, `settings.ts` and `ask.ts`. Install writes:
 
 ```json
 "statusLine": {
@@ -392,8 +440,87 @@ script in `~/.claude/settings.json` (adjust the path to this folder):
 }
 ```
 
-It shows e.g. `Opus · 5h 24% used · 7d 41% used` and takes about 30 ms per update. Rebuild after
-pulling changes.
+How the edit stays safe:
+
+- **Only the `statusLine` entry changes.** The command finds that entry's bytes in the file and
+  replaces, adds or removes just those; every other byte stays as it was (formatting, key order,
+  numbers). The result is parsed and must equal the old settings apart from `statusLine`, or
+  nothing is written. A new entry follows the file's indent (spaces, tabs or one line, and an
+  empty one-line `{}` stays on one line) and line endings (`\n` or Windows `\r\n`).
+- **It shows the change:** the `statusLine` block before and after. The rest of the file is never
+  printed, since `env` can hold tokens. That includes errors: for invalid JSON it says only the line
+  and column, not Node's message, which quotes the text around the error.
+- **Backups**, readable only by you, next to the settings file. One is written before every
+  change to an existing file. Permissions `0600`, and on macOS no ACL: a new file inherits its
+  folder's inheritable ACL entries, which can let another account read it whatever `0600` says,
+  so they are removed before any settings byte is written, and the run stops if that fails. The
+  check confirms (by inode) that it looked at the file being written, not another one put at its
+  name.
+  (Linux "default ACLs" work the same way and aren't removed: check with `getfacl` if your
+  `~/.claude` folder has one.)
+  - `settings.json.before-ai-usage-monitor.bak`: the file before install. When `settings.json`
+    is a symbolic link, the name holds a short hash of the file it points to
+    (`settings.json.before-ai-usage-monitor.3f9a1c.bak`), so each target (e.g. dotfiles profiles)
+    keeps its own and uninstall restores that profile's status line. The backup stays next to the
+    link, not in the target's folder (which may be a git repository).
+  - `settings.json.before-ai-usage-monitor-update.bak`: the file before a reinstall over this
+    project's own status line (e.g. after moving the folder). The install backup is kept then,
+    so the status line from before stays recorded.
+  - `settings.json.before-ai-usage-monitor-uninstall.bak`: the file before uninstall.
+- **Another status line is never replaced without asking.** Install shows both and asks
+  `Replace it? [y/N]` (Enter, Ctrl+C, or Ctrl+D on an empty line mean no; with text typed,
+  Ctrl+D deletes forward as in any terminal). Without a terminal (a script) it refuses unless
+  `--replace` is given.
+- **Uninstall puts back the status line from before install**, taken from the install backup; if
+  there was none, or the backup is gone, it removes the entry. It refuses to touch a status line
+  that isn't this project's. If the expected backup is missing but other install backups exist
+  (e.g. `settings.json` became a link to a dotfiles file after install, or the link now points
+  elsewhere), it lists them with their status line and leaves them alone: one may belong to
+  another profile, so restoring it is up to you.
+- **Nothing is written** if the file isn't valid UTF-8 (a lenient read would turn a bad byte into
+  `�` and write that back), starts with a byte-order mark, isn't valid JSON (comments included),
+  has `statusLine` twice, or changed while the command ran: its content, its permissions, the
+  file itself (deleted, or replaced by another file even with the same content), or the file a
+  symbolic link points to (e.g. Claude Code saved a setting, or another install ran, while the
+  question was open). The install backup is checked for valid UTF-8 too.
+- **When it checks:** before touching a backup; then, after the backups are set, once more through
+  the same open file it then writes, plus that the settings path still leads to that file (not
+  renamed away and replaced); and that again after the write. If a check before the write
+  refuses, the backups go back to what they were, so a refused run changes nothing: the earlier
+  backup is renamed aside (kept as it is) until the write is done, and only put back if the
+  backup is still this run's own and nothing else is at its name (another install may have
+  finished meanwhile); the put-back can't overwrite (a hard link, which fails if the name is
+  taken). If even a temp file can't be cleaned up, the message names it: it holds a full copy of
+  the settings, so delete it. A settings file
+  that didn't exist is created only if it still doesn't (`O_EXCL`).
+- **If the write fails halfway** (a disk error, or the path replaced during the write), the old
+  content is written back through the same open file; the settings are then as before, so the
+  backups go back to what they were too. If writing back fails as well, every copy is kept (this
+  run's backup and the earlier one, set aside) and the message says the file may be incomplete
+  and which backup holds the old content. If the settings path now leads to another file, the
+  message says so and never tells you to remove or overwrite that file.
+- **Remaining limit:** an editor that doesn't take part in these checks can still change the file
+  in the instant between the last check and the write, and that change would be overwritten
+  (the backup has the content from before this run).
+- **Written in place**, not as a new file renamed over the old one, so the file keeps its ACLs,
+  extended attributes, owner, permissions and hard links. The cost: the write isn't atomic, so
+  Claude Code could read a half-written file for an instant, and a crash of the computer (or a
+  killed process) during the write would leave it cut short; then copy the backup over it. A
+  read-only settings file is refused. A
+  settings file that is a symbolic link (e.g. dotfiles) stays a link: the file it points to is
+  edited.
+- "This project's status line" means `node`, spaces or tabs, and exactly one argument: an
+  absolute path ending in `/packages/statusline/dist/main.js`, unquoted (only characters that
+  need no quoting) or quoted the way install writes it. So an install from a moved folder or a
+  worktree is recognized, but not `node wrapper.js …/main.js` (another script's argument),
+  `node --import=…/main.js` (an option), `node #…` (a comment), globs, or a line break after
+  `node`. Installing from a worktree prints a warning: the status
+  line breaks once the worktree is removed.
+- Paths with spaces or quotes are quoted for the shell. `node` is looked up on the `PATH` Claude
+  Code runs with (with nvm, the version active where Claude Code was started).
+
+Claude Code picks up the change on its next status-line update; restart open sessions if it
+doesn't.
 
 ## Glance script (spike)
 

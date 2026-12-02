@@ -100,6 +100,22 @@ describe("parseSettings", () => {
 		if (!parsed.ok) expect(parsed.reason).toMatch(reason);
 	});
 
+	it("never quotes the file in the error, only says where", () => {
+		for (const text of [
+			'{"KEY": sk-dummy-123}',
+			'{"env": {"KEY": "sk-dummy-123" x}}',
+			'{"KEY": "sk-dummy-123',
+		]) {
+			const parsed = parseSettings(text);
+			expect(parsed.ok).toBe(false);
+			if (!parsed.ok) expect(parsed.reason).not.toContain("dummy");
+		}
+		expect(parseSettings('{\n  "a": 1\n  "b": 2\n}')).toEqual({
+			ok: false,
+			reason: "it isn't valid JSON (line 3, column 3)",
+		});
+	});
+
 	it("doesn't count a statusLine key inside another object", () => {
 		expect(
 			parseSettings('{"statusLine": 1, "x": {"statusLine": 2}}'),

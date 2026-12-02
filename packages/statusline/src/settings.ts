@@ -62,10 +62,7 @@ export function parseSettings(text: string | null): ParsedSettings {
 	try {
 		value = JSON.parse(text) as Json;
 	} catch (error) {
-		return {
-			ok: false,
-			reason: `it isn't valid JSON (${(error as Error).message})`,
-		};
+		return { ok: false, reason: `it isn't valid JSON${where(text, error)}` };
 	}
 	if (!isObject(value)) return { ok: false, reason: "it isn't a JSON object" };
 	const members = topLevelMembers(text).members;
@@ -79,6 +76,20 @@ export function parseSettings(text: string | null): ParsedSettings {
 			? value[STATUS_LINE_KEY]
 			: undefined,
 	};
+}
+
+/**
+ * Where JSON.parse failed, as ` (line L, column C)`, or "" if its message
+ * doesn't say. The message itself is never shown: V8 quotes the text around
+ * the error, which can be part of a token in `env`.
+ */
+function where(text: string, error: unknown): string {
+	const match = /position (\d+)/.exec(String((error as Error)?.message));
+	if (match === null) return "";
+	const before = text.slice(0, Number(match[1]));
+	const line = before.split("\n").length;
+	const column = before.length - before.lastIndexOf("\n");
+	return ` (line ${line}, column ${column})`;
 }
 
 /**

@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { CLAUDE_SNAPSHOT_FILE } from "@ai-usage-monitor/core";
+import { dropInheritedAcl } from "./acl.js";
 
 export interface WriteOptions {
 	/** The user who must own the folder. Default: the current process's user. */
@@ -77,10 +78,11 @@ async function removeStaleTemps(dir: string, uid: number | undefined) {
 }
 
 /**
- * Saves the snapshot so only the user can read it: folder `0700`, file `0600`.
- * The write is atomic (temp file, then rename), so a reader never sees half a
- * file, and a symbolic link in the file's place is replaced, not followed.
- * Refuses a folder that is a symbolic link or belongs to another user.
+ * Saves the snapshot so only the user can read it: folder `0700`, file `0600`
+ * and, on macOS, no ACL inherited from the folders above. The write is atomic
+ * (temp file, then rename), so a reader never sees half a file, and a
+ * symbolic link in the file's place is replaced, not followed. Refuses a
+ * folder that is a symbolic link or belongs to another user.
  */
 export async function writeSnapshot(
 	dir: string,
@@ -99,6 +101,7 @@ export async function writeSnapshot(
 	const file = await open(tmp, "wx", 0o600);
 	try {
 		try {
+			await dropInheritedAcl(tmp, file, "the snapshot");
 			await file.writeFile(content, "utf8");
 		} finally {
 			await file.close();

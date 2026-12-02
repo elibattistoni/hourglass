@@ -50,8 +50,8 @@ subscription elsewhere (claude.ai, ChatGPT, another computer). Chat apps are not
 | Claim | Evidence |
 |---|---|
 | No conversation content in any output | `apps/server/test/privacy.test.ts` writes Claude Code logs (subagent logs included) and Codex logs in their real formats, with a marker in prompts, answers, thinking, tool input and output, instructions, paths, lines that mention the keywords the parsers look for, and broken JSON lines (V8's `JSON.parse` errors quote about 10 characters around the error, so the marker is short). The marker must not appear in `/api/usage`, the live updates, the server's log, stdout or stderr. `packages/statusline/test/privacy.test.ts` does the same for the status-line input (session id, paths, workspace, cost) on stdout, stderr and every file written. Both fail on a deliberate leak (a parse error printed to stderr). |
-| No network calls | The same server test records every outgoing TCP connection attempt (Node's `net.client.socket` diagnostics channel) while the server reads the logs and serves them: only `127.0.0.1`. A source scan allows network code only in these places: `node:http` in `apps/server/src/server.ts` (the server), `fetch` in `apps/server/src/open.ts` (to `127.0.0.1`), `EventSource` in `apps/web/src/stream.ts` (`/api/events`), and `child_process` in `open.ts` (opens the browser) and `packages/statusline/src/setup.ts` (macOS `chmod` and `ls`). Network code anywhere else fails the test. In the browser, the page's Content Security Policy (`default-src 'self'`) blocks other sites too. |
-| Private files | Snapshot folder `0700`, file `0600`, written atomically; a symbolic link or a folder of another user is refused (`packages/statusline/test/statusline.test.ts`). Settings backups `0600`, with inherited macOS ACLs removed (`packages/statusline/test/setup.test.ts`). |
+| No network calls | The same server test records every outgoing TCP connection attempt (Node's `net.client.socket` diagnostics channel) while the server reads the logs and serves them: only `127.0.0.1`. A source scan allows network code only in these places: `node:http` in `apps/server/src/server.ts` (the server), `fetch` in `apps/server/src/open.ts` (to `127.0.0.1`), `EventSource` in `apps/web/src/stream.ts` (`/api/events`), and `child_process` in `open.ts` (opens the browser) and `packages/statusline/src/acl.ts` (macOS `chmod` and `ls`, to remove ACLs). Network code anywhere else fails the test. In the browser, the page's Content Security Policy (`default-src 'self'`) blocks other sites too. |
+| Private files | Snapshot folder `0700`, file `0600`, written atomically; a symbolic link or a folder of another user is refused. Snapshot and settings backups get no ACL (access list) on macOS: one inherited from a folder above, which could let other accounts read the file whatever its `0600` says, is removed before any byte is written, or the write stops (`packages/statusline/test/statusline.test.ts`, `setup.test.ts`). |
 | Server reachable only from this computer | Bound to `127.0.0.1`. The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>` (blocks DNS rebinding: another site's name pointed at `127.0.0.1`); requests from other sites' pages are refused (`Sec-Fetch-Site`, `Origin`); hidden files and paths outside the build are refused (`apps/server/test/server.test.ts`). |
 | Dependencies | Core, server and status line have no third-party runtime dependencies; the page bundles React and React DOM. `pnpm audit`: no known vulnerabilities (91 installed packages). pnpm runs no install scripts, and none were blocked (`pnpm ignored-builds`: none). |
 
@@ -62,10 +62,6 @@ Known limits:
   conversation content is in it.
 - **Error messages** on stderr can include file paths, e.g. a Claude Code project folder, whose name
   is the project's path.
-- **macOS ACLs on the snapshot:** unlike the settings backups, the snapshot file keeps any access
-  list (ACL) it inherits from its folders, e.g. an inheritable ACL set on `~/.cache`. macOS sets
-  none there by default (check with `ls -led ~/.cache ~/.cache/ai-usage-monitor`). The file holds
-  only percentages and times.
 
 ## Data sources (verified in R0.0, Claude Code 2.1.332, codex-cli 0.172.0)
 
@@ -461,7 +457,7 @@ pnpm statusline:uninstall           # remove it, putting back the one from befor
 
 Each command builds first. Install and uninstall then edit `~/.claude/settings.json`
 (`$CLAUDE_CONFIG_DIR/settings.json` when that's set); status only reads it. Code in
-`packages/statusline/src/setup.ts`, `settings.ts` and `ask.ts`. Install writes:
+`packages/statusline/src/setup.ts`, `settings.ts`, `acl.ts` and `ask.ts`. Install writes:
 
 ```json
 "statusLine": {

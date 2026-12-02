@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
 	chmod,
 	link as link_,
@@ -314,6 +315,25 @@ describe("writeSnapshot", () => {
 	afterEach(async () => {
 		await rm(root, { recursive: true, force: true });
 	});
+
+	it.runIf(process.platform === "darwin")(
+		"gives the file no ACL, even under a folder that passes one on",
+		async () => {
+			execFileSync("/bin/chmod", [
+				"+a",
+				"user:nobody allow read,file_inherit,directory_inherit",
+				root,
+			]);
+			await writeSnapshot(dir, "{}\n");
+			const path = join(dir, FILE);
+			const listing = execFileSync("/bin/ls", ["-le", path], {
+				encoding: "utf8",
+				env: { LC_ALL: "C" },
+			});
+			expect(listing.trimEnd().split("\n")).toHaveLength(1);
+			expect(await readFile(path, "utf8")).toBe("{}\n");
+		},
+	);
 
 	it("refuses a folder owned by another user", async () => {
 		await mkdir(dir, { mode: 0o755 });

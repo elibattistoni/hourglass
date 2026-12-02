@@ -187,13 +187,28 @@ describe("withStatusLine", () => {
 		);
 	});
 
-	it("fills an empty object", () => {
+	it("fills an empty object, keeping a one-line {} on one line", () => {
 		expect(withStatusLine("{}\n", OURS)).toBe(
-			`{\n  "statusLine": ${OURS_JSON}\n}\n`,
+			`{"statusLine":${JSON.stringify(OURS)}}\n`,
+		);
+		expect(withStatusLine("{ }", "x")).toBe('{"statusLine":"x"}');
+		expect(withStatusLine("{\r\n}\r\n", "x")).toBe(
+			'{\r\n  "statusLine": "x"\r\n}\r\n',
 		);
 		expect(withStatusLine(" {\n} ", { type: "command", command: "x" })).toBe(
 			' {\n  "statusLine": {\n    "type": "command",\n    "command": "x"\n  }\n} ',
 		);
+	});
+
+	it("keeps Windows line endings (CRLF)", () => {
+		const text = '{\r\n  "theme": "dark"\r\n}\r\n';
+		const added = withStatusLine(text, OURS);
+		expect(added).toBe(
+			`{\r\n  "theme": "dark",\r\n  "statusLine": ${OURS_JSON.replaceAll("\n", "\r\n")}\r\n}\r\n`,
+		);
+		expect(added.replaceAll("\r\n", "")).not.toContain("\n");
+		const replaced = withStatusLine('{\r\n  "statusLine": 1\r\n}\r\n', OURS);
+		expect(replaced.replaceAll("\r\n", "")).not.toContain("\n");
 	});
 
 	it("replaces only the value of an existing entry", () => {

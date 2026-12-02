@@ -138,12 +138,14 @@ function editText(text: string, next: StatusLineValue | undefined): string {
 	const { members, open, close } = topLevelMembers(text);
 	const index = members.findIndex((m) => m.key === STATUS_LINE_KEY);
 	const indent = memberIndent(text, open, members);
+	// Keep Windows line endings (CRLF) if the file uses them.
+	const eol = text.includes("\r\n") ? "\r\n" : "\n";
 	const member = members[index];
 	if (member !== undefined) {
 		if (next !== undefined) {
 			return (
 				text.slice(0, member.valueStart) +
-				render(next, indent) +
+				render(next, indent, eol) +
 				text.slice(member.valueEnd)
 			);
 		}
@@ -164,13 +166,17 @@ function editText(text: string, next: StatusLineValue | undefined): string {
 	const key = JSON.stringify(STATUS_LINE_KEY);
 	const last = members.at(-1);
 	if (last === undefined) {
-		const unit = indent ?? "  ";
-		return `${text.slice(0, open + 1)}\n${unit}${key}: ${render(next, unit)}\n${text.slice(close)}`;
+		// An empty object on one line (`{}`) stays on one line.
+		if (!text.slice(open, close).includes("\n")) {
+			return `${text.slice(0, open + 1)}${key}:${JSON.stringify(next)}${text.slice(close)}`;
+		}
+		const unit = "  ";
+		return `${text.slice(0, open + 1)}${eol}${unit}${key}: ${render(next, unit, eol)}${eol}${text.slice(close)}`;
 	}
 	const entry =
 		indent === null
 			? `,${key}:${JSON.stringify(next)}`
-			: `,\n${indent}${key}: ${render(next, indent)}`;
+			: `,${eol}${indent}${key}: ${render(next, indent, eol)}`;
 	return text.slice(0, last.valueEnd) + entry + text.slice(last.valueEnd);
 }
 
@@ -178,9 +184,12 @@ function editText(text: string, next: StatusLineValue | undefined): string {
  * The value as JSON, indented to sit at the first level of the settings
  * object; on one line when the file is written on one line (`indent` null).
  */
-function render(value: Json, indent: string | null): string {
+function render(value: Json, indent: string | null, eol = "\n"): string {
 	if (indent === null) return JSON.stringify(value);
-	return JSON.stringify(value, null, indent).replaceAll("\n", `\n${indent}`);
+	return JSON.stringify(value, null, indent).replaceAll(
+		"\n",
+		`${eol}${indent}`,
+	);
 }
 
 /**

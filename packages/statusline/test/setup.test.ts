@@ -241,6 +241,19 @@ describe("install", () => {
 		await expectNoTempFiles();
 	});
 
+	it.each([
+		["a byte that isn't UTF-8", Buffer.from('{"a": "caf\xe9"}', "latin1")],
+		["a byte-order mark", Buffer.from('\ufeff{"a": 1}', "utf8")],
+	])("writes nothing for a file with %s", async (_, bytes) => {
+		await mkdir(configDir, { recursive: true });
+		await writeFile(settingsPath, bytes);
+		const result = await run(["install"]);
+		expect(result.code).toBe(1);
+		expect(result.err).toContain("Nothing was changed.");
+		expect((await readFile(settingsPath)).equals(bytes)).toBe(true);
+		expect(await exists(settingsPath + INSTALL_BACKUP_SUFFIX)).toBe(false);
+	});
+
 	it("writes nothing when the file was deleted while asking", async () => {
 		await writeSettings({ statusLine: OTHER });
 		const result = await run(["install"], {

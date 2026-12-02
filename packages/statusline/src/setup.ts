@@ -124,9 +124,24 @@ async function readSettings(path: string): Promise<SettingsFile> {
 		path,
 		target,
 		bytes,
-		text: bytes.toString("utf8"),
+		text: decode(path, bytes),
 		mode: info.mode & 0o777,
 	};
+}
+
+/**
+ * The bytes as UTF-8 text, refusing invalid UTF-8: a lenient decode would
+ * turn a bad byte into U+FFFD, and writing the text back would change it in
+ * the file. A byte-order mark is kept (so JSON.parse refuses it, unchanged).
+ */
+function decode(path: string, bytes: Buffer): string {
+	try {
+		return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+			bytes,
+		);
+	} catch {
+		throw new Error(`Can't edit ${path}: it isn't valid UTF-8.`);
+	}
 }
 
 async function isLink(path: string): Promise<boolean> {

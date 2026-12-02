@@ -424,15 +424,30 @@ function outputToday(payload: UsagePayload): number[] {
 function rawEvents(port: number) {
 	const socket = connect(port, "127.0.0.1");
 	let text = "";
-	let onData = () => {};
+	/** Why the stream stopped, once it has: waits then fail at once. */
+	let stopped: Error | null = null;
+	const waiting = new Set<() => void>();
+	const wake = () => {
+		for (const check of waiting) check();
+	};
+	// One lifecycle: an error, if any, then always `close`.
 	const ended = new Promise<string>((resolve, reject) => {
-		socket.on("end", () => resolve(text));
-		socket.on("error", reject);
+		socket.on("error", (error) => {
+			stopped ??= error;
+			reject(error);
+		});
+		socket.on("close", () => {
+			stopped ??= new Error("the server ended the stream");
+			resolve(text);
+			wake();
+		});
 	});
+	// Reported where the test waits for it (`finish`), never as unhandled.
+	ended.catch(() => {});
 	socket.setEncoding("utf8");
 	socket.on("data", (chunk: string) => {
 		text += chunk;
-		onData();
+		wake();
 	});
 	socket.write(`GET /api/events HTTP/1.0\r\nHost: 127.0.0.1:${port}\r\n\r\n`);
 	const updates = () =>
@@ -440,16 +455,20 @@ function rawEvents(port: number) {
 			([, data = ""]) => JSON.parse(data) as UsagePayload,
 		);
 	return {
-		/** The whole stream, once the server ends it. */
-		ended,
-		/** The first update that passes `test`. */
+		/** The whole stream, once the server has ended it (5 s at most). */
+		finish: () => within(ended, 5000),
+		/** The first update that passes `test`; fails if the stream stops first. */
 		until(test: (payload: UsagePayload) => boolean): Promise<UsagePayload> {
-			const found = new Promise<UsagePayload>((resolve) => {
-				onData = () => {
+			const found = new Promise<UsagePayload>((resolve, reject) => {
+				const check = () => {
 					const update = updates().find(test);
+					if (update === undefined && stopped === null) return;
+					waiting.delete(check);
 					if (update !== undefined) resolve(update);
+					else reject(new Error(`no such update: ${stopped?.message}`));
 				};
-				onData();
+				waiting.add(check);
+				check();
 			});
 			return within(found, 5000);
 		},
@@ -484,16 +503,20 @@ async function dashboardSession(log: (message: string) => void) {
 	const later = laterLines(now);
 	await appendFile(claudeLogPath, later.claude);
 	await appendFile(codexLogPath, later.codex);
-	const update = await stream.until((payload) => codexFiveHour(payload) === 50);
-	expectParsed(update);
-	// The new replies were read too, not only the quota line.
+	// The new replies are read too, not only the quota line. Quota and tokens
+	// are read separately, and a refresh can start mid-append: wait for the
+	// update that has both.
 	const [claudeBefore = 0, codexBefore = 0] = outputToday(before);
-	expect(outputToday(update)).toEqual([claudeBefore + 700, codexBefore + 900]);
+	const tokensAfter = `${claudeBefore + 700},${codexBefore + 900}`;
+	const isAfter = (payload: UsagePayload) =>
+		codexFiveHour(payload) === 50 &&
+		outputToday(payload).join(",") === tokensAfter;
+	expectParsed(await stream.until(isAfter));
 
-	expect(codexFiveHour(await get())).toBe(50);
+	expect(isAfter(await get())).toBe(true);
 	await running.close();
 	server = null;
-	seen.push(await stream.ended);
+	seen.push(await stream.finish());
 	return {
 		running,
 		filesBefore,
@@ -505,14 +528,19 @@ async function dashboardSession(log: (message: string) => void) {
 	};
 }
 
-/** Every file and folder under `root`: its content, or "(folder)". */
+/**
+ * Every file and folder under `root`: its permissions, then its content or
+ * "(folder)" (e.g. `600 {…}`).
+ */
 async function tree(): Promise<Record<string, string>> {
 	const found: Record<string, string> = {};
 	for (const name of (await readdir(root, { recursive: true })).sort()) {
 		const path = join(root, name);
-		found[name] = (await stat(path)).isDirectory()
-			? "(folder)"
-			: await readFile(path, "utf8");
+		const info = await stat(path);
+		const mode = (info.mode & 0o7777).toString(8);
+		found[name] = info.isDirectory()
+			? `${mode} (folder)`
+			: `${mode} ${await readFile(path, "utf8")}`;
 	}
 	return found;
 }

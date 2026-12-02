@@ -19,8 +19,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { dropInheritedAcl } from "../src/acl.js";
 import {
-	dropInheritedAcl,
 	INSTALL_BACKUP_SUFFIX,
 	installBackupPath,
 	runSetup,
@@ -952,12 +952,37 @@ describe("a write that fails or races", () => {
 			const path = join(configDir, "temp");
 			const handle = await open(path, "wx", 0o600);
 			try {
-				await dropInheritedAcl(path, handle);
+				await dropInheritedAcl(path, handle, "the backup");
 				await rename(path, join(configDir, "moved"));
 				await writeFile(path, "");
-				await expect(dropInheritedAcl(path, handle)).rejects.toThrow(
-					/was replaced/,
-				);
+				await expect(
+					dropInheritedAcl(path, handle, "the backup"),
+				).rejects.toThrow(/was replaced/);
+			} finally {
+				await handle.close();
+			}
+		},
+	);
+
+	it.runIf(process.platform === "darwin")(
+		"never changes the ACL of what a symbolic link at its path points to",
+		async () => {
+			await mkdir(configDir);
+			const path = join(configDir, "temp");
+			const target = join(configDir, "shared");
+			await writeFile(target, "");
+			execFileSync("/bin/chmod", ["+a", "user:nobody allow read", target]);
+			const handle = await open(path, "wx", 0o600);
+			try {
+				await rename(path, join(configDir, "moved"));
+				await symlink(target, path);
+				await expect(
+					dropInheritedAcl(path, handle, "the backup"),
+				).rejects.toThrow(/was replaced/);
+				const listing = execFileSync("/bin/ls", ["-le", target], {
+					encoding: "utf8",
+				});
+				expect(listing).toContain("user:nobody allow read");
 			} finally {
 				await handle.close();
 			}

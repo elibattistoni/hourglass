@@ -3,6 +3,7 @@
  * or the one already running on the port.
  */
 import { type SpawnOptions, spawn } from "node:child_process";
+import { get } from "node:http";
 
 export interface Command {
 	command: string;
@@ -72,12 +73,10 @@ export async function runningMonitor(
 	timeoutMs = 3000,
 ): Promise<RunningMonitor> {
 	const signal = AbortSignal.timeout(timeoutMs);
-	const get = (path: string) =>
-		fetch(new URL(path, url), { signal, redirect: "error" });
 	try {
-		const usage = await get("api/usage");
-		if (!usage.ok) return null;
-		const body: unknown = await usage.json();
+		const usage = await getDirect(new URL("api/usage", url), signal, true);
+		if (!isOk(usage.status)) return null;
+		const body: unknown = JSON.parse(usage.body);
 		if (typeof body !== "object" || body === null) return null;
 		const { generatedAt, tools } = body as Record<string, unknown>;
 		const isMonitor =
@@ -87,11 +86,69 @@ export async function runningMonitor(
 			"claude" in tools &&
 			"codex" in tools;
 		if (!isMonitor) return null;
-		const page = await get("");
-		await page.body?.cancel();
-		const html = page.headers.get("content-type")?.startsWith("text/html");
-		return page.ok && html === true ? "dashboard" : "api-only";
+		const page = await getDirect(new URL("", url), signal, false);
+		if (REDIRECTS.has(page.status)) return null;
+		const html = page.contentType.startsWith("text/html");
+		return isOk(page.status) && html ? "dashboard" : "api-only";
 	} catch {
 		return null;
 	}
+}
+
+const isOk = (status: number) => status >= 200 && status < 300;
+
+/**
+ * Fetch's redirect statuses: what `fetch` with `redirect: "error"` refused
+ * (e.g. a `304` isn't one: it's a page that isn't the dashboard).
+ */
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+interface Answer {
+	status: number;
+	contentType: string;
+	/** Empty unless `readBody` and a 2xx status. */
+	body: string;
+}
+
+/**
+ * One GET straight to `url`, never through a proxy. Not `fetch` nor the
+ * default agent: with Node's proxy support on (`NODE_USE_ENV_PROXY`), both send
+ * requests for `127.0.0.1` to `HTTP_PROXY`, even with `NO_PROXY=localhost`.
+ * `agent: false` uses a fresh agent without proxy settings. Redirects aren't
+ * followed. Rejects when the request closes before an answer: e.g. on a
+ * `101 Switching Protocols`, Node closes it with no error and no abort.
+ */
+function getDirect(
+	url: URL,
+	signal: AbortSignal,
+	readBody: boolean,
+): Promise<Answer> {
+	return new Promise((resolve, reject) => {
+		const request = get(url, { agent: false, signal }, (response) => {
+			const head = {
+				status: response.statusCode ?? 0,
+				contentType: response.headers["content-type"] ?? "",
+			};
+			// Like fetch: a failed status is known from the headers, so its body
+			// (maybe slow) isn't waited for.
+			if (!readBody || !isOk(head.status)) {
+				response.destroy();
+				resolve({ ...head, body: "" });
+				return;
+			}
+			let body = "";
+			response.setEncoding("utf8");
+			response.on("data", (chunk: string) => {
+				body += chunk;
+			});
+			response.on("end", () => resolve({ ...head, body }));
+			response.on("close", () => {
+				if (!response.complete) reject(new Error(`${url} was cut short`));
+			});
+			response.on("error", reject);
+		});
+		request.on("error", reject);
+		// After an answer this is a no-op: the promise has already settled.
+		request.on("close", () => reject(new Error(`${url} closed unanswered`)));
+	});
 }

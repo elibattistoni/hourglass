@@ -117,14 +117,23 @@ export async function startServer(
 	const events = new EventHub(options.maxEventClients ?? 16);
 	const readShared = shareInFlight(options.readUsage);
 
+	// Requests and pushes still running: `close` waits for them, so nothing
+	// reads the logs or writes to the log after it resolves.
+	const running = new Set<Promise<unknown>>();
+	const track = (work: Promise<unknown>) => {
+		running.add(work);
+		void work.finally(() => running.delete(work));
+	};
+
 	// Pushes run one at a time and never reuse a read that started before
 	// the change that triggered them; a change during a push queues one more.
-	const push = serialRunner(
+	const runPush = serialRunner(
 		async () => {
 			if (events.size > 0) events.send("usage", await options.readUsage());
 		},
 		(error) => log(`Reading usage failed: ${String(error)}`),
 	);
+	const push = () => track(runPush());
 
 	let port = options.port;
 
@@ -186,11 +195,13 @@ export async function startServer(
 	};
 
 	const server = createServer((req, res) => {
-		handle(req, res).catch((error) => {
-			log(`Request failed: ${String(error)}`);
-			if (!res.headersSent) sendText(res, 500, "Internal error");
-			else res.end();
-		});
+		track(
+			handle(req, res).catch((error) => {
+				log(`Request failed: ${String(error)}`);
+				if (!res.headersSent) sendText(res, 500, "Internal error");
+				else res.end();
+			}),
+		);
 	});
 
 	await new Promise<void>((resolve, reject) => {
@@ -226,6 +237,8 @@ export async function startServer(
 				server.close(() => resolve());
 				server.closeAllConnections();
 			});
+			// A read that started before still runs (and may log): wait for it.
+			while (running.size > 0) await Promise.allSettled([...running]);
 		},
 	};
 }

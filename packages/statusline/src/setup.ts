@@ -14,7 +14,6 @@
  *   target, for a settings file that is a symbolic link).
  * - Writes nothing if the file isn't valid UTF-8 or JSON, or changed meanwhile.
  */
-import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -32,8 +31,8 @@ import {
 	symlink,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { promisify } from "node:util";
 import { claudeConfigDirFrom } from "@ai-usage-monitor/core";
+import { dropInheritedAcl } from "./acl.js";
 import {
 	commandFor,
 	isOurs,
@@ -505,40 +504,6 @@ async function isLink(path: string): Promise<boolean> {
 	}
 }
 
-const run = promisify(execFile);
-
-/**
- * Removes any ACL a new file got from its folder, and checks none is left on
- * the file open in `handle`:
- * on macOS a new file inherits the folder's inheritable ACL entries, which
- * can let other accounts read it whatever its `0600` says. Runs on the empty
- * file, before any settings byte is in it. Elsewhere, see the README (Linux
- * default ACLs work the same way).
- */
-export async function dropInheritedAcl(
-	path: string,
-	handle: FileHandle,
-): Promise<void> {
-	if (process.platform !== "darwin") return;
-	// Fails on a file system without ACLs; the check below decides.
-	await run("/bin/chmod", ["-N", path]).catch(() => {});
-	// `-i` prints the inode: the check must be about the file open in
-	// `handle`, not another one put at `path` meanwhile.
-	const { stdout } = await run("/bin/ls", ["-ledi", path], {
-		env: { LC_ALL: "C" },
-	});
-	const lines = stdout.trimEnd().split("\n");
-	const inode = /^\s*(\d+)\s/.exec(lines[0] ?? "")?.[1];
-	if (inode !== String((await handle.stat()).ino)) {
-		throw new Error(`${path} was replaced while the backup was written.`);
-	}
-	if (lines.length > 1) {
-		throw new Error(
-			`Can't keep the backup private: ${dirname(path)} gives new files an access list (ACL) that could let other accounts read them, and it couldn't be removed. See its entries with: ls -led ${dirname(path)}`,
-		);
-	}
-}
-
 /**
  * Writes `data` to a temp file next to `path`, then renames it over `path`, so
  * a crash never leaves a half-written file. For backups, which are this
@@ -559,7 +524,7 @@ async function writeAtomic(
 	try {
 		let id: string;
 		try {
-			await dropInheritedAcl(temp, file);
+			await dropInheritedAcl(temp, file, "the backup");
 			await file.writeFile(data);
 			await file.chmod(mode);
 			await file.sync();

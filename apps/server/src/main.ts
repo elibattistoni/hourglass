@@ -62,13 +62,15 @@ try {
 			{ path: `${sources.codexHome}/archived_sessions`, recursive: true },
 		],
 	});
-	process.stdout.write(`AI usage monitor: ${server.url} (Ctrl+C stops it)\n`);
-	if (args.open) await openDashboard(server.url);
 	const stop = () => {
 		void server.close().then(() => process.exit(0));
 	};
+	// Before opening the browser, so Ctrl+C stops the server cleanly while
+	// the opener runs.
 	process.once("SIGINT", stop);
 	process.once("SIGTERM", stop);
+	process.stdout.write(`AI usage monitor: ${server.url} (Ctrl+C stops it)\n`);
+	if (args.open) await openDashboard(server.url);
 } catch (error) {
 	const code = (error as NodeJS.ErrnoException).code;
 	const url = `http://${HOST}:${port}/`;

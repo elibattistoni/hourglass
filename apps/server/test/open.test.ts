@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { argsFrom } from "../src/config.js";
 import { browserCommand, isUsageMonitor, openInBrowser } from "../src/open.js";
 import { type RunningServer, startServer } from "../src/server.js";
@@ -70,6 +70,40 @@ describe("openInBrowser", () => {
 			child.emit("error", Object.assign(new Error("x"), { code: "ENOENT" })),
 		);
 		expect(await openInBrowser(URL_, "linux", fake.run)).toBe(false);
+	});
+	it("stops waiting for an opener that stays running, counting it as opened", async () => {
+		vi.useFakeTimers();
+		try {
+			const fake = fakeSpawn(() => {
+				// Like xdg-open running the browser in the foreground: no exit.
+			});
+			let result: boolean | undefined;
+			void openInBrowser(URL_, "linux", fake.run, 3000).then((opened) => {
+				result = opened;
+			});
+			await vi.advanceTimersByTimeAsync(2999);
+			expect(result).toBeUndefined();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(result).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("ignores an exit after it stopped waiting", async () => {
+		vi.useFakeTimers();
+		try {
+			let child: EventEmitter | undefined;
+			const fake = fakeSpawn((c) => {
+				child = c;
+			});
+			const result = openInBrowser(URL_, "linux", fake.run, 10);
+			await vi.advanceTimersByTimeAsync(10);
+			child?.emit("exit", 1);
+			expect(await result).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

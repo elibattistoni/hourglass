@@ -31,20 +31,30 @@ type Spawn = (
 /**
  * Opens `url` in the default browser. Resolves `true` once the opener exits
  * successfully, `false` if it's missing or fails (e.g. no browser on a
- * server). No shell: the URL is passed as an argument. The child isn't
- * unref'd: when the dashboard is already running, nothing else keeps this
- * process alive, and Node would exit (code 13) before the opener finishes.
+ * server). No shell on macOS and Linux: the URL is passed as an argument.
+ *
+ * Some `xdg-open` setups stay running as long as the browser they started,
+ * so after `graceMs` without an exit the browser counts as opened and this
+ * stops waiting. The child isn't unref'd: until then it keeps the process
+ * alive; when the dashboard is already running nothing else does, and Node
+ * would exit (code 13) before the opener finishes.
  */
 export function openInBrowser(
 	url: string,
 	platform: NodeJS.Platform = process.platform,
 	run: Spawn = spawn,
+	graceMs = 3000,
 ): Promise<boolean> {
 	const { command, args } = browserCommand(platform, url);
 	return new Promise((resolve) => {
 		const child = run(command, args, { stdio: "ignore", detached: true });
-		child.once("error", () => resolve(false));
-		child.once("exit", (code) => resolve(code === 0));
+		const done = (opened: boolean) => {
+			clearTimeout(timer);
+			resolve(opened);
+		};
+		const timer = setTimeout(() => done(true), graceMs);
+		child.once("error", () => done(false));
+		child.once("exit", (code) => done(code === 0));
 	});
 }
 

@@ -49,7 +49,7 @@ export interface AvailableUsage {
 	tool: ToolId;
 	/** `stale` when the data is older than the stale threshold. */
 	state: "ok" | "stale";
-	/** When the provider reported these numbers. */
+	/** When the provider reported these numbers, in whole Unix seconds. */
 	capturedAt: number;
 	/** `now - capturedAt`, never negative. */
 	ageSeconds: number;
@@ -136,12 +136,16 @@ export function toToolUsage(
 		return { tool, state: "unavailable", reason: reading };
 	}
 	const staleAfter = options.staleAfterSeconds ?? DEFAULT_STALE_AFTER_SECONDS;
-	const ageSeconds = Math.max(0, now - reading.capturedAt);
+	// Whole Unix seconds, like Claude's: Codex logs carry milliseconds, which
+	// its reader keeps to pick the newest entry. Rounding down keeps the age
+	// from going negative.
+	const capturedAt = Math.floor(reading.capturedAt);
+	const ageSeconds = Math.max(0, now - capturedAt);
 	const stale = ageSeconds > staleAfter;
 	return {
 		tool,
 		state: stale ? "stale" : "ok",
-		capturedAt: reading.capturedAt,
+		capturedAt,
 		ageSeconds,
 		plan: reading.plan,
 		windows: {

@@ -62,8 +62,12 @@ function line(
 }
 
 interface MemoryLogs extends LogSource {
-	/** Replaces a file's content with another file's (new identity), like a rename over it. */
-	replace(path: string, text: string): void;
+	/**
+	 * Replaces a file's content with another file's (new identity), like a
+	 * rename over it. `sameMtime` keeps the old modification time, like a copy
+	 * that keeps the source's time (`cp -p`).
+	 */
+	replace(path: string, text: string, sameMtime?: boolean): void;
 	/** Appends to a file, keeping its identity. */
 	append(path: string, text: string): void;
 	remove(path: string): void;
@@ -79,8 +83,13 @@ function memoryFiles(initial: Record<string, string>): MemoryLogs {
 	>();
 	let writes = 0;
 	let ids = 0;
-	const write = (path: string, text: string, id = `f${++ids}`) => {
-		files.set(path, { text, mtimeMs: ++writes, id });
+	const write = (
+		path: string,
+		text: string,
+		id = `f${++ids}`,
+		mtimeMs = ++writes,
+	) => {
+		files.set(path, { text, mtimeMs, id });
 	};
 	for (const [path, text] of Object.entries(initial)) write(path, text);
 	const get = (path: string) => {
@@ -94,7 +103,8 @@ function memoryFiles(initial: Record<string, string>): MemoryLogs {
 	const reads: { path: string; offset: number }[] = [];
 	return {
 		reads,
-		replace: (path, text) => write(path, text),
+		replace: (path, text, sameMtime = false) =>
+			write(path, text, undefined, sameMtime ? get(path).mtimeMs : undefined),
 		append(path, text) {
 			const file = get(path);
 			write(path, file.text + text, file.id);
@@ -492,9 +502,30 @@ describe("CodexQuotaReader between calls", () => {
 		const files = memoryFiles({ [A]: at(0, 1), [B]: at(-60, 2) });
 		const reader = new CodexQuotaReader(files);
 		expect(fiveHour(await reader.read("/c", NOW))).toBe(1);
-		// Same size, new content: e.g. moved over by another file.
-		files.replace(A, at(-90, 3));
+		// Same size and modification time, another file: only its identity differs.
+		files.replace(A, at(-90, 3), true);
 		expect(fiveHour(await reader.read("/c", NOW))).toBe(2);
+	});
+
+	it("doesn't let a caller change the kept reading", async () => {
+		const files = memoryFiles({ [A]: at(0, 1) });
+		const reader = new CodexQuotaReader(files);
+		const first = await reader.read("/c", NOW);
+		if (typeof first !== "object" || first.windows.fiveHour === undefined) {
+			throw new Error("expected a reading");
+		}
+		first.windows.fiveHour.usedPercent = 99;
+		expect(fiveHour(await reader.read("/c", NOW))).toBe(1);
+	});
+
+	it("keeps the first of two readings with the same time in one log", async () => {
+		const files = memoryFiles({ [A]: at(0, 1) + at(0, 2) });
+		expect(fiveHour(await new CodexQuotaReader(files).read("/c", NOW))).toBe(1);
+	});
+
+	it("keeps the first path's reading when two logs have the same time", async () => {
+		const files = memoryFiles({ [B]: at(0, 2), [A]: at(0, 1) });
+		expect(fiveHour(await new CodexQuotaReader(files).read("/c", NOW))).toBe(1);
 	});
 
 	it("forgets a deleted log's readings", async () => {

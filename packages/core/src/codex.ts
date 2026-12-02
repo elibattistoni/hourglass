@@ -213,7 +213,8 @@ export class CodexQuotaReader {
 						latest = reading;
 					}
 				}
-				return latest ?? "no-quota-data";
+				// A copy: the kept reading must not change if the caller changes the result.
+				return latest === null ? "no-quota-data" : structuredClone(latest);
 			},
 		);
 	}

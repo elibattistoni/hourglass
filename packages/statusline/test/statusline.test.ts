@@ -98,6 +98,45 @@ describe("formatStatusLine", () => {
 	])("handles %s", (_, payload, expected) => {
 		expect(formatStatusLine(payload, NOW)).toBe(expected);
 	});
+
+	function withEffort(effort: unknown, rateLimits?: unknown): unknown {
+		return { ...JSON.parse(input(rateLimits)), effort };
+	}
+
+	it("shows the effort level after the model", () => {
+		expect(formatStatusLine(withEffort({ level: "high" }, BOTH), NOW)).toBe(
+			"Opus · high · 5h 24% used · 7d 42% used",
+		);
+	});
+
+	it.each(["low", "medium", "high", "xhigh", "max"])(
+		"shows the %s level",
+		(level) => {
+			expect(formatStatusLine(withEffort({ level }), NOW)).toBe(
+				`Opus · ${level}`,
+			);
+		},
+	);
+
+	it("shows the effort level when there is no model name", () => {
+		const payload = { effort: { level: "max" } };
+		expect(formatStatusLine(payload, NOW)).toBe("max");
+	});
+
+	it.each([
+		["no effort field", undefined],
+		["a null effort", null],
+		["an effort that is not an object", "high"],
+		["no level", {}],
+		["a non-string level", { level: 3 }],
+		["an unknown level", { level: "extreme" }],
+		["a level in another case", { level: "HIGH" }],
+		["a level with an escape sequence", { level: "\u001b[31mhigh" }],
+	])("leaves the effort out for %s", (_, effort) => {
+		expect(formatStatusLine(withEffort(effort, BOTH), NOW)).toBe(
+			"Opus · 5h 24% used · 7d 42% used",
+		);
+	});
 });
 
 describe("runStatusLine", () => {

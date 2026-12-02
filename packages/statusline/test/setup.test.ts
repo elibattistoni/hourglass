@@ -612,6 +612,24 @@ describe("uninstall", () => {
 		expect(await exists(settingsPath)).toBe(false);
 	});
 
+	it("points to the old backup after settings.json became a link", async () => {
+		await writeSettings({ statusLine: OTHER });
+		expect((await run(["install", "--replace"])).code).toBe(0);
+		const dotfiles = join(dir, "dotfiles.json");
+		await writeFile(dotfiles, await readFile(settingsPath));
+		await rm(settingsPath);
+		await symlink(dotfiles, settingsPath);
+		const result = await run(["uninstall"]);
+		expect(result.code).toBe(0);
+		expect(result.out).toContain("Other install backups exist");
+		expect(result.out).toContain(settingsPath + INSTALL_BACKUP_SUFFIX);
+		expect(result.out).toContain(OTHER.command);
+		expect(JSON.parse(await readFile(dotfiles, "utf8"))).toEqual({});
+		expect(
+			JSON.parse(await readFile(settingsPath + INSTALL_BACKUP_SUFFIX, "utf8")),
+		).toEqual({ statusLine: OTHER });
+	});
+
 	it("refuses a backup that isn't valid UTF-8, changing nothing", async () => {
 		const before = await writeSettings({ statusLine: ours() });
 		const backup = settingsPath + INSTALL_BACKUP_SUFFIX;

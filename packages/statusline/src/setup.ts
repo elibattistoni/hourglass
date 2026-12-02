@@ -22,6 +22,7 @@ import {
 	lstat,
 	mkdir,
 	open,
+	readdir,
 	readFile,
 	realpath,
 	rename,
@@ -792,6 +793,8 @@ async function uninstall(settingsPath: string, io: SetupIo): Promise<number> {
 		file.linked ? file.target : null,
 	);
 	const previous = await previousStatusLine(backupPath, io);
+	if (!(await exists(backupPath)))
+		await otherInstallBackups(file, backupPath, io);
 	io.out(`Status line now:\n${show(current)}Will become:\n${show(previous)}`);
 	const text = withStatusLine(file.text, previous);
 	const uninstallBackup = file.path + UNINSTALL_BACKUP_SUFFIX;
@@ -831,6 +834,43 @@ async function previousStatusLine(
 		throw new Error(`Can't read the backup ${backupPath}: ${parsed.reason}.`);
 	}
 	return isOurs(parsed.current) ? undefined : parsed.current;
+}
+
+/**
+ * Install backups of other link targets, or from before settings.json became
+ * (or stopped being) a link. Not used automatically, since they may belong
+ * to another profile: listed with their status line, to restore by hand.
+ */
+async function otherInstallBackups(
+	file: SettingsFile,
+	expected: string,
+	io: SetupIo,
+): Promise<void> {
+	const name = basename(file.path);
+	const pattern = /^\.before-ai-usage-monitor(\.[0-9a-f]{6})?\.bak$/;
+	let names: string[];
+	try {
+		names = await readdir(dirname(file.path));
+	} catch {
+		return;
+	}
+	const others = names
+		.filter((n) => n.startsWith(name) && pattern.test(n.slice(name.length)))
+		.map((n) => join(dirname(file.path), n))
+		.filter((p) => p !== expected)
+		.sort();
+	if (others.length === 0) return;
+	io.out(
+		"Other install backups exist (another link target, or from before settings.json became or stopped being a link). They aren't used; if one holds the status line you want back, copy it into settings.json yourself:\n",
+	);
+	for (const path of others) {
+		const found = await attempt(async () => {
+			const parsed = parseSettings(decode(path, await readFile(path)));
+			if (!parsed.ok) throw new Error(parsed.reason);
+			io.out(`  ${path}\n${show(parsed.current)}`);
+		});
+		if (found !== null) io.out(`  ${path} (can't be read)\n`);
+	}
 }
 
 async function status(settingsPath: string, io: SetupIo): Promise<number> {

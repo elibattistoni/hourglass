@@ -10,6 +10,7 @@
  */
 import dc from "node:diagnostics_channel";
 import {
+	appendFile,
 	mkdir,
 	mkdtemp,
 	readdir,
@@ -17,7 +18,7 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import type { Socket } from "node:net";
+import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,7 @@ import { nodeFiles } from "@ai-usage-monitor/core/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RunningServer, startServer } from "../src/server.js";
 import { type UsagePayload, usageReader } from "../src/usage.js";
-import { openEvents, request, within } from "./helpers.js";
+import { request, within } from "./helpers.js";
 
 /**
  * Stands for conversation content: must never leave the logs. Short enough
@@ -266,13 +267,97 @@ async function writeSources(now: number) {
 		{ mode: 0o600 },
 	);
 
-	return { claudeProjectsDir, codexHome, snapshotDir };
+	return {
+		dirs: { claudeProjectsDir, codexHome, snapshotDir },
+		claudeLogPath: join(project, `${SESSION}.jsonl`),
+		codexLogPath: join(
+			day,
+			`rollout-2026-12-02T10-00-00-${CODEX_SESSION}.jsonl`,
+		),
+	};
+}
+
+/**
+ * Lines a running session adds later, read incrementally (only what's new
+ * since the last read): a new reply with its tokens, new quota numbers (Codex
+ * 5-hour at 50%), and the marker again everywhere, broken lines included.
+ */
+function laterLines(now: number) {
+	const at = iso(now, 0);
+	const claude = {
+		type: "assistant",
+		timestamp: at,
+		sessionId: SESSION,
+		requestId: "req_privacy_2",
+		cwd: `/Users/u/${MARKER}-project`,
+		message: {
+			id: "msg_privacy_2",
+			role: "assistant",
+			model: "claude-opus-5-5",
+			content: [{ type: "text", text: `${MARKER} later answer` }],
+			usage: { input_tokens: 10, output_tokens: 700 },
+		},
+	};
+	const codex = [
+		{
+			timestamp: at,
+			type: "event_msg",
+			payload: { type: "user_message", message: `${MARKER} later prompt` },
+		},
+		{
+			timestamp: at,
+			type: "token_usage_record",
+			payload: {
+				thread_id: CODEX_SESSION,
+				session_id: CODEX_SESSION,
+				response_id: "resp_privacy_2",
+				usage: {
+					input_tokens: 100,
+					cached_input_tokens: 0,
+					output_tokens: 900,
+				},
+			},
+		},
+		{
+			timestamp: at,
+			type: "event_msg",
+			payload: {
+				type: "token_count",
+				rate_limits: {
+					limit_id: "codex",
+					primary: {
+						used_percent: 50,
+						window_minutes: 300,
+						resets_at: now + 3600,
+					},
+					secondary: {
+						used_percent: 46,
+						window_minutes: 10080,
+						resets_at: now + 86_400,
+					},
+					plan_type: "plus",
+				},
+			},
+		},
+	];
+	const lines = (items: readonly unknown[], broken: string) =>
+		items
+			.map((line) => JSON.stringify(line))
+			.concat(broken)
+			.join("\n")
+			.concat("\n");
+	return {
+		claude: lines([claude], brokenLine(["assistant", "usage"])),
+		codex: lines(codex, brokenLine(["token_count", "rate_limits"])),
+	};
 }
 
 /** Starts the server as `main.ts` does, on the sources under `root`. */
 async function startOnSources(log: (message: string) => void) {
 	const now = Math.floor(Date.now() / 1000);
-	const dirs = await writeSources(now);
+	const sources = await writeSources(now);
+	const { dirs } = sources;
+	const filesBefore = await names();
 	const readUsage = usageReader({ files: nodeFiles, ...dirs });
 	server = await startServer({
 		port: 0,
@@ -281,10 +366,11 @@ async function startOnSources(log: (message: string) => void) {
 		watchTargets: [
 			{ path: dirs.snapshotDir, recursive: false },
 			{ path: join(dirs.codexHome, "sessions"), recursive: true },
+			{ path: join(dirs.codexHome, "archived_sessions"), recursive: true },
 		],
 		log,
 	});
-	return server;
+	return { running: server, filesBefore, ...sources };
 }
 
 /** Fails unless the payload really holds the numbers read from the logs. */
@@ -296,8 +382,109 @@ function expectParsed(payload: UsagePayload) {
 	expect(codex.tokens?.map((row) => row.model)).toEqual(["gpt-6.2-sol"]);
 }
 
+/** Codex's 5-hour percentage in `payload`, `null` if unavailable. */
+function codexFiveHour(payload: UsagePayload): number | null {
+	const { usage } = payload.tools.codex;
+	return usage.state === "unavailable"
+		? null
+		: usage.windows.fiveHour.usedPercent;
+}
+
+/** Output tokens today, per tool: `[claude, codex]`. */
+function outputToday(payload: UsagePayload): number[] {
+	const { claude, codex } = payload.tools;
+	return [claude, codex].map((tool) =>
+		(tool.tokens ?? []).reduce((sum, row) => sum + row.today.output, 0),
+	);
+}
+
+/**
+ * `/api/events` exactly as sent: headers, comments and every message.
+ * HTTP/1.0, so the body isn't split into chunks.
+ */
+function rawEvents(port: number) {
+	const socket = connect(port, "127.0.0.1");
+	let text = "";
+	let onData = () => {};
+	const ended = new Promise<string>((resolve, reject) => {
+		socket.on("end", () => resolve(text));
+		socket.on("error", reject);
+	});
+	socket.setEncoding("utf8");
+	socket.on("data", (chunk: string) => {
+		text += chunk;
+		onData();
+	});
+	socket.write(`GET /api/events HTTP/1.0\r\nHost: 127.0.0.1:${port}\r\n\r\n`);
+	const updates = () =>
+		[...text.matchAll(/^event: usage\ndata: (.*)\n\n/gm)].map(
+			([, data = ""]) => JSON.parse(data) as UsagePayload,
+		);
+	return {
+		/** The whole stream, once the server ends it. */
+		ended,
+		/** The first update that passes `test`. */
+		until(test: (payload: UsagePayload) => boolean): Promise<UsagePayload> {
+			const found = new Promise<UsagePayload>((resolve) => {
+				onData = () => {
+					const update = updates().find(test);
+					if (update !== undefined) resolve(update);
+				};
+				onData();
+			});
+			return within(found, 5000);
+		},
+	};
+}
+
+/**
+ * What a dashboard sees, from start to shutdown: `/api/usage`, the live
+ * stream, an update after the logs grow, `/api/usage` again, then the server
+ * stops. Returns all of it as received: status lines, headers, bodies, the
+ * stream's comments and messages.
+ */
+async function dashboardSession(log: (message: string) => void) {
+	const now = Math.floor(Date.now() / 1000);
+	const { running, filesBefore, claudeLogPath, codexLogPath } =
+		await startOnSources(log);
+	const seen: string[] = [];
+	const get = async () => {
+		const response = await request(running.port, "/api/usage");
+		expect(response.status).toBe(200);
+		seen.push(JSON.stringify(response.headers), response.body);
+		const payload = JSON.parse(response.body) as UsagePayload;
+		expectParsed(payload);
+		return payload;
+	};
+
+	const before = await get();
+	expect(codexFiveHour(before)).toBe(35);
+	const stream = rawEvents(running.port);
+	await stream.until(() => true);
+
+	const later = laterLines(now);
+	await appendFile(claudeLogPath, later.claude);
+	await appendFile(codexLogPath, later.codex);
+	const update = await stream.until((payload) => codexFiveHour(payload) === 50);
+	expectParsed(update);
+	// The new replies were read too, not only the quota line.
+	const [claudeBefore = 0, codexBefore = 0] = outputToday(before);
+	expect(outputToday(update)).toEqual([claudeBefore + 700, codexBefore + 900]);
+
+	expect(codexFiveHour(await get())).toBe(50);
+	await running.close();
+	server = null;
+	seen.push(await stream.ended);
+	return { running, filesBefore, seen: seen.join("\n") };
+}
+
+/** Every file and folder under `root`, as names. */
+async function names(): Promise<string[]> {
+	return (await readdir(root, { recursive: true })).sort();
+}
+
 describe("conversation content never leaves the logs", () => {
-	it("is not in /api/usage, the live updates, the log, stdout or stderr", async () => {
+	it("is not in anything served, the log, stdout or stderr", async () => {
 		const logged: string[] = [];
 		const written: string[] = [];
 		const capture = (chunk: unknown) => {
@@ -307,56 +494,49 @@ describe("conversation content never leaves the logs", () => {
 		vi.spyOn(process.stdout, "write").mockImplementation(capture);
 		vi.spyOn(process.stderr, "write").mockImplementation(capture);
 
-		const running = await startOnSources((message) => logged.push(message));
+		const { seen } = await dashboardSession((message) => logged.push(message));
 
-		const usage = await request(running.port, "/api/usage");
-		expect(usage.status).toBe(200);
-		expectParsed(JSON.parse(usage.body) as UsagePayload);
-		expect(usage.body).not.toMatch(LEAK);
-
-		const events = await openEvents(running.port);
-		try {
-			const update = await within(events.next(), 5000);
-			expectParsed(update as UsagePayload);
-			expect(JSON.stringify(update)).not.toMatch(LEAK);
-		} finally {
-			events.close();
-		}
-
+		expect(seen).toContain("event: usage");
+		expect(seen).not.toMatch(LEAK);
 		expect(logged.join("\n")).not.toMatch(LEAK);
 		expect(written.join("")).not.toMatch(LEAK);
+	});
+
+	it("writes no file", async () => {
+		const { filesBefore } = await dashboardSession(() => {});
+		expect(filesBefore.length).toBeGreaterThan(5);
+		expect(await names()).toEqual(filesBefore);
 	});
 });
 
 describe("no network calls", () => {
-	it("connects to nothing but itself while reading and serving", async () => {
+	it("connects to nothing but itself, from start to shutdown", async () => {
 		// Every outgoing TCP connection in this process: the test's own
 		// requests to the server, and anything the server or readers start.
+		// Other kinds (UDP, DNS alone, child processes) are the source scan's
+		// part, below.
 		const targets: string[] = [];
 		const onSocket = (message: unknown) => {
 			const { socket } = message as { socket: Socket };
-			socket.on("connectionAttempt", (ip: string) => targets.push(ip));
+			socket.on("connectionAttempt", (ip: string, port: number) =>
+				targets.push(`${ip}:${port}`),
+			);
 			socket.on("lookup", (_error: unknown, address: string) =>
 				targets.push(`lookup ${address}`),
 			);
 		};
 		dc.subscribe("net.client.socket", onSocket);
+		let port = 0;
 		try {
-			const running = await startOnSources(() => {});
+			const { running } = await dashboardSession(() => {});
 			expect(running.address).toBe("127.0.0.1");
-			await request(running.port, "/api/usage");
-			const events = await openEvents(running.port);
-			try {
-				await within(events.next(), 5000);
-			} finally {
-				events.close();
-			}
+			port = running.port;
 		} finally {
 			dc.unsubscribe("net.client.socket", onSocket);
 		}
-		// The test's own two connections are seen, so nothing was missed.
-		expect(targets.length).toBeGreaterThanOrEqual(2);
-		expect(new Set(targets)).toEqual(new Set(["127.0.0.1"]));
+		// The test's own three connections are seen, so nothing was missed.
+		expect(targets.length).toBeGreaterThanOrEqual(3);
+		expect(new Set(targets)).toEqual(new Set([`127.0.0.1:${port}`]));
 	});
 });
 
@@ -412,8 +592,9 @@ describe("no network code beyond the allowed places", () => {
 		const found: Record<string, string[]> = {};
 		for (const file of await sourceFiles()) {
 			const text = await readFile(join(REPO, file), "utf8");
+			// `import … from "x"`, `export … from "x"` and `import "x"`.
 			const imports = text.matchAll(
-				/\b(import|export)\s+(type\s+)?[^;]*?\bfrom\s+"(?:node:)?([\w/]+)"/g,
+				/\b(import|export)\s+(type\s+)?(?:[^;]*?\bfrom\s*)?["'](?:node:)?([\w/]+)["']/g,
 			);
 			for (const [, , typeOnly, module = ""] of imports) {
 				if (typeOnly === undefined && module in NETWORK_MODULES) {

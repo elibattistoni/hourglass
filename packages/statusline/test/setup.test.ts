@@ -19,8 +19,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { dropInheritedAcl } from "../src/acl.js";
 import {
-	dropInheritedAcl,
 	INSTALL_BACKUP_SUFFIX,
 	installBackupPath,
 	runSetup,
@@ -952,12 +952,12 @@ describe("a write that fails or races", () => {
 			const path = join(configDir, "temp");
 			const handle = await open(path, "wx", 0o600);
 			try {
-				await dropInheritedAcl(path, handle);
+				await dropInheritedAcl(path, handle, "the backup");
 				await rename(path, join(configDir, "moved"));
 				await writeFile(path, "");
-				await expect(dropInheritedAcl(path, handle)).rejects.toThrow(
-					/was replaced/,
-				);
+				await expect(
+					dropInheritedAcl(path, handle, "the backup"),
+				).rejects.toThrow(/was replaced/);
 			} finally {
 				await handle.close();
 			}

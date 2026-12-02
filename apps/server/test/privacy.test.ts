@@ -388,11 +388,8 @@ const NETWORK_MODULES: Readonly<Record<string, readonly string[]>> = {
 	tls: [],
 	dgram: [],
 	dns: [],
-	// Opens the browser (open.ts); macOS's chmod and ls for backups (setup.ts).
-	child_process: [
-		"apps/server/src/open.ts",
-		"packages/statusline/src/setup.ts",
-	],
+	// Opens the browser (open.ts); macOS's chmod and ls to drop ACLs (acl.ts).
+	child_process: ["apps/server/src/open.ts", "packages/statusline/src/acl.ts"],
 };
 
 /** Browser and Node network APIs, and where code may use them. */

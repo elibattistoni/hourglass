@@ -21,7 +21,9 @@ import { statusLineMain } from "../src/statusline.js";
 
 /** Short enough to fit whole in the text a JSON.parse error quotes. */
 const MARKER = "Xq7LEAKz";
-const LEAK = /xq7leakz/i;
+/** Spend (behind a gateway) is a number: a distinctive one, as a second marker. */
+const COST = 9876.54321;
+const LEAK = /xq7leakz|9876/i;
 
 const NOW = 1796040000; // 2026-11-30T12:00:00Z
 
@@ -39,7 +41,7 @@ function payload(): string {
 		},
 		version: "2.1.332",
 		output_style: { name: `${MARKER}-style` },
-		cost: { total_cost_usd: 1.23, total_lines_added: 10 },
+		cost: { total_cost_usd: COST, total_lines_added: 10 },
 		effort: { level: "high" },
 		rate_limits: {
 			five_hour: { used_percentage: 23.5, resets_at: NOW + 3600 },

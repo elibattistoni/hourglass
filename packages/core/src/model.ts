@@ -125,7 +125,10 @@ export function toQuotaWindow(
 	};
 }
 
-/** Turns a reading (or its absence) into the normalized model at time `now`. */
+/**
+ * Turns a reading (or its absence) into the normalized model at time `now`,
+ * in whole Unix seconds (a fractional `now` gives a fractional age).
+ */
 export function toToolUsage(
 	tool: ToolId,
 	reading: QuotaReading | UnavailableReason,

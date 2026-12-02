@@ -49,6 +49,7 @@ export {
 } from "./model.js";
 export {
 	type CodexTokenState,
+	claudeConfigDirFrom,
 	claudeProjectsDirFrom,
 	claudeTokenEntries,
 	claudeTokenReader,

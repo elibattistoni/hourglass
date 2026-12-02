@@ -4,8 +4,9 @@
  *
  * - Changes only the `statusLine` entry (see `settings.ts`), shows it before
  *   and after, and never prints the rest of the file (it can hold tokens).
- * - Saves a copy of the file (`0600`) before every change, and puts the old
- *   copy back if the change is refused at the last moment.
+ * - Saves a copy of the file (`0600`) before every change, and puts
+ *   the earlier copy back if the change is refused at the last moment.
+ * - If writing fails halfway, writes the old content back and keeps the copy.
  * - Writes the settings file in place, so it keeps its ACLs, extended
  *   attributes, owner and hard links.
  * - Asks before replacing a status line that isn't this project's.
@@ -16,6 +17,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import {
+	type FileHandle,
 	lstat,
 	mkdir,
 	open,
@@ -71,6 +73,18 @@ export interface SetupIo {
 	confirm: ((question: string) => Promise<boolean>) | null;
 	/** Tests only: runs after the backups are set, just before the write. */
 	beforeWrite?: () => Promise<void>;
+	/** Tests only: runs at each step of writing settings.json, with its handle. */
+	duringWrite?: (stage: WriteStage, handle: FileHandle) => Promise<void>;
+}
+
+/** The steps of writing settings.json, for {@link SetupIo.duringWrite}. */
+export type WriteStage = "checked" | "truncated" | "written" | "synced";
+
+/** An error whose message says what changed: no "Nothing was changed.". */
+class ReportedError extends Error {}
+
+function message(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 export const USAGE = `Usage:
@@ -108,7 +122,11 @@ export async function runSetup(args: string[], io: SetupIo): Promise<number> {
 		if (command === "uninstall") return await uninstall(settingsPath, io);
 		return await status(settingsPath, io);
 	} catch (error) {
-		io.err(`${(error as Error).message}\nNothing was changed.\n`);
+		io.err(
+			error instanceof ReportedError
+				? `${error.message}\n`
+				: `${message(error)}\nNothing was changed.\n`,
+		);
 		return 1;
 	}
 }
@@ -129,7 +147,7 @@ interface SettingsFile {
 	id: string | null;
 }
 
-type Handle = Awaited<ReturnType<typeof open>>;
+type Handle = FileHandle;
 
 function errorCode(error: unknown): string | undefined {
 	return (error as NodeJS.ErrnoException | null)?.code;
@@ -297,50 +315,146 @@ async function writeAll(handle: Handle, data: Buffer): Promise<void> {
 	}
 }
 
+/** Runs `step`; returns what it threw, or `null` if it worked. */
+async function attempt(step: () => Promise<void>): Promise<unknown> {
+	try {
+		await step();
+		return null;
+	} catch (error) {
+		return error ?? new Error("unknown error");
+	}
+}
+
+/**
+ * Throws if the settings path no longer leads to the file open in `handle`
+ * (e.g. it was renamed away and another file put in its place). Checked just
+ * before the write and again after it.
+ */
+async function assertPathLeadsTo(
+	file: SettingsFile,
+	handle: Handle,
+): Promise<void> {
+	let id: string;
+	try {
+		if ((await currentTarget(file.path)) !== file.target) {
+			throw changedError(file);
+		}
+		id = fileId(await lstat(file.target));
+	} catch (error) {
+		if (errorCode(error) === "ENOENT") throw changedError(file);
+		throw error;
+	}
+	if (id !== fileId(await handle.stat())) throw changedError(file);
+}
+
+/** Writing settings.json failed after the file was changed. */
+class WriteFailed extends Error {
+	constructor(
+		readonly failure: unknown,
+		/** Why the old content couldn't be put back, or `null` if it was. */
+		readonly restoreFailure: unknown,
+	) {
+		super(message(failure));
+	}
+}
+
+async function replaceContent(handle: Handle, bytes: Buffer): Promise<void> {
+	await handle.truncate(0);
+	await writeAll(handle, bytes);
+	await handle.sync();
+}
+
 /**
  * Writes the new settings in place, through the handle the last check read,
  * so the file keeps its ACLs, extended attributes, owner and hard links (a
  * new file renamed over it would lose them). Not atomic: a reader can catch
- * the file half-written for a moment, and a crash during the write would
- * leave it cut short; a backup of the old bytes is always written first.
- * A file that didn't exist is created exclusively (`O_EXCL`).
+ * the file half-written for a moment. If a step fails once the file is
+ * being changed, its old bytes are written back ({@link WriteFailed}); a
+ * backup of them is always written first. A file that didn't exist is
+ * created exclusively (`O_EXCL`).
  */
-async function writeSettings(file: SettingsFile, text: string): Promise<void> {
+async function writeSettings(
+	file: SettingsFile,
+	text: string,
+	io: SetupIo,
+): Promise<void> {
 	const data = Buffer.from(text, "utf8");
-	if (file.bytes === null) {
-		await mkdir(dirname(file.target), { recursive: true, mode: 0o700 });
-		await checkUnchanged(file, null);
-		let handle: Handle;
-		try {
-			handle = await open(
-				file.target,
-				constants.O_WRONLY |
-					constants.O_CREAT |
-					constants.O_EXCL |
-					constants.O_NOFOLLOW,
-				0o600,
-			);
-		} catch (error) {
-			if (errorCode(error) === "EEXIST") throw changedError(file);
-			throw error;
-		}
-		try {
-			await writeAll(handle, data);
-			await handle.sync();
-		} finally {
-			await handle.close();
-		}
-		return;
-	}
+	if (file.bytes === null) return createSettings(file, data, io);
+	const original = file.bytes;
 	const handle = await reopen(file, constants.O_RDWR);
 	try {
 		await checkUnchanged(file, handle);
-		await handle.truncate(0);
-		await writeAll(handle, data);
-		await handle.sync();
+		await io.duringWrite?.("checked", handle);
+		await assertPathLeadsTo(file, handle);
+		// From here on the file changes: a failure puts the old bytes back.
+		try {
+			await handle.truncate(0);
+			await io.duringWrite?.("truncated", handle);
+			await writeAll(handle, data);
+			await io.duringWrite?.("written", handle);
+			await handle.sync();
+			await io.duringWrite?.("synced", handle);
+			await assertPathLeadsTo(file, handle);
+		} catch (error) {
+			throw new WriteFailed(
+				error,
+				await attempt(() => replaceContent(handle, original)),
+			);
+		}
 	} finally {
-		await handle.close();
+		// Closing after a synced write can't lose data; don't mask an error.
+		await handle.close().catch(() => {});
 	}
+}
+
+async function createSettings(
+	file: SettingsFile,
+	data: Buffer,
+	io: SetupIo,
+): Promise<void> {
+	await mkdir(dirname(file.target), { recursive: true, mode: 0o700 });
+	await checkUnchanged(file, null);
+	let handle: Handle;
+	try {
+		handle = await open(
+			file.target,
+			constants.O_WRONLY |
+				constants.O_CREAT |
+				constants.O_EXCL |
+				constants.O_NOFOLLOW,
+			0o600,
+		);
+	} catch (error) {
+		if (errorCode(error) === "EEXIST") throw changedError(file);
+		throw error;
+	}
+	try {
+		try {
+			await writeAll(handle, data);
+			await io.duringWrite?.("written", handle);
+			await handle.sync();
+			await io.duringWrite?.("synced", handle);
+			await assertPathLeadsTo(file, handle);
+		} catch (error) {
+			throw new WriteFailed(
+				error,
+				await attempt(() => removeCreated(file, handle)),
+			);
+		}
+	} finally {
+		await handle.close().catch(() => {});
+	}
+}
+
+/** Removes the settings file this run created, if the path still leads to it. */
+async function removeCreated(
+	file: SettingsFile,
+	handle: Handle,
+): Promise<void> {
+	if (fileId(await lstat(file.target)) !== fileId(await handle.stat())) {
+		throw new Error(`${file.target} was replaced`);
+	}
+	await rm(file.target);
 }
 
 async function isLink(path: string): Promise<boolean> {
@@ -355,59 +469,105 @@ async function isLink(path: string): Promise<boolean> {
  * Writes `data` to a temp file next to `path`, then renames it over `path`, so
  * a crash never leaves a half-written file. For backups, which are this
  * project's own files. The temp file is created exclusively (`wx`: fails on
- * any existing file or link).
+ * any existing file or link). Returns the new file's id.
  */
 async function writeAtomic(
 	path: string,
 	data: Buffer,
 	mode: number,
-): Promise<void> {
+): Promise<string> {
 	const temp = join(
 		dirname(path),
 		`.${basename(path)}.${randomBytes(8).toString("hex")}.tmp`,
 	);
 	const file = await open(temp, "wx", 0o600);
 	try {
+		let id: string;
 		try {
 			await file.writeFile(data);
 			await file.chmod(mode);
 			await file.sync();
+			id = fileId(await file.stat());
 		} finally {
 			await file.close();
 		}
 		await rename(temp, path);
+		return id;
 	} catch (error) {
 		await rm(temp, { force: true });
 		throw error;
 	}
 }
 
+interface BackupChange {
+	path: string;
+	/** Where the earlier backup waits until the write is done, if there was one. */
+	aside: string | null;
+	/** Puts the earlier backup back, unless another run replaced this one since. */
+	undo: () => Promise<void>;
+}
+
 /**
- * Sets a backup to `bytes` (`0600`), or removes it for `null`, and returns
- * how to put the previous one back.
+ * Sets a backup to `bytes` (`0600`), or removes it for `null`. The earlier
+ * backup is renamed aside (kept as it is, even a link) until the settings
+ * are written, so a refused run can put it back.
  */
 async function setBackup(
 	path: string,
 	bytes: Buffer | null,
-): Promise<() => Promise<void>> {
-	let previous: Buffer | null = null;
+): Promise<BackupChange> {
+	let aside: string | null = join(
+		dirname(path),
+		`.${basename(path)}.${randomBytes(8).toString("hex")}.old`,
+	);
 	try {
-		previous = await readFile(path);
+		await rename(path, aside);
 	} catch (error) {
 		if (errorCode(error) !== "ENOENT") throw error;
+		aside = null;
 	}
-	if (bytes === null) await rm(path, { force: true });
-	else await writeAtomic(path, bytes, 0o600);
-	return async () => {
-		if (previous === null) await rm(path, { force: true });
-		else await writeAtomic(path, previous, 0o600);
+	const earlier = aside;
+	const undoAside = async () => {
+		if (earlier !== null) await rename(earlier, path);
+	};
+	let written: string | null = null;
+	if (bytes !== null) {
+		try {
+			written = await writeAtomic(path, bytes, 0o600);
+		} catch (error) {
+			const failure = await attempt(undoAside);
+			if (failure === null) throw error;
+			throw new ReportedError(
+				`${message(error)}\nThe earlier backup ${path} is at ${earlier}: move it back yourself.`,
+			);
+		}
+	}
+	return {
+		path,
+		aside: earlier,
+		undo: async () => {
+			let now: string | null = null;
+			try {
+				now = fileId(await lstat(path));
+			} catch (error) {
+				if (errorCode(error) !== "ENOENT") throw error;
+			}
+			if (now !== null && now !== written) {
+				// Another run saved its own backup meanwhile: it's the newer one.
+				if (earlier !== null) await rm(earlier, { force: true });
+				return;
+			}
+			if (earlier !== null) await undoAside();
+			else if (now !== null) await rm(path);
+		},
 	};
 }
 
 /**
  * Checks, updates the backups, then writes the settings (checking again). If
- * the write is refused, the backups go back to what they were, so a refused
- * run changes nothing.
+ * the write is refused before the file changes, the backups go back to what
+ * they were, so a refused run changes nothing. If it fails while the file
+ * changes, the old content is written back and the new backups are kept.
  */
 async function commit(
 	file: SettingsFile,
@@ -416,16 +576,78 @@ async function commit(
 	io: SetupIo,
 ): Promise<void> {
 	await assertUnchanged(file);
-	const undo: Array<() => Promise<void>> = [];
+	const changes: BackupChange[] = [];
 	try {
-		for (const [path, bytes] of backups)
-			undo.push(await setBackup(path, bytes));
+		for (const [path, bytes] of backups) {
+			changes.push(await setBackup(path, bytes));
+		}
 		await io.beforeWrite?.();
-		await writeSettings(file, text);
+		await writeSettings(file, text, io);
 	} catch (error) {
-		for (const restore of undo.reverse()) await restore();
-		throw error;
+		if (!(error instanceof WriteFailed)) await rollBack(changes, error);
+		await dropAsides(changes, io);
+		throw writeFailedReport(file, backups, error as WriteFailed);
 	}
+	await dropAsides(changes, io);
+}
+
+/** Puts the earlier backups back, then throws `error` (with any failure). */
+async function rollBack(
+	changes: BackupChange[],
+	error: unknown,
+): Promise<never> {
+	const failures: string[] = [];
+	for (const change of [...changes].reverse()) {
+		const failure = await attempt(change.undo);
+		if (failure === null) continue;
+		failures.push(
+			change.aside === null
+				? `remove ${change.path} (${message(failure)})`
+				: `move ${change.aside} back to ${change.path} (${message(failure)})`,
+		);
+	}
+	if (failures.length === 0) throw error;
+	throw new ReportedError(
+		`${message(error)}\nThe settings weren't changed, but putting the earlier backup back failed. To do it yourself: ${failures.join("; ")}.`,
+	);
+}
+
+async function dropAsides(changes: BackupChange[], io: SetupIo): Promise<void> {
+	for (const { aside } of changes) {
+		if (aside === null) continue;
+		const failure = await attempt(() => rm(aside, { force: true }));
+		if (failure !== null) {
+			io.err(
+				`Note: couldn't remove ${aside}, an old backup: ${message(failure)}\n`,
+			);
+		}
+	}
+}
+
+function writeFailedReport(
+	file: SettingsFile,
+	backups: ReadonlyArray<readonly [string, Buffer | null]>,
+	error: WriteFailed,
+): ReportedError {
+	const saved = backups.filter(([, bytes]) => bytes !== null).map(([p]) => p);
+	const failed = `Writing ${file.target} failed: ${message(error.failure)}`;
+	if (error.restoreFailure === null) {
+		const back =
+			file.bytes === null
+				? "The new file was removed again"
+				: "Its old content was written back";
+		const kept = saved.length > 0 ? ` Backup: ${saved.join(", ")}` : "";
+		return new ReportedError(
+			`${failed}\n${back}, so the settings are as before.${kept}`,
+		);
+	}
+	const fix =
+		file.bytes === null
+			? `There was no settings file before: remove ${file.target}.`
+			: `Its old content is in ${saved[0]}: copy that file over it.`;
+	return new ReportedError(
+		`${failed}\nPutting the old content back failed too: ${message(error.restoreFailure)}.\n${file.target} may be incomplete. ${fix}`,
+	);
 }
 
 function show(value: StatusLineValue | undefined): string {

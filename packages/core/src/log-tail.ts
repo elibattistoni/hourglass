@@ -64,6 +64,8 @@ export interface TailHooks<S> {
 	 * (e.g. its state depends on the time of the call).
 	 */
 	restart?(state: S): boolean;
+	/** Called once before new lines of the file are parsed, not when it is unchanged. */
+	beforeRead?(state: S): void;
 }
 
 /** What {@link LogTail.update} passes to `collect`. */
@@ -204,6 +206,7 @@ export class LogTail<S> {
 		hooks: TailHooks<S>,
 		expected: number,
 	): Promise<void> {
+		hooks.beforeRead?.(log.state);
 		for (;;) {
 			const chunk = await this.files.readLines(
 				path,

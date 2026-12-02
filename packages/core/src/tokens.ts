@@ -212,12 +212,16 @@ export class TokenLogReader<S> {
 					}
 				},
 				skip: ({ mtimeMs }) => mtimeMs / 1000 < from,
+				// Only when the file changed: an unchanged file keeps (and returns)
+				// all its entries, so a call with a narrower range doesn't lose
+				// entries for good. tokensByModel filters by period anyway.
+				beforeRead: (state) => {
+					state.entries = state.entries.filter(inRange);
+				},
 			},
 			({ states }) => {
 				const result: TokenEntry[] = [];
 				for (const state of states) {
-					// Drops entries that fell out of the period since the last call.
-					state.entries = state.entries.filter(inRange);
 					// A loop, not push(...entries): spreading a long list overflows the stack.
 					for (const entry of state.entries) result.push(entry);
 				}

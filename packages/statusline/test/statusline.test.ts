@@ -317,21 +317,39 @@ describe("writeSnapshot", () => {
 	});
 
 	it.runIf(process.platform === "darwin")(
-		"gives the file no ACL, even under a folder that passes one on",
+		"gives the file and its folder no ACL, even under a folder that passes one on",
 		async () => {
 			execFileSync("/bin/chmod", [
 				"+a",
-				"user:nobody allow read,file_inherit,directory_inherit",
+				"user:nobody allow list,add_file,delete_child,read,file_inherit,directory_inherit",
 				root,
 			]);
 			await writeSnapshot(dir, "{}\n");
 			const path = join(dir, FILE);
-			const listing = execFileSync("/bin/ls", ["-le", path], {
-				encoding: "utf8",
-				env: { LC_ALL: "C" },
-			});
-			expect(listing.trimEnd().split("\n")).toHaveLength(1);
+			for (const target of [dir, path]) {
+				const listing = execFileSync("/bin/ls", ["-led", target], {
+					encoding: "utf8",
+					env: { LC_ALL: "C" },
+				});
+				expect(listing.trimEnd().split("\n"), target).toHaveLength(1);
+			}
 			expect(await readFile(path, "utf8")).toBe("{}\n");
+		},
+	);
+
+	it.each(["the snapshot folder", "the snapshot"])(
+		"keeps the previous snapshot when %s keeps an ACL",
+		async (failing) => {
+			await writeSnapshot(dir, "old\n");
+			const dropAcl = async (_path: string, _handle: unknown, what: string) => {
+				if (what === failing) throw new Error(`Can't keep ${what} private`);
+			};
+			await expect(writeSnapshot(dir, "new\n", { dropAcl })).rejects.toThrow(
+				`Can't keep ${failing} private`,
+			);
+			expect(await readFile(join(dir, FILE), "utf8")).toBe("old\n");
+			// The temp file is gone too.
+			expect(await readdir(dir)).toEqual([FILE]);
 		},
 	);
 

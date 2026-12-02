@@ -290,9 +290,11 @@ the dashboard already running nothing else keeps the process alive, and Node exi
 If the port is taken, `--open` asks the server there (3 s timeout, no redirects): if `/api/usage`
 returns this server's usage JSON and `/` the dashboard page, it opens that page; if only the JSON
 answers (a server started without the web build), it says so and exits 1; anything else gets the
-"port is in use" error. **Accepted limit:** this doesn't prove the server belongs to you. Another
-program on your computer could answer the same way and get its page opened. It would already be
-running code on your computer, and typing the address would open the same page.
+"port is in use" error. **Accepted limit:** this doesn't prove the server belongs to you. Ports
+aren't per user, so another program, also one run by **another account on a shared computer**,
+could take the port first, answer the same way and get its page opened in your browser. Typing
+the address would open the same page. Checking who owns the port (`lsof`) was left out: it isn't
+always installed and can't see other users' processes everywhere.
 
 | Path | What |
 |---|---|
@@ -448,31 +450,46 @@ How the edit stays safe:
 - **It shows the change:** the `statusLine` block before and after. The rest of the file is never
   printed, since `env` can hold tokens. That includes errors: for invalid JSON it says only the line
   and column, not Node's message, which quotes the text around the error.
-- **Backups**, readable only by you (`0600`), next to the settings file:
-  - `settings.json.before-ai-usage-monitor.bak`: the file before install. Reinstalling over this
-    project's own status line (e.g. after moving the folder) keeps the first backup, so the
-    status line from before stays recorded.
+- **Backups**, readable only by you (`0600`), next to the settings file. One is written before
+  every change to an existing file:
+  - `settings.json.before-ai-usage-monitor.bak`: the file before install. When `settings.json`
+    is a symbolic link, the name holds a short hash of the file it points to
+    (`settings.json.before-ai-usage-monitor.3f9a1c.bak`), so each target (e.g. dotfiles profiles)
+    keeps its own and uninstall restores that profile's status line. The backup stays next to the
+    link, not in the target's folder (which may be a git repository).
+  - `settings.json.before-ai-usage-monitor-update.bak`: the file before a reinstall over this
+    project's own status line (e.g. after moving the folder). The install backup is kept then,
+    so the status line from before stays recorded.
   - `settings.json.before-ai-usage-monitor-uninstall.bak`: the file before uninstall.
 - **Another status line is never replaced without asking.** Install shows both and asks
-  `Replace it? [y/N]` (Enter, Ctrl+C or Ctrl+D mean no). Without a terminal (a script) it refuses
-  unless `--replace` is given.
+  `Replace it? [y/N]` (Enter, Ctrl+C, or Ctrl+D on an empty line mean no; with text typed,
+  Ctrl+D deletes forward as in any terminal). Without a terminal (a script) it refuses unless
+  `--replace` is given.
 - **Uninstall puts back the status line from before install**, taken from the install backup; if
   there was none, or the backup is gone, it removes the entry. It refuses to touch a status line
   that isn't this project's.
 - **Nothing is written** if the file isn't valid UTF-8 (a lenient read would turn a bad byte into
   `�` and write that back), starts with a byte-order mark, isn't valid JSON (comments included),
-  has `statusLine` twice, or changed while the command ran: its content, its permissions, or the
-  file a symbolic link points to (e.g. Claude Code saved a setting, or another install ran, while
-  the question was open).
-- **When it checks:** before touching a backup, so a refused run leaves the backups as they were,
-  and again with the new file already written next to the old one, just before the rename. The
-  last check and the rename are still two steps, about a millisecond apart. Writes go to a temp
-  file renamed over the original, keeping its permissions. A settings file that is a symbolic link
-  (e.g. dotfiles) stays a link: the file it points to is edited.
-- "This project's status line" means `node` with exactly one argument ending in
-  `/packages/statusline/dist/main.js`, from any folder, so an install from a moved folder or a
-  worktree is recognized. A command where that path is an argument to another script
-  (`node wrapper.js …/main.js`) isn't. Installing from a worktree prints a warning: the status
+  has `statusLine` twice, or changed while the command ran: its content, its permissions, the
+  file itself (deleted, or replaced by another file even with the same content), or the file a
+  symbolic link points to (e.g. Claude Code saved a setting, or another install ran, while the
+  question was open). The install backup is checked for valid UTF-8 too.
+- **When it checks:** before touching a backup; then, after the backups are set, once more through
+  the same open file it then writes. If that last check refuses, the backups go back to what they
+  were, so a refused run changes nothing. A settings file that didn't exist is created only if it
+  still doesn't (`O_EXCL`).
+- **Written in place**, not as a new file renamed over the old one, so the file keeps its ACLs,
+  extended attributes, owner, permissions and hard links. The cost: the write isn't atomic, so
+  Claude Code could read a half-written file for an instant, and a crash during the write would
+  leave it cut short (the backup has the old bytes). A read-only settings file is refused. A
+  settings file that is a symbolic link (e.g. dotfiles) stays a link: the file it points to is
+  edited.
+- "This project's status line" means `node`, spaces or tabs, and exactly one argument: an
+  absolute path ending in `/packages/statusline/dist/main.js`, unquoted (only characters that
+  need no quoting) or quoted the way install writes it. So an install from a moved folder or a
+  worktree is recognized, but not `node wrapper.js …/main.js` (another script's argument),
+  `node --import=…/main.js` (an option), `node #…` (a comment), globs, or a line break after
+  `node`. Installing from a worktree prints a warning: the status
   line breaks once the worktree is removed.
 - Paths with spaces or quotes are quoted for the shell. `node` is looked up on the `PATH` Claude
   Code runs with (with nvm, the version active where Claude Code was started).

@@ -13,7 +13,7 @@ import {
 	nodeFiles,
 } from "@ai-usage-monitor/core/node";
 import { argsFrom, portFrom } from "./config.js";
-import { isUsageMonitor, openInBrowser } from "./open.js";
+import { openInBrowser, runningMonitor } from "./open.js";
 import { HOST, startServer } from "./server.js";
 import { usageReader } from "./usage.js";
 
@@ -74,10 +74,18 @@ try {
 } catch (error) {
 	const code = (error as NodeJS.ErrnoException).code;
 	const url = `http://${HOST}:${port}/`;
-	if (code === "EADDRINUSE" && args.open && (await isUsageMonitor(url))) {
+	const running =
+		code === "EADDRINUSE" && args.open ? await runningMonitor(url) : null;
+	if (running === "dashboard") {
 		process.stdout.write(`AI usage monitor is already running: ${url}\n`);
 		await openDashboard(url);
 		process.exit(0);
+	}
+	if (running === "api-only") {
+		process.stderr.write(
+			`AI usage monitor is already running at ${url}, but without the dashboard build. Stop it and run pnpm start again.\n`,
+		);
+		process.exit(1);
 	}
 	process.stderr.write(
 		code === "EADDRINUSE"

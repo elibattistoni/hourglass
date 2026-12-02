@@ -1,9 +1,12 @@
 import { EventEmitter } from "node:events";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { argsFrom } from "../src/config.js";
-import { browserCommand, isUsageMonitor, openInBrowser } from "../src/open.js";
+import { browserCommand, openInBrowser, runningMonitor } from "../src/open.js";
 import { type RunningServer, startServer } from "../src/server.js";
 import { fakePayload } from "./helpers.js";
 
@@ -71,6 +74,7 @@ describe("openInBrowser", () => {
 		);
 		expect(await openInBrowser(URL_, "linux", fake.run)).toBe(false);
 	});
+
 	it("stops waiting for an opener that stays running, counting it as opened", async () => {
 		vi.useFakeTimers();
 		try {
@@ -107,7 +111,7 @@ describe("openInBrowser", () => {
 	});
 });
 
-describe("isUsageMonitor", () => {
+describe("runningMonitor", () => {
 	let monitor: RunningServer | null = null;
 	let other: Server | null = null;
 
@@ -130,7 +134,24 @@ describe("isUsageMonitor", () => {
 		return `http://127.0.0.1:${(other.address() as AddressInfo).port}/`;
 	}
 
-	it("recognizes the monitor's server", async () => {
+	it("recognizes the monitor's server with its dashboard", async () => {
+		const webRoot = await mkdtemp(join(tmpdir(), "aum-open-"));
+		try {
+			await writeFile(join(webRoot, "index.html"), "<!doctype html>");
+			monitor = await startServer({
+				port: 0,
+				readUsage: async () => fakePayload(1),
+				webRoot,
+				watchTargets: [],
+				log: () => {},
+			});
+			expect(await runningMonitor(monitor.url)).toBe("dashboard");
+		} finally {
+			await rm(webRoot, { recursive: true, force: true });
+		}
+	});
+
+	it("tells a monitor without the dashboard build apart", async () => {
 		monitor = await startServer({
 			port: 0,
 			readUsage: async () => fakePayload(1),
@@ -138,7 +159,7 @@ describe("isUsageMonitor", () => {
 			watchTargets: [],
 			log: () => {},
 		});
-		expect(await isUsageMonitor(monitor.url)).toBe(true);
+		expect(await runningMonitor(monitor.url)).toBe("api-only");
 	});
 
 	it.each([
@@ -150,7 +171,7 @@ describe("isUsageMonitor", () => {
 			res.writeHead(status, { "content-type": "application/json" });
 			res.end(body);
 		});
-		expect(await isUsageMonitor(url)).toBe(false);
+		expect(await runningMonitor(url)).toBeNull();
 	});
 
 	it("doesn't follow a redirect", async () => {
@@ -166,7 +187,7 @@ describe("isUsageMonitor", () => {
 			res.writeHead(302, { location: `${target}api/usage` });
 			res.end();
 		});
-		expect(await isUsageMonitor(url)).toBe(false);
+		expect(await runningMonitor(url)).toBeNull();
 	});
 
 	it("gives up on a server that doesn't answer", async () => {
@@ -174,7 +195,7 @@ describe("isUsageMonitor", () => {
 			// Never answers.
 		});
 		const started = Date.now();
-		expect(await isUsageMonitor(url, 100)).toBe(false);
+		expect(await runningMonitor(url, 100)).toBeNull();
 		expect(Date.now() - started).toBeLessThan(2000);
 		other?.closeAllConnections();
 	});
@@ -183,6 +204,6 @@ describe("isUsageMonitor", () => {
 		const url = await serveOther(() => {});
 		await new Promise((resolve) => other?.close(resolve));
 		other = null;
-		expect(await isUsageMonitor(url)).toBe(false);
+		expect(await runningMonitor(url)).toBeNull();
 	});
 });

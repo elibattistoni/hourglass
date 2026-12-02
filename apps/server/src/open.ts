@@ -58,32 +58,41 @@ export function openInBrowser(
 	});
 }
 
+export type RunningMonitor = "dashboard" | "api-only" | null;
+
 /**
- * Whether an AI usage monitor server answers at `url` (e.g. one started
- * earlier, when the port is taken): its `/api/usage` returns the usage JSON.
- * Something else on the port, or no answer within `timeoutMs`, is `false`.
+ * What answers at `url` when the port is taken: `"dashboard"` if an AI usage
+ * monitor serves both its usage JSON (`/api/usage`) and the dashboard page
+ * (`/`), `"api-only"` if it runs without a dashboard build, `null` for
+ * anything else or no answer within `timeoutMs`. Redirects aren't followed.
  */
-export async function isUsageMonitor(
+export async function runningMonitor(
 	url: string,
 	timeoutMs = 3000,
-): Promise<boolean> {
-	try {
-		const response = await fetch(new URL("api/usage", url), {
+): Promise<RunningMonitor> {
+	const get = (path: string) =>
+		fetch(new URL(path, url), {
 			signal: AbortSignal.timeout(timeoutMs),
 			redirect: "error",
 		});
-		if (!response.ok) return false;
-		const body: unknown = await response.json();
-		if (typeof body !== "object" || body === null) return false;
+	try {
+		const usage = await get("api/usage");
+		if (!usage.ok) return null;
+		const body: unknown = await usage.json();
+		if (typeof body !== "object" || body === null) return null;
 		const { generatedAt, tools } = body as Record<string, unknown>;
-		return (
+		const isMonitor =
 			typeof generatedAt === "number" &&
 			typeof tools === "object" &&
 			tools !== null &&
 			"claude" in tools &&
-			"codex" in tools
-		);
+			"codex" in tools;
+		if (!isMonitor) return null;
+		const page = await get("");
+		await page.body?.cancel();
+		const html = page.headers.get("content-type")?.startsWith("text/html");
+		return page.ok && html === true ? "dashboard" : "api-only";
 	} catch {
-		return false;
+		return null;
 	}
 }

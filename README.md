@@ -280,12 +280,19 @@ pnpm --filter @ai-usage-monitor/server start   # http://127.0.0.1:4747/, no brow
 AI_USAGE_MONITOR_PORT=5000 pnpm --filter @ai-usage-monitor/server start   # 1024–65535
 ```
 
-`--open` (what `pnpm start` passes, `src/open.ts`) runs the system's opener without a shell: `open`
-on macOS, `xdg-open` on Linux, `cmd /c start` on Windows (untested). If the port is taken, it asks
-`/api/usage` there (3 s timeout, no redirects) and opens that page only if the answer is this
-server's usage JSON; anything else gets the "port is in use" error. The opener isn't `unref`'d:
-with the dashboard already running nothing else keeps the process alive, and Node exited with code
-13 ("unsettled top-level await") before the opener finished.
+`--open` (what `pnpm start` passes, `src/open.ts`) runs the system's opener: `open` on macOS and
+`xdg-open` on Linux, without a shell (the URL is an argument); on Windows `cmd /c start`, which goes
+through the command interpreter (untested). Some `xdg-open` setups keep running as long as the
+browser they started, so after 3 s the browser counts as opened. The opener isn't `unref`'d: with
+the dashboard already running nothing else keeps the process alive, and Node exited with code 13
+("unsettled top-level await") before the opener finished.
+
+If the port is taken, `--open` asks the server there (3 s timeout, no redirects): if `/api/usage`
+returns this server's usage JSON and `/` the dashboard page, it opens that page; if only the JSON
+answers (a server started without the web build), it says so and exits 1; anything else gets the
+"port is in use" error. **Accepted limit:** this doesn't prove the server belongs to you. Another
+program on your computer could answer the same way and get its page opened. It would already be
+running code on your computer, and typing the address would open the same page.
 
 | Path | What |
 |---|---|
@@ -420,8 +427,9 @@ pnpm statusline:status              # show what's set; changes nothing
 pnpm statusline:uninstall           # remove it, putting back the one from before
 ```
 
-Each command builds first, then edits `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json`
-when that's set; code in `packages/statusline/src/setup.ts` and `settings.ts`). Install writes:
+Each command builds first. Install and uninstall then edit `~/.claude/settings.json`
+(`$CLAUDE_CONFIG_DIR/settings.json` when that's set); status only reads it. Code in
+`packages/statusline/src/setup.ts`, `settings.ts` and `ask.ts`. Install writes:
 
 ```json
 "statusLine": {
@@ -435,9 +443,11 @@ How the edit stays safe:
 - **Only the `statusLine` entry changes.** The command finds that entry's bytes in the file and
   replaces, adds or removes just those; every other byte stays as it was (formatting, key order,
   numbers). The result is parsed and must equal the old settings apart from `statusLine`, or
-  nothing is written. A new entry follows the file's indent (spaces, tabs or one line).
+  nothing is written. A new entry follows the file's indent (spaces, tabs or one line, and an
+  empty one-line `{}` stays on one line) and line endings (`\n` or Windows `\r\n`).
 - **It shows the change:** the `statusLine` block before and after. The rest of the file is never
-  printed, since `env` can hold tokens.
+  printed, since `env` can hold tokens. That includes errors: for invalid JSON it says only the line
+  and column, not Node's message, which quotes the text around the error.
 - **Backups**, readable only by you (`0600`), next to the settings file:
   - `settings.json.before-ai-usage-monitor.bak`: the file before install. Reinstalling over this
     project's own status line (e.g. after moving the folder) keeps the first backup, so the
@@ -449,13 +459,21 @@ How the edit stays safe:
 - **Uninstall puts back the status line from before install**, taken from the install backup; if
   there was none, or the backup is gone, it removes the entry. It refuses to touch a status line
   that isn't this project's.
-- **Nothing is written** if the file isn't valid JSON (comments included), has `statusLine` twice,
-  or changed while the command ran (e.g. Claude Code saved a setting while the question was open).
-  Writes go to a temp file renamed over the original, keeping its permissions. A settings file that
-  is a symbolic link (e.g. dotfiles) stays a link: the file it points to is edited.
-- "This project's status line" means `node …/packages/statusline/dist/main.js` from any folder, so
-  an install from a moved folder or a worktree is recognized. Installing from a worktree prints a
-  warning: the status line breaks once the worktree is removed.
+- **Nothing is written** if the file isn't valid UTF-8 (a lenient read would turn a bad byte into
+  `�` and write that back), starts with a byte-order mark, isn't valid JSON (comments included),
+  has `statusLine` twice, or changed while the command ran: its content, its permissions, or the
+  file a symbolic link points to (e.g. Claude Code saved a setting, or another install ran, while
+  the question was open).
+- **When it checks:** before touching a backup, so a refused run leaves the backups as they were,
+  and again with the new file already written next to the old one, just before the rename. The
+  last check and the rename are still two steps, about a millisecond apart. Writes go to a temp
+  file renamed over the original, keeping its permissions. A settings file that is a symbolic link
+  (e.g. dotfiles) stays a link: the file it points to is edited.
+- "This project's status line" means `node` with exactly one argument ending in
+  `/packages/statusline/dist/main.js`, from any folder, so an install from a moved folder or a
+  worktree is recognized. A command where that path is an argument to another script
+  (`node wrapper.js …/main.js`) isn't. Installing from a worktree prints a warning: the status
+  line breaks once the worktree is removed.
 - Paths with spaces or quotes are quoted for the shell. `node` is looked up on the `PATH` Claude
   Code runs with (with nvm, the version active where Claude Code was started).
 

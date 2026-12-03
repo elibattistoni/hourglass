@@ -113,6 +113,8 @@ export interface Source {
 	now?: number;
 	/** Where each tool's numbers come from, for the detail view (the demo's). */
 	sources?: Partial<Record<ToolId, ReactNode>>;
+	/** The connection states are acted out (the demo). */
+	simulated?: boolean;
 }
 
 function useLiveSource(url: string): Source {
@@ -180,6 +182,7 @@ export function Dashboard({
 			refreshing={source.refreshing}
 			{...(source.refresh === undefined ? {} : { onRefresh: source.refresh })}
 			{...(source.sources === undefined ? {} : { sources: source.sources })}
+			simulated={source.simulated ?? false}
 		/>
 	);
 }

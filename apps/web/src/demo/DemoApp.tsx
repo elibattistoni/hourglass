@@ -175,6 +175,7 @@ export function DemoApp() {
 		refreshing: false,
 		tokens: data?.tokens ?? {},
 		sources: DEMO_SOURCES,
+		simulated: true,
 		...(typical ? { now: demoNow } : {}),
 	};
 

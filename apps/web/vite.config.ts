@@ -8,6 +8,10 @@ const coreSource = fileURLToPath(
 
 const LIVE_ENTRY = "/src/main.tsx";
 const DEMO_ENTRY = "/src/demo/main.tsx";
+/** The local app's entry on disk, the one module demo mode refuses. */
+export const LIVE_ENTRY_FILE = fileURLToPath(
+	new URL(`.${LIVE_ENTRY}`, import.meta.url),
+);
 
 /**
  * In demo mode, every HTML page starts the demo's entry instead of the local
@@ -26,7 +30,7 @@ export const demoEntry: Plugin = {
 			html.replaceAll(`src="${LIVE_ENTRY}"`, `src="${DEMO_ENTRY}"`),
 	},
 	load(id) {
-		if (id.split("?")[0]?.endsWith(LIVE_ENTRY)) {
+		if (id.split("?")[0] === LIVE_ENTRY_FILE) {
 			throw new Error(`${LIVE_ENTRY} is the local app: not in demo mode`);
 		}
 		return null;

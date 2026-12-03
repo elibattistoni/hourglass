@@ -2,7 +2,7 @@
 // The config reads files by path, which needs Node, not jsdom.
 import type { ConfigEnv, UserConfig } from "vite";
 import { describe, expect, it } from "vitest";
-import config, { demoEntry } from "../vite.config";
+import config, { demoEntry, LIVE_ENTRY_FILE } from "../vite.config";
 
 const configFor = (mode: string) =>
 	(config as (env: ConfigEnv) => UserConfig)({ mode, command: "serve" });
@@ -39,8 +39,13 @@ describe("vite config", () => {
 	});
 
 	it("refuses to load the local app's entry in demo mode", () => {
-		expect(() => load("/repo/apps/web/src/main.tsx")).toThrow(/local app/);
-		expect(() => load("/repo/apps/web/src/main.tsx?t=1")).toThrow();
-		expect(load("/repo/apps/web/src/demo/main.tsx")).toBeNull();
+		expect(LIVE_ENTRY_FILE).toMatch(/apps\/web\/src\/main\.tsx$/);
+		expect(() => load(LIVE_ENTRY_FILE)).toThrow(/local app/);
+		expect(() => load(`${LIVE_ENTRY_FILE}?t=1`)).toThrow();
+		// Only that file: the demo's entry and other packages' load as usual.
+		expect(
+			load(LIVE_ENTRY_FILE.replace("src/main", "src/demo/main")),
+		).toBeNull();
+		expect(load("/elsewhere/src/main.tsx")).toBeNull();
 	});
 });

@@ -171,6 +171,26 @@ describe("DemoApp", () => {
 		expect(status()).toBe("Connected");
 	});
 
+	it("Connection lost shows readings captured before the last update, for both tools", () => {
+		const hhmm = (s: string | null | undefined) => s?.match(/\d\d:\d\d/)?.[0];
+		for (const tool of ["claude", "codex"]) {
+			history.replaceState(null, "", `/#${tool}`);
+			const { container, unmount } = render(<DemoApp />);
+			pick("Connection lost");
+			const lastUpdate = hhmm(container.querySelector(".banner")?.textContent);
+			const captured = hhmm(
+				[...container.querySelectorAll("dt")].find(
+					(dt) => dt.textContent === "Captured",
+				)?.nextElementSibling?.textContent,
+			);
+			expect(lastUpdate).toBeDefined();
+			expect(captured).toBeDefined();
+			// Same day, so "HH:MM" strings compare in time order.
+			expect((captured as string) < (lastUpdate as string)).toBe(true);
+			unmount();
+		}
+	});
+
 	it("a connected scenario starts today's tokens again at local midnight", () => {
 		const midnight = new Date(SAMPLE_NOW * 1000);
 		midnight.setHours(24, 0, 0, 0);

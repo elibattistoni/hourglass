@@ -481,7 +481,9 @@ The same UI with made-up numbers, for the portfolio demo: a static site with no 
   lost (the data as of the last message, then attempts that keep failing, with the live app's
   waits) and Connecting (the start-server hint after 10 s, as in the real app). They use real time.
   At local midnight the connected ones are made again, as a new message would bring in the real
-  app, so today's tokens start again; Connection lost stays as it was.
+  app, so today's tokens start again; Connection lost stays as it was. Browsers pause timers
+  while the computer sleeps, so besides the midnight timer the demo checks the date when the tab
+  is shown or focused, and every minute.
 - **Copy:** the detail view's Source line says the numbers are made up by the demo (`sources`
   prop of `UsageMonitor`), and the demo has no Re-read button. With `simulated`, the
   lost-connection banner, its screen-reader announcement and the start-server hint begin with

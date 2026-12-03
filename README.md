@@ -105,6 +105,7 @@ packages/ui          React components; receive data, never read files
 packages/statusline  Claude Code status-line script; saves the Claude quota snapshot
 apps/server          local server on 127.0.0.1, serves the apps/web build and /api
 apps/web             Vite app with a "local" mode (fetches /api) and a "demo" mode (fake data)
+apps/site            product page: static HTML and CSS, the demo linked at /demo/
 apps/desktop         later: the Tauri app (R2)
 ```
 
@@ -120,7 +121,7 @@ pnpm install
 pnpm test        # Vitest, all packages
 pnpm typecheck   # tsc --noEmit, all packages
 pnpm lint        # Biome (Markdown is excluded: it would pad tables)
-pnpm build       # tsc to packages/*/dist, Vite to apps/web/dist
+pnpm build       # tsc to packages/*/dist, Vite to apps/web/dist and apps/site/dist
 ```
 
 Dependency versions are pinned exactly and were at least 12 days old when added. Packages pulled in
@@ -501,6 +502,40 @@ The same UI with made-up numbers, for the portfolio demo: a static site with no 
 The browser extension used for checks navigates as a cross-site request, which the server refuses
 (403, "Cross-site request refused"). Open the page by typing the address, or navigate from inside
 the page (`location.href = "/"`).
+
+## Product page (`apps/site`)
+
+The public page for Hourglass: what it does, a copy of the dashboard, the privacy claims with their
+tests, how it works, the menu-bar app (R0.2) and how to get it. Built from design "A4 · Ember,
+refined"; the design decisions are on the Notion task.
+
+```sh
+pnpm --filter @ai-usage-monitor/site dev       # http://127.0.0.1:5173/ (or the next free port)
+pnpm --filter @ai-usage-monitor/site build     # to apps/site/dist
+pnpm --filter @ai-usage-monitor/site preview   # serves the build
+```
+
+- **Separate app:** one HTML page and one CSS file, built with Vite; no React and no JavaScript on
+  the page. The dashboard (`apps/web`) and its privacy tests stay untouched.
+- **URL layout when deployed:** this page at `/`, the demo (`apps/web` built with `build:demo`) at
+  `/demo/`. The demo build uses absolute `/assets/` paths, so it needs Vite `base: '/demo/'` in demo
+  mode; that and the deploy are the deploy task, not done yet. Locally `/demo/` is a 404 here
+  (`appType: "mpa"`): run the demo on its own with `pnpm --filter @ai-usage-monitor/web dev:demo`.
+- **Loads nothing from other sites, no analytics:** a Content Security Policy in the page
+  (`default-src 'self'`, as the dashboard's) and `no-referrer`. The CSP also blocks inline styles
+  and scripts, so all styling is in `src/styles.css`. A `<meta>` CSP can't set `frame-ancestors`:
+  the host has to send that as a header.
+- **Fonts, self-hosted:** Inter Tight (variable), Instrument Serif italic (only the three serif
+  headings) and JetBrains Mono (variable), latin subset, woff2. Copied from the Fontsource npm
+  packages 5.3.0 (`@fontsource-variable/inter-tight`, `@fontsource-variable/jetbrains-mono`,
+  `@fontsource/instrument-serif`) into `public/fonts`, each with its OFL licence (`*-OFL.txt`,
+  served next to the font). They are files, not dependencies.
+- **Colours:** brand amber `#F5A524` on `#0B0907` (alternate sections `#0F0C09`); teal `#5AA6C8`
+  for data and proof (test files, local URLs); amber and red only as the dashboard's levels, always
+  with their word. Text contrast is at least 4.5:1 (lowest: the terminal's `$` prompt, 4.99:1).
+- **The dashboard copy** is static HTML in the dashboard's brand-layer look (logo, warm dark
+  theme), with sample data. It doesn't follow changes to `packages/ui`: update it by hand when the
+  dashboard's look changes.
 
 ## Status line
 

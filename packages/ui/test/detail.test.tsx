@@ -37,6 +37,17 @@ describe("detail view", () => {
 		);
 	});
 
+	it("says where the data comes from in the caller's words when given them", () => {
+		const { container, rerenderWith } = renderMonitor({
+			view: "codex",
+			sources: { codex: "Made up by a demo." },
+		});
+		expect(facts(container).Source).toBe("Made up by a demo.");
+		// Another tool keeps its own source.
+		rerenderWith({ view: "claude" });
+		expect(facts(container).Source).toMatch(/^From Claude Code’s status line/);
+	});
+
 	it("shows when and where the data comes from", () => {
 		const { container } = renderMonitor({ view: "claude" });
 		expect(facts(container)).toEqual({

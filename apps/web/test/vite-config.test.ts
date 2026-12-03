@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The config reads files by path, which needs Node, not jsdom.
-import type { ConfigEnv, UserConfig } from "vite";
+import { fileURLToPath } from "node:url";
+import { type ConfigEnv, resolveConfig, type UserConfig } from "vite";
 import { describe, expect, it } from "vitest";
 import config, { demoEntry, LIVE_ENTRY_FILE } from "../vite.config";
 
@@ -20,7 +21,30 @@ const load = (id: string) =>
 
 const INDEX = '<script type="module" src="/src/main.tsx"></script>';
 
+const CONFIG_FILE = fileURLToPath(
+	new URL("../vite.config.ts", import.meta.url),
+);
+
+/** The config as `vite preview --mode <mode>` resolves it. */
+const previewConfig = (mode: string) =>
+	resolveConfig(
+		{ configFile: CONFIG_FILE, mode, logLevel: "silent" },
+		"serve",
+		"production",
+		"production",
+		true,
+	);
+
 describe("vite config", () => {
+	it("builds and previews each mode from its own folder, the demo without /api", async () => {
+		const demo = await previewConfig("demo");
+		expect(demo.build.outDir).toBe("dist-demo");
+		expect(demo.preview.proxy).toBeUndefined();
+		const local = await previewConfig("production");
+		expect(local.build.outDir).toBe("dist");
+		expect(local.preview.proxy).toHaveProperty("/api");
+	});
+
 	it("proxies /api to the local server, except in demo mode", () => {
 		expect(configFor("development").server?.proxy).toHaveProperty("/api");
 		expect(configFor("demo").server?.proxy).toBeUndefined();

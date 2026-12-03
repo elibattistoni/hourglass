@@ -7,8 +7,9 @@
 		"dev": "vite",
 		"dev:demo": "vite --mode demo",
 		"build": "vite build",
-		"build:demo": "vite build --mode demo --outDir dist-demo",
+		"build:demo": "vite build --mode demo",
 		"preview": "vite preview",
+		"preview:demo": "vite preview --mode demo",
 		"typecheck": "tsc -p tsconfig.json --noEmit"
 	},
 	"dependencies": {

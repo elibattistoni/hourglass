@@ -43,6 +43,9 @@ export default defineConfig(({ mode }) => ({
 		alias: [{ find: /^@ai-usage-monitor\/core$/, replacement: coreSource }],
 	},
 	build: {
+		// Per mode, so `vite preview --mode demo` serves the demo build, not the
+		// local one.
+		outDir: mode === "demo" ? "dist-demo" : "dist",
 		// Current browsers support module preloading; the polyfill isn't needed.
 		modulePreload: { polyfill: false },
 	},

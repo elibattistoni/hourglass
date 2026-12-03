@@ -401,13 +401,14 @@ The glance and detail views from [`docs/ui-design.md`](docs/ui-design.md), in Re
   callbacks and read nothing, so the R0.2 popover can use them unchanged. No build step: the apps
   import its TypeScript source.
 - **`apps/web`**: the Vite app. In local mode it connects to `/api/events` (`src/stream.ts`); in demo
-  mode it shows fake data relative to the time the page opens.
+  mode it shows fake data (see "Demo mode" below).
 
 ```sh
 pnpm build                                     # builds apps/web/dist, which the server serves
 pnpm --filter @ai-usage-monitor/server start   # then open http://127.0.0.1:4747/
 pnpm --filter @ai-usage-monitor/web dev        # Vite dev server on :5173, /api proxied to :4747
 pnpm --filter @ai-usage-monitor/web build:demo # static demo with fake data in apps/web/dist-demo
+pnpm --filter @ai-usage-monitor/web dev:demo   # the demo on the Vite dev server
 ```
 
 With `pnpm --filter @ai-usage-monitor/web dev`, `http://127.0.0.1:5173/gallery.html` shows every state at the mockup's widths, in
@@ -445,7 +446,32 @@ How it works:
 - **CSP:** the server allows only its own files. The build has no inline script or style; React sets
   the bar widths through the DOM (`element.style`), which the CSP allows.
 - **Tests:** `packages/ui/test` covers every state in `docs/ui-design.md`; `apps/web/test` the
-  reconnect rules (fake `EventSource` and timers) and the app wiring.
+  reconnect rules (fake `EventSource` and timers), the app wiring and the demo.
+
+### Demo mode
+
+The same UI with made-up numbers, for the portfolio demo: a static site with no server
+(`build:demo`). A banner above the page says it's a demo with fake data, and the tab title ends in
+`(demo)`.
+
+- **Two entries:** `index.html` loads `src/main.tsx` (the local app); in demo mode a small plugin in
+  `vite.config.ts` points it at `src/demo/main.tsx` instead. Each build holds only its own code: the
+  local build has no demo code or fake data, and the demo build has no code that connects anywhere
+  (no `EventSource`). Not a dynamic `import()`: the privacy test (`apps/server/test/privacy.test.ts`)
+  allows none.
+- **Typical day** (the default): `src/demo/data.ts` makes each reading from the time on a demo
+  clock (`src/demo/clock.ts`) that runs 120× faster than real time and can be paused. Limits fill
+  in bursts and reset; after each 5-hour window comes an idle gap with no new reading, so the
+  `reset` state shows. Codex's first window runs out, so within about 1.5 minutes a visitor sees
+  Low remaining, Almost out, Limit reached and the reset. Tokens by model follow the weekly limit,
+  with the model IDs the live app shows (`claude-opus-5-5`, `gpt-6.2-sol`…). The story starts at
+  the same point whenever the page opens, and again when Typical day is picked again.
+- **Other scenarios** (the `Scenario` select): Running low, Limit reached, Old data, Tool not set
+  up, Connection lost (acted out: attempts that keep failing, with the live app's waits) and
+  Connecting (the start-server hint after 10 s). They use real time.
+- **Checks:** `apps/web/test/demo-data.test.ts` runs 8 demo days through the UI's own message
+  parser (`parseUsageMessage`) and checks that a window's use never goes down; `DemoApp.test.tsx`
+  checks the banner, the clock and every scenario.
 
 The browser extension used for checks navigates as a cross-site request, which the server refuses
 (403, "Cross-site request refused"). Open the page by typing the address, or navigate from inside

@@ -434,7 +434,7 @@ How it works:
 - **Re-read local data:** the circular-arrow button opens a new connection
   (`UsageStream.refresh`), so the server reads the sources again and answers at once; `refreshing`
   spins the icon until the answer arrives. It can't get numbers newer than the files hold, nor make
-  the capture time newer. In demo mode it rebuilds the fake data.
+  the capture time newer. The demo leaves it out: it has no local files.
 - **Tokens:** `UsageMonitor` takes `tokens` per tool. A tool missing from it shows "Token counts are
   unavailable in this version" (the live app, until the core task exists); an empty list, "No token
   counts yet".
@@ -455,23 +455,36 @@ The same UI with made-up numbers, for the portfolio demo: a static site with no 
 `(demo)`.
 
 - **Two entries:** `index.html` loads `src/main.tsx` (the local app); in demo mode a small plugin in
-  `vite.config.ts` points it at `src/demo/main.tsx` instead. Each build holds only its own code: the
-  local build has no demo code or fake data, and the demo build has no code that connects anywhere
-  (no `EventSource`). Not a dynamic `import()`: the privacy test (`apps/server/test/privacy.test.ts`)
-  allows none.
+  `vite.config.ts` points every page at `src/demo/main.tsx` instead. Each build holds only its own
+  code: the local build has no demo code or fake data, and the demo build has no code that connects
+  anywhere (no `EventSource`). Not a dynamic `import()`: the privacy test
+  (`apps/server/test/privacy.test.ts`) allows none.
+- **No way to real data in demo mode, on the dev server too** (`dev:demo`): the plugin rewrites a
+  page by its content, not its address, because `/%69ndex.html` and `//index.html` reach the same
+  file; it refuses to load `src/main.tsx`; and there is no `/api` proxy. `apps/web/test/vite-config.test.ts`
+  checks all three.
 - **Typical day** (the default): `src/demo/data.ts` makes each reading from the time on a demo
-  clock (`src/demo/clock.ts`) that runs 120× faster than real time and can be paused. Limits fill
-  in bursts and reset; after each 5-hour window comes an idle gap with no new reading, so the
-  `reset` state shows. Codex's first window runs out, so within about 1.5 minutes a visitor sees
-  Low remaining, Almost out, Limit reached and the reset. Tokens by model follow the weekly limit,
-  with the model IDs the live app shows (`claude-opus-5-5`, `gpt-6.2-sol`…). The story starts at
-  the same point whenever the page opens, and again when Typical day is picked again.
-- **Other scenarios** (the `Scenario` select): Running low, Limit reached, Old data, Tool not set
-  up, Connection lost (acted out: attempts that keep failing, with the live app's waits) and
-  Connecting (the start-server hint after 10 s). They use real time.
-- **Checks:** `apps/web/test/demo-data.test.ts` runs 8 demo days through the UI's own message
-  parser (`parseUsageMessage`) and checks that a window's use never goes down; `DemoApp.test.tsx`
-  checks the banner, the clock and every scenario.
+  clock (`src/demo/clock.ts`) that runs 120× faster than real time and can be paused. The banner
+  shows the demo time. The clock counts with `performance.now()`, which never goes back; the
+  system clock only gives the start date, since setting it back would make a limit's use go down.
+  Limits fill in bursts and reset; after each 5-hour window comes an idle gap with no new reading,
+  so the `reset` state shows. Codex's first window runs out, so within about 1.5 minutes a visitor
+  sees Low remaining, Almost out, Limit reached and the reset. The story starts at the same point
+  whenever the page opens, and again when Typical day is picked again.
+- **Tokens by model** add up what the 5-hour windows filled, counted like the live app: today from
+  local midnight, this week from Monday 00:00 (core's `localPeriods`), not from the limits' resets.
+  Model IDs as the live app shows them (`claude-opus-5-5`, `gpt-6.2-sol`…).
+- **Other scenarios** (the `Scenario` select), each for both tools: Running low, Limit reached (the
+  weekly limit for Claude Code, the 5-hour one for Codex), Old data, Tool not set up, Connection
+  lost (the data as of the last message, then attempts that keep failing, with the live app's
+  waits) and Connecting (the start-server hint after 10 s, as in the real app). They use real time.
+- **Copy:** the detail view's Source line says the numbers are made up by the demo (`sources`
+  prop of `UsageMonitor`), and the demo has no Re-read button.
+- **Checks:** `apps/web/test/demo-data.test.ts` runs 11 demo days, 3 of them before the story's
+  start, through the UI's own message parser (`parseUsageMessage`): a window's use never goes
+  down, it is reset exactly from its reset time, the data is never old, and tokens restart at
+  midnight and on Monday but not at a limit's reset. `DemoApp.test.tsx` checks the banner, the
+  clock (also with the system clock set back) and every scenario.
 
 The browser extension used for checks navigates as a cross-site request, which the server refuses
 (403, "Cross-site request refused"). Open the page by typing the address, or navigate from inside

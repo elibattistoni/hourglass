@@ -1,0 +1,147 @@
+/* The demo banner: a quiet bar in the page's column, above the header, in the app's colours
+   (packages/ui styles.css) so it follows the theme. Blue-teal, not amber: amber means a warning
+   in this app (Low remaining, Lost connection). Only in the demo build. */
+.demo-bar {
+	box-sizing: border-box;
+	max-width: calc(1000px + 2 * 32px);
+	margin: 0 auto;
+	padding: 16px 32px 0;
+	background: var(--a-bg);
+	color: var(--a-muted);
+	font-family: var(--a-sans);
+	font-size: 13px;
+	line-height: 18px;
+	font-variant-numeric: tabular-nums;
+	/* The controls' borders: at least 3:1 against the bar in both themes (WCAG 1.4.11), unlike the
+	   page's hairlines (--a-line). */
+	--demo-control-line: color-mix(in srgb, var(--a-muted) 75%, var(--a-surface));
+}
+.demo-bar *,
+.demo-bar *::before,
+.demo-bar *::after {
+	box-sizing: border-box;
+}
+.demo-inner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 20px;
+	padding: 7px 8px 7px 10px;
+	background: var(--a-surface);
+	border: 1px solid var(--a-line);
+	border-radius: 12px;
+}
+.demo-note {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 0;
+	color: var(--a-text);
+}
+.demo-tag {
+	padding: 3px 9px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--a-ok) 14%, transparent);
+	color: var(--a-ok);
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+.demo-muted {
+	color: var(--a-muted);
+}
+.demo-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+}
+.demo-clock {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.demo-time b {
+	color: var(--a-text);
+	font-weight: 600;
+}
+.demo-speed {
+	padding: 3px 9px;
+	border-radius: 999px;
+	background: var(--a-chip);
+	font-size: 12px;
+}
+.demo-play {
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 1px solid var(--demo-control-line);
+	border-radius: 8px;
+	background: var(--a-surface);
+	color: var(--a-text);
+	cursor: pointer;
+}
+.demo-play:hover,
+.demo-select select:hover {
+	border-color: var(--a-text);
+}
+.demo-scenario {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+/* A line between the clock and the scenario; none on small screens, where they may wrap. */
+.demo-clock + .demo-scenario {
+	padding-left: 16px;
+	border-left: 1px solid var(--a-line);
+}
+.demo-select {
+	position: relative;
+	display: flex;
+}
+/* The native arrow is hidden; the chevron sits inside the box, clear of its border. */
+.demo-select select {
+	appearance: none;
+	min-height: 30px;
+	padding: 4px 32px 4px 10px;
+	border: 1px solid var(--demo-control-line);
+	border-radius: 8px;
+	background: var(--a-surface);
+	color: var(--a-text);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+.demo-select option {
+	background: var(--a-surface);
+	color: var(--a-text);
+}
+.demo-select .icon {
+	position: absolute;
+	top: 50%;
+	right: 10px;
+	width: 14px;
+	height: 14px;
+	transform: translateY(-50%);
+	color: var(--a-muted);
+	pointer-events: none;
+}
+.demo-play:focus-visible,
+.demo-select select:focus-visible {
+	outline: 2px solid var(--a-focus);
+	outline-offset: 2px;
+}
+@media (max-width: 600px) {
+	.demo-bar {
+		padding: 12px 16px 0;
+	}
+	.demo-clock + .demo-scenario {
+		padding-left: 0;
+		border-left: 0;
+	}
+}

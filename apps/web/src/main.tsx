@@ -1,19 +1,9 @@
-import "@ai-usage-monitor/ui/styles.css";
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { DemoApp, LiveApp } from "./App";
-import { applyTheme, browserStorage, loadTheme } from "./theme";
+/**
+ * The local app's entry: the dashboard fed by the local server. The demo
+ * build starts from `demo/main.tsx` instead (see vite.config.ts), so neither
+ * build holds the other's code.
+ */
+import { LiveApp } from "./App";
+import { mount } from "./mount";
 
-// The saved theme before the first render, so the page doesn't flash the
-// system theme first.
-applyTheme(document.documentElement, loadTheme(browserStorage()));
-
-const root = document.getElementById("root");
-if (root === null) throw new Error("index.html has no #root element");
-
-// `vite build --mode demo` builds the static demo with fake data.
-createRoot(root).render(
-	<StrictMode>
-		{import.meta.env.MODE === "demo" ? <DemoApp /> : <LiveApp />}
-	</StrictMode>,
-);
+mount(<LiveApp />);

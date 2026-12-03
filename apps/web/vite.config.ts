@@ -1,24 +1,64 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 // Core's source, so the app builds and runs without building core first.
 const coreSource = fileURLToPath(
 	new URL("../../packages/core/src/index.ts", import.meta.url),
 );
 
-export default defineConfig({
+const LIVE_ENTRY = "/src/main.tsx";
+const DEMO_ENTRY = "/src/demo/main.tsx";
+/** The local app's entry on disk, the one module demo mode refuses. */
+export const LIVE_ENTRY_FILE = fileURLToPath(
+	new URL(`.${LIVE_ENTRY}`, import.meta.url),
+);
+
+/**
+ * In demo mode, every HTML page starts the demo's entry instead of the local
+ * app's, so the demo build holds no code that connects to a server and the
+ * local build holds no demo code or fake data. Matched on the page's content,
+ * not its address: `/%69ndex.html` or `//index.html` reach the same file. The
+ * local app's entry can't load at all in demo mode, and there is no `/api`
+ * proxy (below), so no way leads to real usage.
+ */
+export const demoEntry: Plugin = {
+	name: "demo-entry",
+	transformIndexHtml: {
+		// Before Vite turns the entry into the built file's name.
+		order: "pre",
+		handler: (html) =>
+			html.replaceAll(`src="${LIVE_ENTRY}"`, `src="${DEMO_ENTRY}"`),
+	},
+	load(id) {
+		if (id.split("?")[0] === LIVE_ENTRY_FILE) {
+			throw new Error(`${LIVE_ENTRY} is the local app: not in demo mode`);
+		}
+		return null;
+	},
+};
+
+export default defineConfig(({ mode }) => ({
+	plugins: mode === "demo" ? [demoEntry] : [],
 	resolve: {
 		alias: [{ find: /^@ai-usage-monitor\/core$/, replacement: coreSource }],
 	},
 	build: {
+		// Per mode, so `vite preview --mode demo` serves the demo build, not the
+		// local one.
+		outDir: mode === "demo" ? "dist-demo" : "dist",
 		// Current browsers support module preloading; the polyfill isn't needed.
 		modulePreload: { polyfill: false },
 	},
 	server: {
 		host: "127.0.0.1",
-		// `pnpm dev` talks to the local server (start it separately).
-		proxy: {
-			"/api": { target: "http://127.0.0.1:4747", changeOrigin: true },
-		},
+		// `pnpm dev` talks to the local server (start it separately); the demo
+		// never does.
+		...(mode === "demo"
+			? {}
+			: {
+					proxy: {
+						"/api": { target: "http://127.0.0.1:4747", changeOrigin: true },
+					},
+				}),
 	},
-});
+}));

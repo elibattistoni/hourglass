@@ -89,20 +89,42 @@ function arrivedAt(t: number, now: number): string {
 export function LostBanner({
 	lastMessageAt,
 	now,
+	simulated = false,
 }: {
 	lastMessageAt: number;
 	now: number;
+	/** Acted out by the demo: says so in the message itself. */
+	simulated?: boolean;
 }) {
 	return (
 		<div className="banner">
+			{simulated && SIMULATED}
 			<strong>Lost connection</strong> to the local server. Last local update:{" "}
 			<strong>{arrivedAt(lastMessageAt, now)}</strong>.
 		</div>
 	);
 }
 
-/** What screen readers hear when the connection changes: fixed sentences. */
-export function announcement(connection: Connection): string {
+/**
+ * The prefix for connection messages the demo acts out, so each one makes
+ * sense on its own (e.g. read out by a screen reader), apart from the demo
+ * banner.
+ */
+const SIMULATED = "Simulated: ";
+
+/**
+ * What screen readers hear when the connection changes: fixed sentences,
+ * marked as simulated in the demo.
+ */
+export function announcement(
+	connection: Connection,
+	simulated = false,
+): string {
+	const text = baseAnnouncement(connection);
+	return simulated && text !== "" ? `${SIMULATED}${text}` : text;
+}
+
+function baseAnnouncement(connection: Connection): string {
 	switch (connection.state) {
 		case "connecting":
 			return connection.slow ? "Still connecting. Is the server running?" : "";
@@ -121,21 +143,30 @@ export function announcement(connection: Connection): string {
  */
 export function ConnectionAnnouncer({
 	connection,
+	simulated = false,
 }: {
 	connection: Connection;
+	simulated?: boolean;
 }) {
 	return (
 		<div className="sr-only" role="status">
-			{announcement(connection)}
+			{announcement(connection, simulated)}
 		</div>
 	);
 }
 
 /** After 10 s without data: how to start the server (both views). */
-export function SlowHint({ command }: { command: string }) {
+export function SlowHint({
+	command,
+	simulated = false,
+}: {
+	command: string;
+	simulated?: boolean;
+}) {
 	return (
 		<p className="hint slow-hint">
-			Still connecting. Is the server running? <code>{command}</code>
+			{simulated && SIMULATED}Still connecting. Is the server running?{" "}
+			<code>{command}</code>
 		</p>
 	);
 }

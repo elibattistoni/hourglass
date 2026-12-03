@@ -43,7 +43,7 @@ connection is fine, so each card shows its own capture time.
 again and answers at once. It can't get numbers newer than the files hold (they change when Claude
 Code or Codex replies, and the server already re-reads on every change and every 30 s), and it
 can't make old data look new: the capture time comes from the files. The icon spins until the
-answer arrives (at least 600 ms). In demo mode it makes the fake data again. Not in the detail view
+answer arrives (at least 600 ms). Not in the demo, which has no local files, nor in the detail view
 or the popover.
 
 ```

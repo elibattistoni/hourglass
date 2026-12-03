@@ -386,7 +386,7 @@ body {
 .chip {
 	font-size: 12px;
 	line-height: 16px;
-	padding: 1px 8px;
+	padding: 3px 9px;
 	border-radius: 999px;
 	background: var(--a-chip);
 	color: var(--a-muted);
@@ -399,10 +399,12 @@ body {
 	white-space: normal;
 	overflow-wrap: anywhere;
 }
-/* Old data: dashed outline, so freshness doesn't rely on colour. */
+/* Old data: dashed outline, so freshness doesn't rely on colour. Muted text, like the capture time
+   it qualifies, with room between the text and the dashes. */
 .chip-old {
-	color: var(--a-text);
-	font-weight: 650;
+	padding: 3px 10px;
+	color: var(--a-muted);
+	font-weight: 600;
 	background: transparent;
 	outline: 1px dashed var(--a-muted);
 	outline-offset: -1px;
@@ -445,12 +447,14 @@ body {
 	font-weight: 600;
 	white-space: nowrap;
 }
+/* On the label's baseline, like the rest of the row: centring it on the row would follow the tall
+   percentage and lift the pill above the label. */
 .badge {
-	align-self: center;
+	align-self: baseline;
 	font-size: 12px;
 	line-height: 16px;
 	font-weight: 650;
-	padding: 2px 8px;
+	padding: 3px 9px;
 	border-radius: 6px;
 	color: var(--value);
 	background: color-mix(in srgb, var(--fill) 14%, transparent);

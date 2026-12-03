@@ -246,6 +246,27 @@ describe("DemoApp", () => {
 		});
 	});
 
+	it("marks the acted-out connection messages as simulated, in both views", () => {
+		for (const view of ["", "#claude"]) {
+			history.replaceState(null, "", `/${view}`);
+			const { container, unmount } = render(<DemoApp />);
+			pick("Connecting");
+			advance(SLOW_AFTER_MS);
+			expect(container.querySelector(".slow-hint")?.textContent).toMatch(
+				/^Simulated: Still connecting/,
+			);
+			expect(screen.getByRole("status").textContent).toMatch(/^Simulated: /);
+			pick("Connection lost");
+			expect(container.querySelector(".banner")?.textContent).toMatch(
+				/^Simulated: Lost connection/,
+			);
+			expect(screen.getByRole("status").textContent).toMatch(
+				/^Simulated: Lost connection/,
+			);
+			unmount();
+		}
+	});
+
 	it("Connecting shows placeholders, then the hint to start the server", () => {
 		const { container } = render(<DemoApp />);
 		pick("Connecting");

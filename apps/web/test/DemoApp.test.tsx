@@ -191,24 +191,59 @@ describe("DemoApp", () => {
 		}
 	});
 
-	it("a connected scenario starts today's tokens again at local midnight", () => {
-		const midnight = new Date(SAMPLE_NOW * 1000);
-		midnight.setHours(24, 0, 0, 0);
-		vi.setSystemTime(midnight.getTime() - 60_000);
-		history.replaceState(null, "", "/#claude");
-		const { container } = render(<DemoApp />);
-		const total = () =>
-			container.querySelector(".tok tbody tr:last-child")?.textContent;
-		pick("Running low");
-		const before = total();
-		advance(60_000);
-		expect(total()).not.toBe(before);
-		// Connection lost stays as it was, like the real app while disconnected.
-		pick("Connection lost");
-		const lost = total();
-		vi.setSystemTime(midnight.getTime() + 24 * 3600_000 - 1000);
-		advance(2000);
-		expect(total()).toBe(lost);
+	describe("at local midnight", () => {
+		const midnight = () => {
+			const m = new Date(SAMPLE_NOW * 1000);
+			m.setHours(24, 0, 0, 0);
+			return m.getTime();
+		};
+		const total = (c: HTMLElement) =>
+			c.querySelector(".tok tbody tr:last-child")?.textContent;
+		const openAt = (ms: number, label: string) => {
+			vi.setSystemTime(ms);
+			history.replaceState(null, "", "/#claude");
+			const { container } = render(<DemoApp />);
+			pick(label);
+			return container;
+		};
+
+		it("a connected scenario starts today's tokens again", () => {
+			const c = openAt(midnight() - 60_000, "Running low");
+			const before = total(c);
+			advance(60_000);
+			expect(total(c)).not.toBe(before);
+		});
+
+		it("Connection lost stays as it was", () => {
+			const c = openAt(midnight() - 60_000, "Connection lost");
+			const hhmm = () =>
+				c.querySelector(".banner")?.textContent?.match(/\d\d:\d\d/)?.[0];
+			const before = { tokens: total(c), lastUpdate: hhmm() };
+			advance(120_000);
+			act(() => {
+				window.dispatchEvent(new Event("focus"));
+			});
+			expect({ tokens: total(c), lastUpdate: hhmm() }).toEqual(before);
+		});
+
+		it("catches up after the computer slept through it", () => {
+			// Timers don't run during sleep: only the wall clock moves.
+			const c = openAt(midnight() - 4 * 3600_000, "Running low");
+			const before = total(c);
+			vi.setSystemTime(midnight() + 8 * 3600_000);
+			act(() => {
+				document.dispatchEvent(new Event("visibilitychange"));
+			});
+			expect(total(c)).not.toBe(before);
+		});
+
+		it("catches up within a minute of waking, without any event", () => {
+			const c = openAt(midnight() - 4 * 3600_000, "Running low");
+			const before = total(c);
+			vi.setSystemTime(midnight() + 8 * 3600_000);
+			advance(60_000);
+			expect(total(c)).not.toBe(before);
+		});
 	});
 
 	it("Connecting shows placeholders, then the hint to start the server", () => {

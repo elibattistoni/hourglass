@@ -24,6 +24,8 @@ const LIVE: Connection = { state: "live" };
 export const ATTEMPT_MS = 1500;
 /** "Connection lost": the last message arrived this long before. */
 const LOST_AGO = 3 * 60;
+/** How often a fixed scenario checks whether a midnight has passed. */
+const CHECK_MS = 60_000;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 /** Monotonic ms for the demo clock (see clock.ts). */
@@ -150,14 +152,25 @@ export function DemoApp() {
 	// A connected fixed scenario gets new data at local midnight, as a new
 	// message would bring in the real app: today's tokens start again.
 	// Connection lost stays as it was, like the real app while disconnected.
+	// A timer for a tab that stays awake; browsers pause timers while the
+	// computer sleeps, so a check on showing or focusing the tab, and every
+	// minute, catches a midnight slept through.
 	useEffect(() => {
 		if (typical || id === "lost" || id === "connecting") return;
-		// Straight away if the computer slept through that midnight.
-		const timer = setTimeout(
-			() => setMadeAt(nowSeconds()),
-			Math.max(0, nextMidnight(madeAt) - Date.now()),
-		);
-		return () => clearTimeout(timer);
+		const midnight = nextMidnight(madeAt);
+		const check = () => {
+			if (Date.now() >= midnight) setMadeAt(nowSeconds());
+		};
+		const timer = setTimeout(check, Math.max(0, midnight - Date.now()));
+		const every = setInterval(check, CHECK_MS);
+		document.addEventListener("visibilitychange", check);
+		window.addEventListener("focus", check);
+		return () => {
+			clearTimeout(timer);
+			clearInterval(every);
+			document.removeEventListener("visibilitychange", check);
+			window.removeEventListener("focus", check);
+		};
 	}, [typical, id, madeAt]);
 
 	useEffect(() => {

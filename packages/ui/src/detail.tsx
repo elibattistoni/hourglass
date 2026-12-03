@@ -121,6 +121,7 @@ export function DetailView({
 	onBack,
 	onRetry,
 	slowHint = null,
+	source,
 }: {
 	tool: ToolId;
 	/** `null` while connecting. */
@@ -133,6 +134,8 @@ export function DetailView({
 	onRetry: () => void;
 	/** How to start the server, after 10 s without data. */
 	slowHint?: ReactNode;
+	/** Where the numbers come from, in place of the tool's own sources (the demo's). */
+	source?: ReactNode;
 }) {
 	let limits: ReactNode;
 	let captured: ReactNode = "–";
@@ -203,7 +206,7 @@ export function DetailView({
 					<dt>Plan</dt>
 					<dd>{plan}</dd>
 					<dt>Source</dt>
-					<dd className="from">{SOURCE[tool]}</dd>
+					<dd className="from">{source ?? SOURCE[tool]}</dd>
 				</dl>
 			</section>
 			<section>

@@ -67,6 +67,11 @@ export interface UsageMonitorProps {
 	 */
 	onRefresh?: () => void;
 	refreshing?: boolean;
+	/**
+	 * Where each tool's numbers come from, for the detail view, in place of
+	 * the tools' own sources: the demo says its numbers are made up.
+	 */
+	sources?: Partial<Record<ToolId, ReactNode>>;
 }
 
 /**
@@ -117,6 +122,7 @@ export function UsageMonitor({
 	onThemeChange,
 	onRefresh,
 	refreshing = false,
+	sources,
 }: UsageMonitorProps) {
 	const rootRef = useRef<HTMLElement>(null);
 	const shownView = useRef(view);
@@ -157,6 +163,7 @@ export function UsageMonitor({
 				now={now}
 				tokens={tokens?.[view]}
 				slowHint={slow ? <SlowHint command={SERVER_START_COMMAND} /> : null}
+				source={sources?.[view]}
 				onBack={onBack}
 				onRetry={onRetry}
 			/>

@@ -10,7 +10,6 @@ import {
 	type View,
 } from "@ai-usage-monitor/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { DEMO_TOKENS, demoSnapshot } from "./demo";
 import { UsageStream } from "./stream";
 import { applyTheme, browserStorage, loadTheme, saveTheme } from "./theme";
 
@@ -83,13 +82,19 @@ function useHashView(): [View, (tool: ToolId) => void, () => void] {
 	return [view, open, back];
 }
 
-interface Source {
+/** Where the dashboard's data comes from: the local server, or the demo. */
+export interface Source {
 	snapshot: UsageSnapshot | null;
 	connection: Connection;
 	retry: () => void;
 	refresh: () => void;
 	refreshing: boolean;
 	tokens: Partial<Record<ToolId, readonly TokenRow[]>>;
+	/**
+	 * The current time (Unix seconds) when the source keeps its own clock,
+	 * like the demo; otherwise the real time, updated every 30 s.
+	 */
+	now?: number;
 }
 
 function useLiveSource(url: string): Source {
@@ -107,21 +112,6 @@ function useLiveSource(url: string): Source {
 	};
 }
 
-const LIVE: Connection = { state: "live" };
-
-function useDemoSource(): Source {
-	const [snapshot, setSnapshot] = useState(() => demoSnapshot(nowSeconds()));
-	return {
-		snapshot,
-		connection: LIVE,
-		retry: () => {},
-		// Fake data made again for the current time.
-		refresh: () => setSnapshot(demoSnapshot(nowSeconds())),
-		refreshing: false,
-		tokens: DEMO_TOKENS,
-	};
-}
-
 /** The theme switch's choice: applied to the page and remembered. */
 function useTheme(): [ThemePreference, (theme: ThemePreference) => void] {
 	const [theme, setTheme] = useState(() => loadTheme(browserStorage()));
@@ -135,13 +125,25 @@ function useTheme(): [ThemePreference, (theme: ThemePreference) => void] {
 	return [theme, change];
 }
 
-function Dashboard({ source }: { source: Source }) {
-	const now = useNow(source.snapshot);
+/**
+ * The whole page for one source of data. `titleNote` is added to the tab
+ * title in brackets, e.g. `(demo)`.
+ */
+export function Dashboard({
+	source,
+	titleNote,
+}: {
+	source: Source;
+	titleNote?: string;
+}) {
+	const realNow = useNow(source.snapshot);
+	const now = source.now ?? realNow;
 	const [view, open, back] = useHashView();
 	const [theme, setTheme] = useTheme();
-	const title = tabTitle(
+	const limits = tabTitle(
 		source.snapshot === null ? null : toolsAt(source.snapshot, now),
 	);
+	const title = titleNote === undefined ? limits : `${limits} (${titleNote})`;
 	useEffect(() => {
 		document.title = title;
 	}, [title]);
@@ -166,9 +168,4 @@ function Dashboard({ source }: { source: Source }) {
 /** The dashboard fed by the local server's live updates. */
 export function LiveApp({ url = "/api/events" }: { url?: string }) {
 	return <Dashboard source={useLiveSource(url)} />;
-}
-
-/** The dashboard with fake data, for the static demo build. */
-export function DemoApp() {
-	return <Dashboard source={useDemoSource()} />;
 }

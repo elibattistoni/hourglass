@@ -1,0 +1,151 @@
+import { SAMPLE_NOW } from "@ai-usage-monitor/ui/samples";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ATTEMPT_MS, DemoApp } from "../src/demo/DemoApp";
+import { SLOW_AFTER_MS } from "../src/stream";
+import { FakeSource } from "./fakes";
+
+beforeEach(() => {
+	FakeSource.created = [];
+	vi.stubGlobal("EventSource", FakeSource);
+	vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "Date"] });
+	vi.setSystemTime(SAMPLE_NOW * 1000);
+	history.replaceState(null, "", "/");
+	document.title = "";
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+const advance = (ms: number) =>
+	act(() => {
+		vi.advanceTimersByTime(ms);
+	});
+
+/** Codex's 5-hour row: percentage used and level word. */
+function codexFiveHour(c: HTMLElement) {
+	const card = [...c.querySelectorAll<HTMLElement>(".card")].find(
+		(el) => el.querySelector("h2")?.textContent === "Codex",
+	);
+	const row = card?.querySelector(".lrow");
+	return {
+		used: row?.querySelector(".num")?.textContent,
+		badge: row?.querySelector(".badge")?.textContent ?? null,
+	};
+}
+
+const pick = (label: string) =>
+	fireEvent.change(screen.getByLabelText("Scenario"), {
+		target: {
+			value: [
+				...screen.getByLabelText<HTMLSelectElement>("Scenario").options,
+			].find((o) => o.text === label)?.value,
+		},
+	});
+
+describe("DemoApp", () => {
+	it("says it's a demo with fake data, and connects nowhere", () => {
+		render(<DemoApp />);
+		const bar = screen.getByRole("complementary", { name: "Demo" });
+		expect(bar.textContent).toContain("Fake data, not anyone’s real usage.");
+		expect(bar.textContent).toContain("Time runs 120× faster.");
+		expect(screen.getByLabelText<HTMLSelectElement>("Scenario").value).toBe(
+			"typical",
+		);
+		expect(document.title).toMatch(/ \(demo\)$/);
+		advance(60_000);
+		expect(FakeSource.created).toHaveLength(0);
+	});
+
+	it("fills Codex's 5-hour limit until it runs out, then resets", () => {
+		const { container } = render(<DemoApp />);
+		const start = codexFiveHour(container);
+		expect(start.badge).toBeNull();
+		const seen = new Set<string | null>();
+		for (let s = 0; s < 90; s += 1) {
+			advance(1000);
+			seen.add(codexFiveHour(container).badge);
+		}
+		expect(seen).toContain("Low remaining");
+		expect(seen).toContain("Almost out");
+		expect(seen).toContain("Limit reached");
+		expect(seen).toContain("Reset");
+	});
+
+	it("Pause stops the demo clock and Play goes on from there", () => {
+		const { container } = render(<DemoApp />);
+		advance(5000);
+		fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+		const paused = codexFiveHour(container).used;
+		advance(30_000);
+		expect(codexFiveHour(container).used).toBe(paused);
+		fireEvent.click(screen.getByRole("button", { name: "Play" }));
+		advance(20_000);
+		expect(codexFiveHour(container).used).not.toBe(paused);
+	});
+
+	it("shows tokens for several models in the detail views", () => {
+		history.replaceState(null, "", "/#claude");
+		const { container, unmount } = render(<DemoApp />);
+		// Three models and the total.
+		expect(container.querySelectorAll(".tok tbody tr")).toHaveLength(4);
+		unmount();
+		history.replaceState(null, "", "/#codex");
+		const codex = render(<DemoApp />);
+		expect(codex.container.querySelectorAll(".tok tbody tr")).toHaveLength(3);
+	});
+
+	it("Old data and Tool not set up show their states, without the clock controls", () => {
+		const { container } = render(<DemoApp />);
+		pick("Old data");
+		expect(container.querySelectorAll(".chip-old")).toHaveLength(2);
+		expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+		expect(screen.getByRole("complementary").textContent).not.toContain(
+			"faster",
+		);
+		pick("Tool not set up");
+		expect(container.textContent).toContain("No Codex data on this computer");
+		pick("Limit reached");
+		expect(codexFiveHour(container).badge).toBe("Limit reached");
+	});
+
+	it("Connection lost keeps failing to reconnect, with a countdown", () => {
+		const { container } = render(<DemoApp />);
+		pick("Connection lost");
+		const status = () => container.querySelector(".conn")?.textContent;
+		expect(container.querySelector(".banner")?.textContent).toContain(
+			"Lost connection",
+		);
+		expect(status()).toBe("Reconnecting… · Retry now");
+		advance(ATTEMPT_MS);
+		expect(status()).toBe("Reconnecting in 1 s · Retry now");
+		advance(1000);
+		expect(status()).toBe("Reconnecting… · Retry now");
+		advance(ATTEMPT_MS);
+		expect(status()).toBe("Reconnecting in 2 s · Retry now");
+		fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
+		expect(status()).toBe("Reconnecting… · Retry now");
+		pick("Typical day");
+		expect(status()).toBe("Connected");
+	});
+
+	it("Connecting shows placeholders, then the hint to start the server", () => {
+		const { container } = render(<DemoApp />);
+		pick("Connecting");
+		expect(container.querySelectorAll(".skel-row")).toHaveLength(4);
+		expect(container.querySelector(".slow-hint")).toBeNull();
+		advance(SLOW_AFTER_MS);
+		expect(container.querySelector(".slow-hint")).not.toBeNull();
+	});
+
+	it("Typical day starts its story again when picked again", () => {
+		const { container } = render(<DemoApp />);
+		const start = codexFiveHour(container).used;
+		advance(20_000);
+		expect(codexFiveHour(container).used).not.toBe(start);
+		pick("Old data");
+		pick("Typical day");
+		expect(codexFiveHour(container).used).toBe(start);
+	});
+});

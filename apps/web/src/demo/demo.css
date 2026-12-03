@@ -1,0 +1,62 @@
+/* The demo banner: above the page, in the page's column, with the app's colours (packages/ui
+   styles.css), so it follows the theme switch. Only in the demo build. */
+.demo-bar {
+	box-sizing: border-box;
+	max-width: calc(1000px + 2 * 32px);
+	margin: 0 auto;
+	padding: 10px 32px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+	background: var(--a-banner);
+	border-bottom: 1px solid var(--a-banner-line);
+	color: var(--a-text);
+	font-family: var(--a-sans);
+	font-size: 14px;
+	line-height: 1.45;
+}
+.demo-bar p {
+	margin: 0;
+}
+.demo-tag {
+	display: inline-block;
+	margin-right: 6px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	background: var(--a-low-text);
+	color: var(--a-surface);
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+.demo-controls {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.demo-controls button,
+.demo-controls select {
+	font: inherit;
+	color: var(--a-text);
+	background: var(--a-surface);
+	border: 1px solid var(--a-line);
+	border-radius: 8px;
+	padding: 4px 10px;
+}
+.demo-controls button {
+	cursor: pointer;
+	min-width: 64px;
+}
+.demo-controls button:focus-visible,
+.demo-controls select:focus-visible {
+	outline: 2px solid var(--a-focus);
+	outline-offset: 2px;
+}
+@media (max-width: 600px) {
+	.demo-bar {
+		padding: 10px 16px;
+	}
+}

@@ -1,7 +1,7 @@
 import { SAMPLE_NOW } from "@ai-usage-monitor/ui/samples";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DemoApp, LiveApp, TICK_MS, viewFromHash } from "../src/App";
+import { LiveApp, TICK_MS, viewFromHash } from "../src/App";
 import { FakeSource, usageMessage } from "./fakes";
 
 function setHash(hash: string) {
@@ -283,45 +283,5 @@ describe("theme switch", () => {
 		fireEvent.click(screen.getByRole("button", { name: "System" }));
 		expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
 		expect(localStorage.getItem("ai-usage-monitor:theme")).toBeNull();
-	});
-});
-
-describe("DemoApp", () => {
-	it("shows fake data without connecting, with tokens in Claude's detail view", () => {
-		setHash("#claude");
-		const { container } = render(<DemoApp />);
-		expect(FakeSource.created).toHaveLength(0);
-		expect(screen.getByRole("status").textContent).toBe("Connected.");
-		expect(container.querySelectorAll(".tok tbody tr")).toHaveLength(4);
-		expect(container.querySelectorAll(".lim")).toHaveLength(2);
-	});
-
-	it("Refresh makes the fake data again for the current time", () => {
-		const { container } = render(<DemoApp />);
-		const reset = () =>
-			container.querySelector(".lrow .wr .tip-target")?.textContent;
-		expect(reset()).toBe("Resets in 2h 14m");
-		act(() => {
-			vi.advanceTimersByTime(10 * 60_000);
-		});
-		expect(reset()).toBe("Resets in 2h 4m");
-		fireEvent.click(screen.getByRole("button", { name: "Re-read local data" }));
-		expect(reset()).toBe("Resets in 2h 14m");
-		expect(FakeSource.created).toHaveLength(0);
-	});
-
-	it("shows both cards with current-looking reset times", () => {
-		const { container } = render(<DemoApp />);
-		expect(cardNames(container)).toEqual(["Claude Code", "Codex"]);
-		const resets = [...container.querySelectorAll(".lrow .wr .tip-target")].map(
-			(el) => el.textContent,
-		);
-		expect(resets).toEqual([
-			"Resets in 2h 14m",
-			"Resets Wed 16:15",
-			"Resets in 1h 25m",
-			"Resets Sat 21:15",
-		]);
-		expect(document.title).toBe("Codex 5h low remaining · Usage limits");
 	});
 });

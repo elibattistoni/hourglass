@@ -171,6 +171,26 @@ describe("DemoApp", () => {
 		expect(status()).toBe("Connected");
 	});
 
+	it("a connected scenario starts today's tokens again at local midnight", () => {
+		const midnight = new Date(SAMPLE_NOW * 1000);
+		midnight.setHours(24, 0, 0, 0);
+		vi.setSystemTime(midnight.getTime() - 60_000);
+		history.replaceState(null, "", "/#claude");
+		const { container } = render(<DemoApp />);
+		const total = () =>
+			container.querySelector(".tok tbody tr:last-child")?.textContent;
+		pick("Running low");
+		const before = total();
+		advance(60_000);
+		expect(total()).not.toBe(before);
+		// Connection lost stays as it was, like the real app while disconnected.
+		pick("Connection lost");
+		const lost = total();
+		vi.setSystemTime(midnight.getTime() + 24 * 3600_000 - 1000);
+		advance(2000);
+		expect(total()).toBe(lost);
+	});
+
 	it("Connecting shows placeholders, then the hint to start the server", () => {
 		const { container } = render(<DemoApp />);
 		pick("Connecting");

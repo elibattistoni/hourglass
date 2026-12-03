@@ -45,6 +45,13 @@ const DEMO_SOURCES = {
 	),
 };
 
+/** The local midnight after Unix seconds `t`, in ms. */
+function nextMidnight(t: number): number {
+	const next = new Date(t * 1000);
+	next.setHours(24, 0, 0, 0);
+	return next.getTime();
+}
+
 /** The demo clock's time, e.g. `Thu 14:32`. */
 export function demoTime(t: number): string {
 	const day = new Date(t * 1000).toLocaleDateString("en-GB", {
@@ -139,6 +146,19 @@ export function DemoApp() {
 	const typical = id === "typical";
 	const retries = useFailingRetries(id === "lost");
 	const slow = useSlow(id === "connecting");
+
+	// A connected fixed scenario gets new data at local midnight, as a new
+	// message would bring in the real app: today's tokens start again.
+	// Connection lost stays as it was, like the real app while disconnected.
+	useEffect(() => {
+		if (typical || id === "lost" || id === "connecting") return;
+		// Straight away if the computer slept through that midnight.
+		const timer = setTimeout(
+			() => setMadeAt(nowSeconds()),
+			Math.max(0, nextMidnight(madeAt) - Date.now()),
+		);
+		return () => clearTimeout(timer);
+	}, [typical, id, madeAt]);
 
 	useEffect(() => {
 		if (!typical || !story.clock.playing) return;

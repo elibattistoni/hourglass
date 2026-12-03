@@ -72,6 +72,12 @@ export interface UsageMonitorProps {
 	 * the tools' own sources: the demo says its numbers are made up.
 	 */
 	sources?: Partial<Record<ToolId, ReactNode>>;
+	/**
+	 * The connection states are acted out, as in the demo: the lost-connection
+	 * banner, its announcement and the start-server hint begin with
+	 * "Simulated:".
+	 */
+	simulated?: boolean;
 }
 
 /**
@@ -123,6 +129,7 @@ export function UsageMonitor({
 	onRefresh,
 	refreshing = false,
 	sources,
+	simulated = false,
 }: UsageMonitorProps) {
 	const rootRef = useRef<HTMLElement>(null);
 	const shownView = useRef(view);
@@ -162,8 +169,13 @@ export function UsageMonitor({
 				connection={connection}
 				now={now}
 				tokens={tokens?.[view]}
-				slowHint={slow ? <SlowHint command={SERVER_START_COMMAND} /> : null}
+				slowHint={
+					slow ? (
+						<SlowHint command={SERVER_START_COMMAND} simulated={simulated} />
+					) : null
+				}
 				source={sources?.[view]}
+				simulated={simulated}
 				onBack={onBack}
 				onRetry={onRetry}
 			/>
@@ -185,7 +197,11 @@ export function UsageMonitor({
 					</div>
 				</header>
 				{connection.state === "disconnected" && (
-					<LostBanner lastMessageAt={connection.lastMessageAt} now={now} />
+					<LostBanner
+						lastMessageAt={connection.lastMessageAt}
+						now={now}
+						simulated={simulated}
+					/>
 				)}
 				<div className="cards">
 					{TOOL_IDS.map((tool) =>
@@ -201,13 +217,15 @@ export function UsageMonitor({
 						),
 					)}
 				</div>
-				{slow && <SlowHint command={SERVER_START_COMMAND} />}
+				{slow && (
+					<SlowHint command={SERVER_START_COMMAND} simulated={simulated} />
+				)}
 			</>
 		);
 	}
 	return (
 		<main ref={rootRef} className={classes.join(" ")}>
-			<ConnectionAnnouncer connection={connection} />
+			<ConnectionAnnouncer connection={connection} simulated={simulated} />
 			{body}
 		</main>
 	);

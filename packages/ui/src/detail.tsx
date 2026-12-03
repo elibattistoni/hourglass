@@ -122,6 +122,7 @@ export function DetailView({
 	onRetry,
 	slowHint = null,
 	source,
+	simulated = false,
 }: {
 	tool: ToolId;
 	/** `null` while connecting. */
@@ -136,6 +137,8 @@ export function DetailView({
 	slowHint?: ReactNode;
 	/** Where the numbers come from, in place of the tool's own sources (the demo's). */
 	source?: ReactNode;
+	/** The connection states are acted out (the demo): the lost banner says so. */
+	simulated?: boolean;
 }) {
 	let limits: ReactNode;
 	let captured: ReactNode = "–";
@@ -191,7 +194,11 @@ export function DetailView({
 				<h1 className="detail-title">{TOOL_NAME[tool]} usage</h1>
 			</div>
 			{connection.state === "disconnected" && (
-				<LostBanner lastMessageAt={connection.lastMessageAt} now={now} />
+				<LostBanner
+					lastMessageAt={connection.lastMessageAt}
+					now={now}
+					simulated={simulated}
+				/>
 			)}
 			{slowHint}
 			<section>

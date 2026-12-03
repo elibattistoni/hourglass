@@ -155,6 +155,38 @@ describe("connection announcements", () => {
 			"Still connecting. Is the server running? pnpm --filter @ai-usage-monitor/server start",
 		);
 	});
+
+	it("say they are simulated when the demo acts them out, in every view", () => {
+		const { container, rerenderWith } = renderMonitor({
+			snapshot: null,
+			connection: { state: "connecting", slow: true },
+			simulated: true,
+		});
+		expect(text(container.querySelector(".slow-hint") as Element)).toBe(
+			"Simulated: Still connecting. Is the server running? pnpm --filter @ai-usage-monitor/server start",
+		);
+		expect(screen.getByRole("status").textContent).toBe(
+			"Simulated: Still connecting. Is the server running?",
+		);
+		const disconnected = {
+			snapshot: sampleSnapshot(),
+			connection: lost(null),
+		};
+		rerenderWith(disconnected);
+		expect(text(container.querySelector(".banner") as Element)).toBe(
+			"Simulated: Lost connection to the local server. Last local update: 13:14.",
+		);
+		expect(screen.getByRole("status").textContent).toBe(
+			"Simulated: Lost connection to the local server. Showing the last numbers.",
+		);
+		rerenderWith({ ...disconnected, view: "claude" });
+		expect(text(container.querySelector(".banner") as Element)).toBe(
+			"Simulated: Lost connection to the local server. Last local update: 13:14.",
+		);
+		// Nothing to announce stays silent, without a lone prefix.
+		rerenderWith({ connection: { state: "connecting", slow: false } });
+		expect(screen.getByRole("status").textContent).toBe("");
+	});
 });
 
 describe("tabTitle", () => {

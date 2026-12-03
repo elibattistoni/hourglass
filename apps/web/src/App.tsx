@@ -12,6 +12,7 @@ import {
 import {
 	type ReactNode,
 	useEffect,
+	useLayoutEffect,
 	useState,
 	useSyncExternalStore,
 } from "react";
@@ -26,11 +27,12 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 /**
  * The current time in Unix seconds, updated every 30 s and on `bump`. Stands
  * still while `enabled` is false (a source with its own clock), and catches
- * up when it turns true again.
+ * up when it turns true again: before the page is painted, so it never shows
+ * the old time for a frame.
  */
 function useNow(bump: unknown, enabled: boolean): number {
 	const [now, setNow] = useState(nowSeconds);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!enabled) return;
 		setNow(nowSeconds());
 		const timer = setInterval(() => setNow(nowSeconds()), TICK_MS);

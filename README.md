@@ -409,6 +409,7 @@ pnpm --filter @ai-usage-monitor/server start   # then open http://127.0.0.1:4747
 pnpm --filter @ai-usage-monitor/web dev        # Vite dev server on :5173, /api proxied to :4747
 pnpm --filter @ai-usage-monitor/web build:demo # static demo with fake data in apps/web/dist-demo
 pnpm --filter @ai-usage-monitor/web dev:demo   # the demo on the Vite dev server
+pnpm --filter @ai-usage-monitor/web preview:demo # serves the built demo, to check it before a deploy
 ```
 
 With `pnpm --filter @ai-usage-monitor/web dev`, `http://127.0.0.1:5173/gallery.html` shows every state at the mockup's widths, in
@@ -461,8 +462,9 @@ The same UI with made-up numbers, for the portfolio demo: a static site with no 
   (`apps/server/test/privacy.test.ts`) allows none.
 - **No way to real data in demo mode, on the dev server too** (`dev:demo`): the plugin rewrites a
   page by its content, not its address, because `/%69ndex.html` and `//index.html` reach the same
-  file; it refuses to load `src/main.tsx`; and there is no `/api` proxy. `apps/web/test/vite-config.test.ts`
-  checks all three.
+  file; it refuses to load `src/main.tsx`; and there is no `/api` proxy. The output folder is set
+  per mode in `vite.config.ts` (`dist-demo` in demo mode), so `preview:demo` serves the demo build,
+  never the local one. `apps/web/test/vite-config.test.ts` checks all of this, preview included.
 - **Typical day** (the default): `src/demo/data.ts` makes each reading from the time on a demo
   clock (`src/demo/clock.ts`) that runs 120× faster than real time and can be paused. The banner
   shows the demo time. The clock counts with `performance.now()`, which never goes back; the
@@ -478,8 +480,12 @@ The same UI with made-up numbers, for the portfolio demo: a static site with no 
   weekly limit for Claude Code, the 5-hour one for Codex), Old data, Tool not set up, Connection
   lost (the data as of the last message, then attempts that keep failing, with the live app's
   waits) and Connecting (the start-server hint after 10 s, as in the real app). They use real time.
+  At local midnight the connected ones are made again, as a new message would bring in the real
+  app, so today's tokens start again; Connection lost stays as it was.
 - **Copy:** the detail view's Source line says the numbers are made up by the demo (`sources`
-  prop of `UsageMonitor`), and the demo has no Re-read button.
+  prop of `UsageMonitor`), and the demo has no Re-read button. With `simulated`, the
+  lost-connection banner, its screen-reader announcement and the start-server hint begin with
+  "Simulated:", so each makes sense apart from the demo banner.
 - **Checks:** `apps/web/test/demo-data.test.ts` runs 11 demo days, 3 of them before the story's
   start, through the UI's own message parser (`parseUsageMessage`): a window's use never goes
   down, it is reset exactly from its reset time, the data is never old, and tokens restart at

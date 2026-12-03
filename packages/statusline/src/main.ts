@@ -1,6 +1,6 @@
 /**
  * Entry point for Claude Code's `statusLine` setting:
- * `node /path/to/ai-usage-monitor/packages/statusline/dist/main.js`
+ * `node /path/to/hourglass/packages/statusline/dist/main.js`
  */
 import { text } from "node:stream/consumers";
 import { defaultSnapshotDir } from "@ai-usage-monitor/core/node";

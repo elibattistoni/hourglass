@@ -1,8 +1,12 @@
-# ai-usage-monitor
+# Hourglass
 
 Glanceable usage monitor for Claude Code and Codex: how much of each subscription's 5-hour and weekly
 limits is left, and when they reset. Simple by design: both limits per tool at a glance, the one that
 runs out first highlighted; details one click away.
+
+> Formerly `ai-usage-monitor`. The package names (`@ai-usage-monitor/*`), the cache folder
+> (`~/.cache/ai-usage-monitor`) and the browser storage keys keep that name, so existing
+> installs keep working.
 
 **Status:** R0.1. The R0.0 feasibility spike is done; only its glance script (`spike/glance.py`) is
 left. The TypeScript monorepo is being built: `packages/core` has the usage model and the Codex and
@@ -522,7 +526,7 @@ Each command builds first. Install and uninstall then edit `~/.claude/settings.j
 ```json
 "statusLine": {
   "type": "command",
-  "command": "node /path/to/ai-usage-monitor/packages/statusline/dist/main.js"
+  "command": "node /path/to/hourglass/packages/statusline/dist/main.js"
 }
 ```
 

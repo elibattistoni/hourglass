@@ -6,7 +6,7 @@
  *   passes on the demo clock. Each 5-hour window is followed by an idle gap,
  *   so the "reset" state shows until the next (fake) reply. Codex's first
  *   window runs out, so a visitor sees Low remaining, Almost out, Limit
- *   reached and the reset within about two minutes at the default speed.
+ *   reached and the reset within about 1.5 minutes at the default speed.
  * - {@link SCENARIOS}: fixed situations for the states time alone doesn't
  *   reach (old data, a tool not set up, a lost connection, connecting).
  *
@@ -50,7 +50,6 @@ function noise(n: number, salt: number): number {
 }
 
 interface ToolScript {
-	tool: ToolId;
 	plan: string | null;
 	/** Idle time after each 5-hour window before the next one starts. */
 	idle: number;
@@ -68,7 +67,6 @@ interface ToolScript {
 
 const SCRIPTS: Record<ToolId, ToolScript> = {
 	claude: {
-		tool: "claude",
 		plan: null,
 		idle: 50 * MIN,
 		fiveHourStart: 1 * HOUR + 40 * MIN,
@@ -83,7 +81,6 @@ const SCRIPTS: Record<ToolId, ToolScript> = {
 		],
 	},
 	codex: {
-		tool: "codex",
 		plan: "plus",
 		idle: 35 * MIN,
 		fiveHourStart: 2 * HOUR + 50 * MIN,

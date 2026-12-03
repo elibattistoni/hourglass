@@ -12,8 +12,6 @@
 	font-size: 13px;
 	line-height: 18px;
 	font-variant-numeric: tabular-nums;
-}
-.demo-bar {
 	/* The controls' borders: at least 3:1 against the bar in both themes (WCAG 1.4.11), unlike the
 	   page's hairlines (--a-line). */
 	--demo-control-line: color-mix(in srgb, var(--a-muted) 75%, var(--a-surface));

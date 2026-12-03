@@ -4,7 +4,7 @@
  * Nothing connects anywhere: the connection states are acted out here.
  */
 import "./demo.css";
-import type { Connection } from "@ai-usage-monitor/ui";
+import { type Connection, clockTime } from "@ai-usage-monitor/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Dashboard, type Source } from "../App";
 import { RETRY_DELAYS_MS, SLOW_AFTER_MS } from "../stream";
@@ -26,6 +26,54 @@ export const ATTEMPT_MS = 1500;
 const LOST_AGO = 3 * 60;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+/** Monotonic ms for the demo clock (see clock.ts). */
+const monoNow = () => performance.now();
+
+/** The detail view's "Source" line: says the numbers are made up. */
+const DEMO_SOURCES = {
+	claude: (
+		<>
+			<strong>Made up by this demo</strong>, in your browser. The real app reads
+			them from Claude Code’s status line, on your computer.
+		</>
+	),
+	codex: (
+		<>
+			<strong>Made up by this demo</strong>, in your browser. The real app reads
+			them from Codex’s session logs, on your computer.
+		</>
+	),
+};
+
+/** The demo clock's time, e.g. `Thu 14:32`. */
+export function demoTime(t: number): string {
+	const day = new Date(t * 1000).toLocaleDateString("en-GB", {
+		weekday: "short",
+	});
+	return `${day} ${clockTime(t)}`;
+}
+
+/** 16 px line icons, like the app's (packages/ui ThemeSwitch.tsx). */
+function Icon({ path }: { path: string }) {
+	return (
+		<svg
+			className="icon"
+			viewBox="0 0 16 16"
+			aria-hidden="true"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="1.5"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		>
+			<path d={path} />
+		</svg>
+	);
+}
+
+const PAUSE_ICON = "M5.75 3.5v9M10.25 3.5v9";
+const PLAY_ICON = "M5 3.25v9.5L12.5 8Z";
+const CHEVRON_ICON = "M4.5 6.25 8 9.75l3.5-3.5";
 
 /**
  * "Connection lost": attempts that keep failing, with the live app's waits
@@ -78,14 +126,14 @@ interface Story {
 }
 
 const newStory = (): Story => {
-	const clock = startClock(Date.now());
+	const clock = startClock(Date.now(), monoNow());
 	return { clock, origin: clock.anchor };
 };
 
 export function DemoApp() {
 	const [id, setId] = useState<ScenarioId>("typical");
 	const [story, setStory] = useState(newStory);
-	const [realMs, setRealMs] = useState(() => Date.now());
+	const [monoMs, setMonoMs] = useState(monoNow);
 	// When a fixed scenario's data was made (real Unix seconds).
 	const [madeAt, setMadeAt] = useState(nowSeconds);
 	const typical = id === "typical";
@@ -94,15 +142,19 @@ export function DemoApp() {
 
 	useEffect(() => {
 		if (!typical || !story.clock.playing) return;
-		const timer = setInterval(() => setRealMs(Date.now()), DEMO_TICK_MS);
+		const timer = setInterval(() => setMonoMs(monoNow()), DEMO_TICK_MS);
 		return () => clearInterval(timer);
 	}, [typical, story.clock.playing]);
 
-	const demoNow = clockNow(story.clock, realMs);
+	const demoNow = clockNow(story.clock, monoMs);
+	// Connection lost: the data as it was when the last message arrived.
+	const lastMessageAt = madeAt - LOST_AGO;
 	const data = useMemo(
 		() =>
-			typical ? typicalDay(demoNow, story.origin) : scenario(id).data(madeAt),
-		[typical, demoNow, story.origin, id, madeAt],
+			typical
+				? typicalDay(demoNow, story.origin)
+				: scenario(id).data(id === "lost" ? lastMessageAt : madeAt),
+		[typical, demoNow, story.origin, id, madeAt, lastMessageAt],
 	);
 
 	let connection: Connection = LIVE;
@@ -110,66 +162,80 @@ export function DemoApp() {
 	if (id === "lost") {
 		connection = {
 			state: "disconnected",
-			lastMessageAt: madeAt - LOST_AGO,
+			lastMessageAt,
 			retryAt: retries.retryAt,
 		};
 	}
 
+	// No Re-read button: there are no local files to read again.
 	const source: Source = {
 		snapshot: data?.snapshot ?? null,
 		connection,
 		retry: retries.retryNow,
-		// The fake data made again for the current time.
-		refresh: () => {
-			setRealMs(Date.now());
-			setMadeAt(nowSeconds());
-		},
 		refreshing: false,
 		tokens: data?.tokens ?? {},
+		sources: DEMO_SOURCES,
 		...(typical ? { now: demoNow } : {}),
 	};
 
 	const choose = (next: ScenarioId) => {
 		setId(next);
 		setMadeAt(nowSeconds());
-		setRealMs(Date.now());
+		setMonoMs(monoNow());
 		retries.reset();
 		// "Typical day" starts its story again from the beginning.
 		if (next === "typical") setStory(newStory());
 	};
 	const toggle = () => {
-		const ms = Date.now();
-		setRealMs(ms);
+		const ms = monoNow();
+		setMonoMs(ms);
 		setStory((s) => ({ ...s, clock: togglePlaying(s.clock, ms) }));
 	};
 
 	return (
 		<>
 			<aside className="demo-bar" aria-label="Demo">
-				<p>
-					<strong className="demo-tag">Demo</strong> Fake data, not anyone’s
-					real usage.
-					{typical && ` Time runs ${SPEED}× faster.`}
-				</p>
-				<div className="demo-controls">
-					{typical && (
-						<button type="button" onClick={toggle}>
-							{story.clock.playing ? "Pause" : "Play"}
-						</button>
-					)}
-					<label>
-						Scenario{" "}
-						<select
-							value={id}
-							onChange={(e) => choose(e.target.value as ScenarioId)}
-						>
-							{SCENARIOS.map((s) => (
-								<option key={s.id} value={s.id}>
-									{s.label}
-								</option>
-							))}
-						</select>
-					</label>
+				<div className="demo-inner">
+					<p className="demo-note">
+						<span className="demo-tag">Demo</span>
+						<span>Fake data, not anyone’s real usage.</span>
+					</p>
+					<div className="demo-controls">
+						{typical && (
+							<div className="demo-clock">
+								<button
+									type="button"
+									className="demo-play"
+									aria-label={story.clock.playing ? "Pause" : "Play"}
+									data-label={story.clock.playing ? "Pause" : "Play"}
+									onClick={toggle}
+								>
+									<Icon path={story.clock.playing ? PAUSE_ICON : PLAY_ICON} />
+								</button>
+								<span className="demo-time">
+									<span className="demo-muted">Demo time</span>{" "}
+									<b>{demoTime(demoNow)}</b>
+								</span>
+								<span className="demo-speed">{SPEED}× speed</span>
+							</div>
+						)}
+						<label className="demo-scenario">
+							<span className="demo-muted">Scenario</span>
+							<span className="demo-select">
+								<select
+									value={id}
+									onChange={(e) => choose(e.target.value as ScenarioId)}
+								>
+									{SCENARIOS.map((s) => (
+										<option key={s.id} value={s.id}>
+											{s.label}
+										</option>
+									))}
+								</select>
+								<Icon path={CHEVRON_ICON} />
+							</span>
+						</label>
+					</div>
 				</div>
 			</aside>
 			<Dashboard source={source} titleNote="demo" />

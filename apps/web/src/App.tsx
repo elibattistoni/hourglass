@@ -9,7 +9,12 @@ import {
 	type UsageSnapshot,
 	type View,
 } from "@ai-usage-monitor/ui";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { UsageStream } from "./stream";
 import { applyTheme, browserStorage, loadTheme, saveTheme } from "./theme";
 
@@ -18,15 +23,23 @@ export const TICK_MS = 30_000;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-/** The current time in Unix seconds, updated every 30 s and on `bump`. */
-function useNow(bump: unknown): number {
+/**
+ * The current time in Unix seconds, updated every 30 s and on `bump`. Stands
+ * still while `enabled` is false (a source with its own clock), and catches
+ * up when it turns true again.
+ */
+function useNow(bump: unknown, enabled: boolean): number {
 	const [now, setNow] = useState(nowSeconds);
 	useEffect(() => {
+		if (!enabled) return;
+		setNow(nowSeconds());
 		const timer = setInterval(() => setNow(nowSeconds()), TICK_MS);
 		return () => clearInterval(timer);
-	}, []);
+	}, [enabled]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `bump` (new data) is the trigger
-	useEffect(() => setNow(nowSeconds()), [bump]);
+	useEffect(() => {
+		if (enabled) setNow(nowSeconds());
+	}, [bump]);
 	return now;
 }
 
@@ -87,7 +100,8 @@ export interface Source {
 	snapshot: UsageSnapshot | null;
 	connection: Connection;
 	retry: () => void;
-	refresh: () => void;
+	/** Fresh numbers now; the Re-read button is left out without it. */
+	refresh?: () => void;
 	refreshing: boolean;
 	tokens: Partial<Record<ToolId, readonly TokenRow[]>>;
 	/**
@@ -95,6 +109,8 @@ export interface Source {
 	 * like the demo; otherwise the real time, updated every 30 s.
 	 */
 	now?: number;
+	/** Where each tool's numbers come from, for the detail view (the demo's). */
+	sources?: Partial<Record<ToolId, ReactNode>>;
 }
 
 function useLiveSource(url: string): Source {
@@ -136,7 +152,7 @@ export function Dashboard({
 	source: Source;
 	titleNote?: string;
 }) {
-	const realNow = useNow(source.snapshot);
+	const realNow = useNow(source.snapshot, source.now === undefined);
 	const now = source.now ?? realNow;
 	const [view, open, back] = useHashView();
 	const [theme, setTheme] = useTheme();
@@ -159,8 +175,9 @@ export function Dashboard({
 			tokens={source.tokens}
 			theme={theme}
 			onThemeChange={setTheme}
-			onRefresh={source.refresh}
 			refreshing={source.refreshing}
+			{...(source.refresh === undefined ? {} : { onRefresh: source.refresh })}
+			{...(source.sources === undefined ? {} : { sources: source.sources })}
 		/>
 	);
 }

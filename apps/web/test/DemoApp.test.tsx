@@ -1,14 +1,17 @@
 import { SAMPLE_NOW } from "@ai-usage-monitor/ui/samples";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ATTEMPT_MS, DemoApp } from "../src/demo/DemoApp";
+import { ATTEMPT_MS, DemoApp, demoTime } from "../src/demo/DemoApp";
 import { SLOW_AFTER_MS } from "../src/stream";
 import { FakeSource } from "./fakes";
 
 beforeEach(() => {
 	FakeSource.created = [];
 	vi.stubGlobal("EventSource", FakeSource);
-	vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "Date"] });
+	// `performance` too: the demo clock runs on performance.now().
+	vi.useFakeTimers({
+		toFake: ["setTimeout", "setInterval", "Date", "performance"],
+	});
 	vi.setSystemTime(SAMPLE_NOW * 1000);
 	history.replaceState(null, "", "/");
 	document.title = "";
@@ -45,17 +48,38 @@ const pick = (label: string) =>
 	});
 
 describe("DemoApp", () => {
-	it("says it's a demo with fake data, and connects nowhere", () => {
+	it("says it's a demo with fake data, shows the demo time, and connects nowhere", () => {
 		render(<DemoApp />);
 		const bar = screen.getByRole("complementary", { name: "Demo" });
 		expect(bar.textContent).toContain("Fake data, not anyone’s real usage.");
-		expect(bar.textContent).toContain("Time runs 120× faster.");
+		expect(bar.textContent).toContain("120× speed");
+		// The demo clock's time: 2 demo minutes pass each real second.
+		const time = () => bar.querySelector(".demo-time b")?.textContent;
+		expect(time()).toBe(demoTime(SAMPLE_NOW));
+		advance(30_000);
+		expect(time()).toBe(demoTime(SAMPLE_NOW + 60 * 60));
 		expect(screen.getByLabelText<HTMLSelectElement>("Scenario").value).toBe(
 			"typical",
 		);
 		expect(document.title).toMatch(/ \(demo\)$/);
+		// No local files to read again.
+		expect(
+			screen.queryByRole("button", { name: "Re-read local data" }),
+		).toBeNull();
 		advance(60_000);
 		expect(FakeSource.created).toHaveLength(0);
+	});
+
+	it("doesn't go back when the system clock is set back", () => {
+		const { container } = render(<DemoApp />);
+		advance(10_000);
+		const before = codexFiveHour(container).used;
+		vi.setSystemTime(Date.now() - 60_000);
+		advance(1000);
+		const after = codexFiveHour(container).used;
+		expect(Number.parseInt(after ?? "", 10)).toBeGreaterThanOrEqual(
+			Number.parseInt(before ?? "", 10),
+		);
 	});
 
 	it("fills Codex's 5-hour limit until it runs out, then resets", () => {
@@ -85,38 +109,52 @@ describe("DemoApp", () => {
 		expect(codexFiveHour(container).used).not.toBe(paused);
 	});
 
-	it("shows tokens for several models in the detail views", () => {
+	it("shows tokens for several models, and says the numbers are made up, in the detail views", () => {
 		history.replaceState(null, "", "/#claude");
 		const { container, unmount } = render(<DemoApp />);
 		// Three models and the total.
 		expect(container.querySelectorAll(".tok tbody tr")).toHaveLength(4);
+		const source = container.querySelector(".from")?.textContent;
+		expect(source).toContain("Made up by this demo");
+		expect(source).not.toMatch(/^From/);
 		unmount();
 		history.replaceState(null, "", "/#codex");
 		const codex = render(<DemoApp />);
 		expect(codex.container.querySelectorAll(".tok tbody tr")).toHaveLength(3);
 	});
 
-	it("Old data and Tool not set up show their states, without the clock controls", () => {
+	it("each scenario applies to both tools, without the clock controls", () => {
 		const { container } = render(<DemoApp />);
+		const badges = (tool: string) =>
+			[
+				...([...container.querySelectorAll<HTMLElement>(".card")]
+					.find((el) => el.querySelector("h2")?.textContent === tool)
+					?.querySelectorAll(".badge") ?? []),
+			].map((b) => b.textContent);
+		pick("Running low");
+		expect(badges("Claude Code")).toEqual(["Low remaining"]);
+		expect(badges("Codex")).toEqual(["Almost out"]);
+		pick("Limit reached");
+		expect(badges("Claude Code")).toEqual(["Limit reached"]);
+		expect(badges("Codex")).toEqual(["Limit reached"]);
 		pick("Old data");
 		expect(container.querySelectorAll(".chip-old")).toHaveLength(2);
 		expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
 		expect(screen.getByRole("complementary").textContent).not.toContain(
-			"faster",
+			"speed",
 		);
 		pick("Tool not set up");
+		expect(container.textContent).toContain("Claude Code limits not set up");
 		expect(container.textContent).toContain("No Codex data on this computer");
-		pick("Limit reached");
-		expect(codexFiveHour(container).badge).toBe("Limit reached");
 	});
 
 	it("Connection lost keeps failing to reconnect, with a countdown", () => {
 		const { container } = render(<DemoApp />);
 		pick("Connection lost");
 		const status = () => container.querySelector(".conn")?.textContent;
-		expect(container.querySelector(".banner")?.textContent).toContain(
-			"Lost connection",
-		);
+		const banner = () => container.querySelector(".banner")?.textContent;
+		expect(banner()).toContain("Lost connection");
+		const lastUpdate = banner();
 		expect(status()).toBe("Reconnecting… · Retry now");
 		advance(ATTEMPT_MS);
 		expect(status()).toBe("Reconnecting in 1 s · Retry now");
@@ -126,6 +164,9 @@ describe("DemoApp", () => {
 		expect(status()).toBe("Reconnecting in 2 s · Retry now");
 		fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
 		expect(status()).toBe("Reconnecting… · Retry now");
+		// Failing attempts don't move the last update.
+		advance(60_000);
+		expect(banner()).toBe(lastUpdate);
 		pick("Typical day");
 		expect(status()).toBe("Connected");
 	});

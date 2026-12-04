@@ -562,6 +562,14 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
 - **Colours:** brand amber `#F5A524` on `#0B0907` (alternate sections `#0F0C09`); teal `#5AA6C8`
   for data and proof (test files, local URLs); amber and red only as the dashboard's levels, always
   with their word. Text contrast is at least 4.5:1 (lowest: the terminal's `$` prompt, 4.99:1).
+- **The hero hourglass** is an inline SVG animated with CSS only, so the page still has no
+  JavaScript. A 12 s loop: the sand runs from the top bulb to the bottom while three frame posts
+  orbit the glass (a faked 3D turn: each post has a far copy behind the glass and a near one in
+  front), then the hourglass flips. The drawing is symmetric under a 180° turn, so the flip ends
+  exactly on the loop's first frame; keep it symmetric when changing the shapes. Only `transform`
+  and `opacity` animate. The animations live inside `@media (prefers-reduced-motion:
+  no-preference)`; with reduced motion the base rules show a still image, sand half run. The post
+  orbit keyframes are generated values (x and size from the angle): change them together.
 - **The dashboard copy** is static HTML in the dashboard's brand-layer look (logo, warm dark
   theme), with sample data. It doesn't follow changes to `packages/ui`: update it by hand when the
   dashboard's look changes.

@@ -446,8 +446,10 @@ How it works:
   counts yet".
 - **Theme:** `System | Light | Dark` (monitor, sun and moon icons) in the glance header.
   `apps/web/src/theme.ts` saves the choice
-  in `localStorage` (`ai-usage-monitor:theme`; nothing saved for the page's default theme: System in
-  the app, Dark in the demo, so the demo saves System) and sets `data-theme` on
+  in `localStorage`, nothing saved for the page's default theme: the app under
+  `ai-usage-monitor:theme` (default System), the demo under `ai-usage-monitor:demo-theme` (default
+  Dark, so it saves System). Separate keys, because `dev` and `dev:demo` share a port (5173) and
+  could otherwise erase each other's choice. It sets `data-theme` on
   `<html>`, before the first render so the page doesn't flash the other theme. `UsageMonitor` shows
   the switch only when given `onThemeChange`, so the popover can leave it out.
 - **CSP:** the server allows only its own files. The build has no inline script or style; React sets

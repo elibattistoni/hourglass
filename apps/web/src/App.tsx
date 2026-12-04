@@ -17,7 +17,14 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { UsageStream } from "./stream";
-import { applyTheme, browserStorage, loadTheme, saveTheme } from "./theme";
+import {
+	APP_THEME,
+	applyTheme,
+	browserStorage,
+	loadTheme,
+	saveTheme,
+	type ThemeSetup,
+} from "./theme";
 
 /** Relative times update this often (docs/ui-design.md, "Numbers and times"). */
 export const TICK_MS = 30_000;
@@ -134,16 +141,14 @@ function useLiveSource(url: string): Source {
 
 /** The theme switch's choice: applied to the page and remembered. */
 function useTheme(
-	fallback: ThemePreference,
+	setup: ThemeSetup,
 ): [ThemePreference, (theme: ThemePreference) => void] {
-	const [theme, setTheme] = useState(() =>
-		loadTheme(browserStorage(), fallback),
-	);
+	const [theme, setTheme] = useState(() => loadTheme(browserStorage(), setup));
 	useEffect(() => {
 		applyTheme(document.documentElement, theme);
 	}, [theme]);
 	const change = (next: ThemePreference) => {
-		saveTheme(browserStorage(), next, fallback);
+		saveTheme(browserStorage(), next, setup);
 		setTheme(next);
 	};
 	return [theme, change];
@@ -151,22 +156,22 @@ function useTheme(
 
 /**
  * The whole page for one source of data. `titleNote` is added to the tab
- * title in brackets, e.g. `(demo)`. `defaultTheme` is the theme when none is
- * saved (the same as given to `mount`).
+ * title in brackets, e.g. `(demo)`. `themeSetup` says where the theme is saved
+ * and the theme when none is (the same as given to `mount`).
  */
 export function Dashboard({
 	source,
 	titleNote,
-	defaultTheme = "system",
+	themeSetup = APP_THEME,
 }: {
 	source: Source;
 	titleNote?: string;
-	defaultTheme?: ThemePreference;
+	themeSetup?: ThemeSetup;
 }) {
 	const realNow = useNow(source.snapshot, source.now === undefined);
 	const now = source.now ?? realNow;
 	const [view, open, back] = useHashView();
-	const [theme, setTheme] = useTheme(defaultTheme);
+	const [theme, setTheme] = useTheme(themeSetup);
 	const limits = tabTitle(
 		source.snapshot === null ? null : toolsAt(source.snapshot, now),
 	);

@@ -68,7 +68,9 @@ describe("DemoApp theme", () => {
 		const { unmount } = render(<DemoApp />);
 		fireEvent.click(screen.getByRole("button", { name: "System" }));
 		expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
-		expect(localStorage.getItem("ai-usage-monitor:theme")).toBe("system");
+		expect(localStorage.getItem("ai-usage-monitor:demo-theme")).toBe("system");
+		// Not the local app's key.
+		expect(localStorage.getItem("ai-usage-monitor:theme")).toBeNull();
 		unmount();
 
 		render(<DemoApp />);

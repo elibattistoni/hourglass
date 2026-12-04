@@ -1,23 +1,25 @@
 import "@ai-usage-monitor/ui/styles.css";
-import type { ThemePreference } from "@ai-usage-monitor/ui";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { applyTheme, browserStorage, loadTheme } from "./theme";
+import {
+	APP_THEME,
+	applyTheme,
+	browserStorage,
+	loadTheme,
+	type ThemeSetup,
+} from "./theme";
 
 /**
  * Renders the page's app into `#root`, in the saved theme or the page's
- * default (`defaultTheme`, which the app must be given too).
+ * default (`themeSetup`, which the app must be given too).
  */
 export function mount(
 	app: ReactNode,
-	defaultTheme: ThemePreference = "system",
+	themeSetup: ThemeSetup = APP_THEME,
 ): void {
 	// The theme before the first render, so the page doesn't flash another
 	// theme first.
-	applyTheme(
-		document.documentElement,
-		loadTheme(browserStorage(), defaultTheme),
-	);
+	applyTheme(document.documentElement, loadTheme(browserStorage(), themeSetup));
 	const root = document.getElementById("root");
 	if (root === null) throw new Error("index.html has no #root element");
 	createRoot(root).render(<StrictMode>{app}</StrictMode>);

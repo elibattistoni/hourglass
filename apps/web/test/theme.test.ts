@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applyTheme, loadTheme, saveTheme, THEME_KEY } from "../src/theme";
+import {
+	APP_THEME,
+	applyTheme,
+	DEMO_THEME,
+	loadTheme,
+	saveTheme,
+	THEME_KEY,
+} from "../src/theme";
 
 function memory(initial: Record<string, string> = {}) {
 	const data = new Map(Object.entries(initial));
@@ -36,12 +43,18 @@ describe("loadTheme", () => {
 		expect(loadTheme(blocked)).toBe("system");
 	});
 
-	it("falls back to the page's default instead, when it has one (the demo: dark)", () => {
-		expect(loadTheme(memory(), "dark")).toBe("dark");
-		expect(loadTheme(memory({ [THEME_KEY]: "purple" }), "dark")).toBe("dark");
-		expect(loadTheme(blocked, "dark")).toBe("dark");
-		expect(loadTheme(memory({ [THEME_KEY]: "system" }), "dark")).toBe("system");
-		expect(loadTheme(memory({ [THEME_KEY]: "light" }), "dark")).toBe("light");
+	it("reads the demo's own key and falls back to dark there", () => {
+		const key = DEMO_THEME.key;
+		expect(loadTheme(memory(), DEMO_THEME)).toBe("dark");
+		expect(loadTheme(memory({ [key]: "purple" }), DEMO_THEME)).toBe("dark");
+		expect(loadTheme(blocked, DEMO_THEME)).toBe("dark");
+		expect(loadTheme(memory({ [key]: "system" }), DEMO_THEME)).toBe("system");
+		expect(loadTheme(memory({ [key]: "light" }), DEMO_THEME)).toBe("light");
+		// The app's saved choice doesn't leak into the demo, nor the other way.
+		expect(loadTheme(memory({ [THEME_KEY]: "light" }), DEMO_THEME)).toBe(
+			"dark",
+		);
+		expect(loadTheme(memory({ [key]: "light" }), APP_THEME)).toBe("system");
 	});
 });
 
@@ -54,12 +67,21 @@ describe("saveTheme", () => {
 		expect(s.data.has(THEME_KEY)).toBe(false);
 	});
 
-	it("with a dark default, saves system and forgets the choice for dark", () => {
+	it("in the demo, saves system and forgets the choice for dark, under its own key", () => {
 		const s = memory();
-		saveTheme(s, "system", "dark");
-		expect(s.data.get(THEME_KEY)).toBe("system");
-		saveTheme(s, "dark", "dark");
-		expect(s.data.has(THEME_KEY)).toBe(false);
+		saveTheme(s, "system", DEMO_THEME);
+		expect(s.data.get(DEMO_THEME.key)).toBe("system");
+		saveTheme(s, "dark", DEMO_THEME);
+		expect(s.data.has(DEMO_THEME.key)).toBe(false);
+	});
+
+	it("keeps the app's choice when the demo is used on the same origin", () => {
+		// `dev` and `dev:demo` both default to port 5173.
+		const s = memory({ [THEME_KEY]: "dark" });
+		saveTheme(s, "dark", DEMO_THEME);
+		saveTheme(s, "light", DEMO_THEME);
+		expect(s.data.get(THEME_KEY)).toBe("dark");
+		expect(loadTheme(s)).toBe("dark");
 	});
 
 	it("doesn't throw when storage is blocked", () => {

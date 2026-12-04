@@ -674,3 +674,11 @@ Codex   [plus] 5h 94% left, resets Mon 22:25 | week 90% left, resets Sat 21:12  
 ```
 
 A window whose reset time has passed is shown as reset (100% left), since no newer data can exist yet.
+
+## Licence
+
+Hourglass is released under the [MIT licence](LICENSE).
+
+Third-party files keep their own licences: the fonts in `apps/site/public/fonts` and
+`packages/ui/src/fonts` (Inter Tight, Instrument Serif, JetBrains Mono) are under the SIL Open Font
+License 1.1, whose text sits next to each font (`*-OFL.txt`).

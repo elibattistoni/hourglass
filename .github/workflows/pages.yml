@@ -47,8 +47,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      # Only the tests for what gets published: core, the UI and the web app
+      # (demo included). The local server's and status line's tests belong to
+      # CI on pull requests, on Linux and macOS.
       - name: Run tests
-        run: pnpm test
+        run: pnpm test:pages
 
       # Builds both apps, puts them in dist-pages and checks it: no local-app
       # code, every demo path under /demo/, the demo's own policy.

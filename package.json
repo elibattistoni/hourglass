@@ -16,6 +16,7 @@
 		"build:pages": "pnpm --filter @ai-usage-monitor/site build && pnpm --filter @ai-usage-monitor/web build:demo && node scripts/pages.mjs",
 		"typecheck": "pnpm -r run typecheck",
 		"test": "vitest run",
+		"test:pages": "vitest run packages/core packages/ui apps/web",
 		"lint": "biome check .",
 		"format": "biome format --write ."
 	},

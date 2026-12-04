@@ -8,6 +8,7 @@ import { type Connection, clockTime } from "@ai-usage-monitor/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Dashboard, type Source } from "../App";
 import { RETRY_DELAYS_MS, SLOW_AFTER_MS } from "../stream";
+import { DEMO_THEME } from "../theme";
 import {
 	clockNow,
 	DEMO_TICK_MS,
@@ -272,7 +273,7 @@ export function DemoApp() {
 					</div>
 				</div>
 			</aside>
-			<Dashboard source={source} titleNote="demo" />
+			<Dashboard source={source} titleNote="demo" themeSetup={DEMO_THEME} />
 		</>
 	);
 }

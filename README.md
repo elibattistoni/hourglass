@@ -446,11 +446,20 @@ How it works:
   counts yet".
 - **Theme:** `System | Light | Dark` (monitor, sun and moon icons) in the glance header.
   `apps/web/src/theme.ts` saves the choice
-  in `localStorage` (`ai-usage-monitor:theme`; nothing saved for System) and sets `data-theme` on
+  in `localStorage`, nothing saved for the page's default theme: the app under
+  `ai-usage-monitor:theme` (default System), the demo under `ai-usage-monitor:demo-theme` (default
+  Dark, so it saves System). Separate keys, because `dev` and `dev:demo` share a port (5173) and
+  could otherwise erase each other's choice. It sets `data-theme` on
   `<html>`, before the first render so the page doesn't flash the other theme. `UsageMonitor` shows
   the switch only when given `onThemeChange`, so the popover can leave it out.
 - **CSP:** the server allows only its own files. The build has no inline script or style; React sets
   the bar widths through the DOM (`element.style`), which the CSP allows.
+- **Brand and font:** the glance header shows the hourglass mark and `Hourglass` (`Brand.tsx`), in
+  the warm dark theme of the product page. Inter Tight, for the brand name and the two titles only,
+  is a file in `packages/ui/src/fonts` (the product page's Fontsource copy, with its OFL licence);
+  Vite bundles it into the app's `/assets/`, which the CSP allows. The OFL asks that its text travel
+  with the font, so a small plugin in `apps/web/vite.config.ts` (`fontLicence`) copies it to
+  `assets/inter-tight-OFL.txt` in every build, local and demo, wherever it is hosted.
 - **Tests:** `packages/ui/test` covers every state in `docs/ui-design.md`; `apps/web/test` the
   reconnect rules (fake `EventSource` and timers), the app wiring and the demo.
 

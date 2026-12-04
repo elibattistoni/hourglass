@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
+import { DEMO_THEME } from "./src/theme";
 
 // Core's source, so the app builds and runs without building core first.
 const coreSource = fileURLToPath(
@@ -20,14 +22,26 @@ export const LIVE_ENTRY_FILE = fileURLToPath(
  * not its address: `/%69ndex.html` or `//index.html` reach the same file. The
  * local app's entry can't load at all in demo mode, and there is no `/api`
  * proxy (below), so no way leads to real usage.
+ *
+ * The dashboard page also gets the demo's default theme on `<html>`, so the
+ * first paint, before the script runs, is already dark rather than the
+ * system's theme. The script then applies a saved choice, if any.
  */
 export const demoEntry: Plugin = {
 	name: "demo-entry",
 	transformIndexHtml: {
 		// Before Vite turns the entry into the built file's name.
 		order: "pre",
-		handler: (html) =>
-			html.replaceAll(`src="${LIVE_ENTRY}"`, `src="${DEMO_ENTRY}"`),
+		handler: (html) => {
+			if (!html.includes(`src="${LIVE_ENTRY}"`)) return html;
+			const page = html.replaceAll(
+				`src="${LIVE_ENTRY}"`,
+				`src="${DEMO_ENTRY}"`,
+			);
+			return DEMO_THEME.fallback === "system"
+				? page
+				: page.replace(/<html\b/, `<html data-theme="${DEMO_THEME.fallback}"`);
+		},
 	},
 	load(id) {
 		if (id.split("?")[0] === LIVE_ENTRY_FILE) {
@@ -37,8 +51,30 @@ export const demoEntry: Plugin = {
 	},
 };
 
+/** Inter Tight's licence, next to the font in packages/ui. */
+export const FONT_LICENCE_FILE = fileURLToPath(
+	new URL("../../packages/ui/src/fonts/inter-tight-OFL.txt", import.meta.url),
+);
+
+/**
+ * The font's licence (SIL OFL) asks that its text travel with the font, so
+ * every build, local and demo, carries it next to the font in `assets/`,
+ * wherever it is hosted.
+ */
+export const fontLicence: Plugin = {
+	name: "font-licence",
+	apply: "build",
+	async generateBundle() {
+		this.emitFile({
+			type: "asset",
+			fileName: "assets/inter-tight-OFL.txt",
+			source: await readFile(FONT_LICENCE_FILE, "utf8"),
+		});
+	},
+};
+
 export default defineConfig(({ mode }) => ({
-	plugins: mode === "demo" ? [demoEntry] : [],
+	plugins: mode === "demo" ? [demoEntry, fontLicence] : [fontLicence],
 	resolve: {
 		alias: [{ find: /^@ai-usage-monitor\/core$/, replacement: coreSource }],
 	},

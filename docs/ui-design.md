@@ -30,7 +30,9 @@ model, or `null` when the logs couldn't be read; then the detail view says so.
 ## Glance view (dashboard)
 
 A centred, top-aligned column of about 1000 px with 32 px gutters (16 px on small screens). The
-header says **`Usage limits`** (26 px); on the right the connection state (`Connected`,
+header says **`Usage limits`** (26 px), with the brand line above it: the hourglass mark (16 px, in
+the text colour, not amber, so colour keeps meaning a level) and `Hourglass` (14 px, muted). On the
+right the connection state (`Connected`,
 `Connecting…`, `Reconnecting in 8 s · Retry now`), the **re-read** button (circular arrow) and the
 theme switch (monitor, sun, moon; see "Light and dark"). They wrap below the title when there is no
 room. Below, one card per tool, always **Claude Code** then **Codex**, side by side from 880 px and
@@ -173,37 +175,62 @@ Window level (`windows[kind].state`):
 
 ## Light and dark
 
-The page follows the system setting (`prefers-color-scheme`) by default. A `System | Light | Dark`
+The dashboard follows the system setting (`prefers-color-scheme`) by default; the demo opens in
+dark, continuing the dark product page that links to it. A `System | Light | Dark`
 switch in the glance header (three 16 px icons: monitor, sun, moon, each named for screen readers and
 with a visible label on hover and keyboard focus; the pressed one inverted) forces one theme; the
 choice is
-remembered in the browser and `System` goes back to following the system. It is only in the glance
+remembered in the browser (the demo under its own key, `System` included) and `System` goes back
+to following the system. The demo's HTML already carries `data-theme="dark"`, so its first paint,
+before the script runs, is dark. It is only in the glance
 view, and not in the popover, which follows its host. Added after the design review, on Elisa's
 request. Colours are tokens with a light and a dark value (the mockup's `.app` block is the
 reference):
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| page / card | `#f6f7f9` / `#ffffff` | `#0f1216` / `#171b21` | backgrounds |
-| text / muted | `#151a21` / `#5a6371` | `#e8ebf0` / `#9ba4b1` | main and secondary text |
-| faint | `#697482` | `#929caa` | outline of a bar without data; not for text (4.43:1 on the light page) |
-| track | `#e7eaef` | `#262c35` | empty part of bars |
+| page / card | `#f6f3ee` / `#fffdfa` | `#0d0a08` / `#17120e` | backgrounds |
+| text / muted | `#1a1612` / `#5e564c` | `#f4ede4` / `#b0a699` | main and secondary text |
+| faint | `#776c60` | `#9a8f82` | outline of a bar without data; not for text (4.63:1 on the light page) |
+| track | `#ebe5dc` | `#2a221b` | empty part of bars |
+| line | `#e6e0d7` | `#2a221b` | card edges and dividers |
+| chip / skeleton | `#f1ece4` / `#ece6dd` | `#241c16` / `#221b15` | code and chip backgrounds, loading placeholders |
 | fill | `#2f6f8f` | `#5aa6c8` | bar fill of every healthy limit, links |
 | low (fill / text) | `#a96900` / `#8a5300` | `#e8a93a` / `#f0b54d` | amber level |
 | critical (fill / text) | `#c93a30` / `#a8261d` | `#ff6f61` / `#ff8a7e` | red level |
 
-Contrast targets (WCAG AA): 4.5:1 for text, 3:1 for bars and pills against what's behind them, in
-both themes. Checked after the senior design review on cards and on the page colour (disconnected
-cards): the level words on their tinted pills 4.97–8.06:1, `% left` and reset times 5.67–7.46:1,
-level numbers 5.90–10.21:1, the bar fill 4.59–5.17:1 against the track. The light amber was
-darkened to `#a96900` in the first design review (3.70:1 against the track).
+Both themes use the Hourglass brand's warm neutrals (since the brand layer, 4 Dec 2026): a warm
+near-black in dark, a paper white in light. Before, both were blue-grey (dark page `#0f1216`, card
+`#171b21`; light page `#f6f7f9`, card `#ffffff`). No gold in the neutrals: amber means a level.
+Teal, amber and red didn't change.
 
-Type scale: page and detail titles 26 px / 700 (22 px on small screens), tool names 19 px / 700,
+Contrast targets (WCAG AA), in both themes: 4.5:1 for text; 3:1 for the bar fill against its track,
+the faint outline of a bar without data, and focus rings. Checked on cards and on the page colour
+(disconnected cards), last with the warm neutrals:
+
+- Text: the level words on their tinted pills 4.85–8.65:1, `% left` and reset times 6.52–8.23:1,
+  level numbers 5.72–10.73:1. The tightest is the amber `Low remaining` pill on the light page
+  (4.85:1, was 4.97:1).
+- Graphics: the bar fill 4.42–5.75:1 against the track, the faint outline 4.63–6.23:1. The light
+  amber was darkened to `#a96900` in the first design review; against the warm track it is 3.56:1
+  (was 3.70:1).
+- The pills' tinted backgrounds are decoration, not a target: 1.18–1.28:1 against the card or page.
+  The word in the pill carries the level, and its text meets 4.5:1.
+
+The lowest values are all in the light theme. With the warm dark theme every dark value went up
+except the faint outline (cards 6.22 → 5.87:1, page 6.76 → 6.23:1), still about twice the target.
+
+Type scale: page and detail titles 26 px / 600 Inter Tight, −0.02em (22 px on small screens), the
+brand name 14 px / 600 Inter Tight, tool names 19 px / 700,
 percentages 30 px / 700 (28 px on small screens), limit labels 15 px / 600, `% left`, reset and
 capture times 13 px, hints and detail facts 14 px, level words and status chips 12 px / 650,
 section labels 12 px / 600 uppercase, plan chip 12 px / 400. Nothing
-below 12 px. Fonts are the system font (`system-ui`), with tabular figures for numbers: no web fonts
-to download, and nothing outside the app's own files, as the server's CSP requires.
+below 12 px. Everything else is the system font (`system-ui`), with tabular figures for numbers.
+Inter Tight is the one web font, for the brand line and the two titles: self-hosted in
+`packages/ui/src/fonts` (latin, variable, 45 kB woff2, from the same Fontsource copy as the product
+page, OFL licence next to it), bundled by Vite into the app's own `/assets/`, so nothing outside
+the app's own files loads, as the server's CSP requires. Until it loads the titles show in
+`system-ui` (`font-display: swap`).
 
 ## Accessibility
 
@@ -246,3 +273,10 @@ to download, and nothing outside the app's own files, as the server's CSP requir
   between cards, 22–24 px card padding, about 1000 px wide). Two choices kept with the review's
   allowance: icons for the theme switch, with visible labels on hover and focus; the re-read
   button, named for what it does.
+- **Brand layer (D2, 4 Dec 2026; Notion task "Bring the Hourglass brand to the dashboard (logo,
+  warm dark theme)"):** decided with Elisa from the D2 prototype, so the dashboard matches the
+  product page. The hourglass mark and `Hourglass` above the title; Inter Tight 600 for the brand
+  name and both titles (the detail title too, so the two page titles stay one style); warm
+  neutrals in both themes (the light theme too, after Elisa saw the gallery: its cool greys felt
+  like another product next to the warm dark); the demo opens in dark. Unchanged: the teal, amber
+  and red, and their thresholds.

@@ -17,7 +17,14 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { UsageStream } from "./stream";
-import { applyTheme, browserStorage, loadTheme, saveTheme } from "./theme";
+import {
+	APP_THEME,
+	applyTheme,
+	browserStorage,
+	loadTheme,
+	saveTheme,
+	type ThemeSetup,
+} from "./theme";
 
 /** Relative times update this often (docs/ui-design.md, "Numbers and times"). */
 export const TICK_MS = 30_000;
@@ -133,13 +140,15 @@ function useLiveSource(url: string): Source {
 }
 
 /** The theme switch's choice: applied to the page and remembered. */
-function useTheme(): [ThemePreference, (theme: ThemePreference) => void] {
-	const [theme, setTheme] = useState(() => loadTheme(browserStorage()));
+function useTheme(
+	setup: ThemeSetup,
+): [ThemePreference, (theme: ThemePreference) => void] {
+	const [theme, setTheme] = useState(() => loadTheme(browserStorage(), setup));
 	useEffect(() => {
 		applyTheme(document.documentElement, theme);
 	}, [theme]);
 	const change = (next: ThemePreference) => {
-		saveTheme(browserStorage(), next);
+		saveTheme(browserStorage(), next, setup);
 		setTheme(next);
 	};
 	return [theme, change];
@@ -147,19 +156,22 @@ function useTheme(): [ThemePreference, (theme: ThemePreference) => void] {
 
 /**
  * The whole page for one source of data. `titleNote` is added to the tab
- * title in brackets, e.g. `(demo)`.
+ * title in brackets, e.g. `(demo)`. `themeSetup` says where the theme is saved
+ * and the theme when none is (the same as given to `mount`).
  */
 export function Dashboard({
 	source,
 	titleNote,
+	themeSetup = APP_THEME,
 }: {
 	source: Source;
 	titleNote?: string;
+	themeSetup?: ThemeSetup;
 }) {
 	const realNow = useNow(source.snapshot, source.now === undefined);
 	const now = source.now ?? realNow;
 	const [view, open, back] = useHashView();
-	const [theme, setTheme] = useTheme();
+	const [theme, setTheme] = useTheme(themeSetup);
 	const limits = tabTitle(
 		source.snapshot === null ? null : toolsAt(source.snapshot, now),
 	);

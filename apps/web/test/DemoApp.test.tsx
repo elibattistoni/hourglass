@@ -47,6 +47,42 @@ const pick = (label: string) =>
 		},
 	});
 
+describe("DemoApp theme", () => {
+	beforeEach(() => {
+		localStorage.clear();
+		delete document.documentElement.dataset.theme;
+	});
+
+	it("opens in dark when nothing is saved, with the System / Light / Dark switch", () => {
+		render(<DemoApp />);
+		expect(document.documentElement.dataset.theme).toBe("dark");
+		for (const name of ["System", "Light", "Dark"]) {
+			expect(screen.getByRole("button", { name })).toBeTruthy();
+		}
+		expect(
+			screen.getByRole("button", { name: "Dark" }).getAttribute("aria-pressed"),
+		).toBe("true");
+	});
+
+	it("remembers System, so a reload doesn't go back to dark", () => {
+		const { unmount } = render(<DemoApp />);
+		fireEvent.click(screen.getByRole("button", { name: "System" }));
+		expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+		expect(localStorage.getItem("ai-usage-monitor:demo-theme")).toBe("system");
+		// Not the local app's key.
+		expect(localStorage.getItem("ai-usage-monitor:theme")).toBeNull();
+		unmount();
+
+		render(<DemoApp />);
+		expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+		expect(
+			screen
+				.getByRole("button", { name: "System" })
+				.getAttribute("aria-pressed"),
+		).toBe("true");
+	});
+});
+
 describe("DemoApp", () => {
 	it("says it's a demo with fake data, shows the demo time, and connects nowhere", () => {
 		render(<DemoApp />);

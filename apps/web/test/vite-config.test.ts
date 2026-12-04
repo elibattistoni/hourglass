@@ -1,9 +1,15 @@
 // @vitest-environment node
 // The config reads files by path, which needs Node, not jsdom.
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { type ConfigEnv, resolveConfig, type UserConfig } from "vite";
 import { describe, expect, it } from "vitest";
-import config, { demoEntry, LIVE_ENTRY_FILE } from "../vite.config";
+import config, {
+	demoEntry,
+	FONT_LICENCE_FILE,
+	fontLicence,
+	LIVE_ENTRY_FILE,
+} from "../vite.config";
 
 const configFor = (mode: string) =>
 	(config as (env: ConfigEnv) => UserConfig)({ mode, command: "serve" });
@@ -48,8 +54,26 @@ describe("vite config", () => {
 	it("proxies /api to the local server, except in demo mode", () => {
 		expect(configFor("development").server?.proxy).toHaveProperty("/api");
 		expect(configFor("demo").server?.proxy).toBeUndefined();
-		expect(configFor("demo").plugins).toEqual([demoEntry]);
-		expect(configFor("development").plugins).toEqual([]);
+		expect(configFor("demo").plugins).toEqual([demoEntry, fontLicence]);
+		expect(configFor("development").plugins).toEqual([fontLicence]);
+	});
+
+	it("puts the font's licence next to the font in every build", async () => {
+		const emitted: unknown[] = [];
+		await (fontLicence.generateBundle as (this: unknown) => Promise<void>).call(
+			{ emitFile: (file: unknown) => emitted.push(file) },
+		);
+		expect(fontLicence.apply).toBe("build");
+		expect(emitted).toEqual([
+			{
+				type: "asset",
+				fileName: "assets/inter-tight-OFL.txt",
+				source: await readFile(FONT_LICENCE_FILE, "utf8"),
+			},
+		]);
+		expect(String((emitted[0] as { source: string }).source)).toMatch(
+			/SIL Open Font License/,
+		);
 	});
 
 	it("starts the demo's entry whatever address reached the page", () => {
@@ -59,6 +83,16 @@ describe("vite config", () => {
 			);
 		}
 		const gallery = '<script type="module" src="/src/gallery.tsx"></script>';
+		expect(rewrite(gallery, "/gallery.html")).toBe(gallery);
+	});
+
+	it("paints the demo dark from the start, before its script runs", () => {
+		const page = `<!doctype html>\n<html lang="en">\n<head>${INDEX}</head></html>`;
+		const demo = rewrite(page, "/");
+		expect(demo).toContain('<html data-theme="dark" lang="en">');
+		expect(demo).toContain('src="/src/demo/main.tsx"');
+		// Only the dashboard page: the gallery sets a theme per frame.
+		const gallery = `<html lang="en"><script type="module" src="/src/gallery.tsx"></script></html>`;
 		expect(rewrite(gallery, "/gallery.html")).toBe(gallery);
 	});
 

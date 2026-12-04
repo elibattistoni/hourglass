@@ -13,6 +13,7 @@
 		"statusline:uninstall": "pnpm build && node packages/statusline/dist/setup-main.js uninstall",
 		"statusline:status": "pnpm build && node packages/statusline/dist/setup-main.js status",
 		"build": "pnpm -r run build",
+		"build:pages": "pnpm --filter @ai-usage-monitor/site build && pnpm --filter @ai-usage-monitor/web build:demo && node scripts/pages.mjs",
 		"typecheck": "pnpm -r run typecheck",
 		"test": "vitest run",
 		"lint": "biome check .",

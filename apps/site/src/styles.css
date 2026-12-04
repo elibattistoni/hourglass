@@ -351,6 +351,14 @@ h1 {
 	letter-spacing: -0.035em;
 }
 
+/* The serif half of the title reads as its subtitle: one line, smaller */
+h1 .serif {
+	display: block;
+	margin-top: 0.15em;
+	font-size: 0.68em;
+	line-height: 1.05;
+}
+
 .hero .lead {
 	max-width: 520px;
 	font-size: 19px;
@@ -1455,6 +1463,11 @@ h1 {
 		padding-top: 32px;
 		padding-bottom: 72px;
 		gap: 24px;
+	}
+
+	/* The title is at its 48px minimum here: keep the subtitle well above the 19px lead */
+	h1 .serif {
+		font-size: 0.76em;
 	}
 
 	.hero-art {

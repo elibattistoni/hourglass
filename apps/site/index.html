@@ -140,7 +140,7 @@
 											<div class="track"><div class="fill level-out w-91"></div></div>
 											<div class="limit-foot"><span>9% left</span><span>Resets Wed 16:00</span></div>
 										</div>
-										<div class="card-link"><a href="/demo/" aria-label="Claude Code details, in the live demo">Details ›</a></div>
+										<div class="card-link"><a href="/demo/#claude" aria-label="Claude Code details, in the live demo">Details ›</a></div>
 									</div>
 
 									<div class="dash-card">
@@ -165,7 +165,7 @@
 											<div class="track"><div class="fill level-ok w-33"></div></div>
 											<div class="limit-foot"><span>67% left</span><span>Resets Mon 06:20</span></div>
 										</div>
-										<div class="card-link"><a href="/demo/" aria-label="Codex details, in the live demo">Details ›</a></div>
+										<div class="card-link"><a href="/demo/#codex" aria-label="Codex details, in the live demo">Details ›</a></div>
 									</div>
 								</div>
 							</div>
@@ -193,22 +193,22 @@
 					<ul class="claims">
 						<li>
 							<h3>No network calls</h3>
-							<p>The only connections stay on 127.0.0.1. A test records every outgoing connection the server tries.</p>
+							<p>The only connections stay on 127.0.0.1. A test records every outgoing TCP connection the server tries while it runs.</p>
 							<code>apps/server/test/privacy.test.ts</code>
 						</li>
 						<li>
 							<h3>No conversation content</h3>
 							<p>Usage metadata only. A marker hidden in prompts, answers and tool output must never show up in anything it outputs.</p>
-							<code>packages/statusline/test/privacy.test.ts</code>
+							<code>apps/server/test/privacy.test.ts</code>
 						</li>
 						<li>
 							<h3>No passwords, tokens or cookies</h3>
-							<p>No logins read, no undocumented web endpoints called. Only files your tools already write.</p>
+							<p>The monitor reads no logins and calls no undocumented web endpoints, only files your tools already write. The exception is the status-line setup, below.</p>
 							<code>README · Privacy by design</code>
 						</li>
 						<li>
 							<h3>Private files</h3>
-							<p>The one file it saves is readable only by you: folder 0700, file 0600, written atomically.</p>
+							<p>The file the monitor saves holds only Claude Code's percentages, reset times and when they were read. Readable only by you: folder 0700, file 0600, written atomically.</p>
 							<code>packages/statusline/test/statusline.test.ts</code>
 						</li>
 						<li>
@@ -231,19 +231,19 @@
 					<div class="section-head">
 						<p class="eyebrow">How it works</p>
 						<h2 id="how-title">Two tools, both limits, one glance.</h2>
-						<p class="lead">Hourglass reads what Claude Code and Codex already write on your computer. The limit that runs out first is highlighted; details are one click away.</p>
+						<p class="lead">Hourglass reads what Claude Code and Codex already write on your computer. Each limit turns amber from 75% used and red from 90%, always with its word; details are one click away.</p>
 					</div>
 					<ol class="steps">
 						<li>
 							<span class="step-number" aria-hidden="true">01</span>
 							<h3>Claude Code status line</h3>
-							<p>Claude Code sends its quota to the status line after each reply. Hourglass shows it there and saves only the percentages and reset times.</p>
+							<p>Claude Code sends its quota to the status line after each reply. Hourglass shows it there and saves only the percentages, reset times and when they were read.</p>
 							<code class="snippet">Opus · high · 5h 24% used · 7d 41% used</code>
 						</li>
 						<li>
 							<span class="step-number" aria-hidden="true">02</span>
 							<h3>Codex session logs</h3>
-							<p>Codex records its rate limits in its own session logs. Hourglass reads only the new lines, and only the usage numbers in them.</p>
+							<p>Codex records its rate limits in its own session logs. After the first read, Hourglass reads only new lines, and keeps only the usage numbers and the plan name.</p>
 							<code class="snippet">~/.codex/sessions/**/*.jsonl</code>
 						</li>
 						<li>
@@ -262,7 +262,7 @@
 					<div class="menubar-copy">
 						<p class="pill">Coming soon · R0.2</p>
 						<h2 id="menubar-title">In your menu bar, always in sight.</h2>
-						<p class="lead">A small native app, built with Tauri, that keeps the limit closest to running out one glance away. Same data, same privacy.</p>
+						<p class="lead">A small native app, built with Tauri, that keeps the limit with the least left one glance away. Same data, same privacy.</p>
 					</div>
 					<div class="menubar-art" role="img" aria-label="Preview: the menu bar shows Codex's 5-hour limit, low remaining at 82% used; its panel lists Codex and Claude Code">
 						<div class="menubar-strip" aria-hidden="true">
@@ -302,6 +302,7 @@
 						<p class="eyebrow">Get it</p>
 						<h2 id="get-title">Four commands today.</h2>
 						<p class="lead">Needs Node 26 and pnpm 10, on macOS or Linux. A one-click download arrives with R0.3.</p>
+						<p class="note">The status-line setup reads Claude Code's settings file, which can hold tokens, to change one entry. It keeps a backup readable only by you and prints only that entry.</p>
 						<div class="actions">
 							<a class="button button-primary button-small" href="/demo/">Try the live demo</a>
 						</div>

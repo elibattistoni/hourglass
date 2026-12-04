@@ -1023,6 +1023,18 @@ h1 {
 	color: var(--teal);
 }
 
+/* Copying the block copies only the commands. */
+.prompt,
+.result {
+	user-select: none;
+}
+
+.note {
+	font-size: 14px;
+	line-height: 1.6;
+	color: var(--muted);
+}
+
 /* Footer */
 
 .site-footer {
@@ -1123,6 +1135,10 @@ h1 {
 	.terminal pre {
 		padding: 20px;
 		font-size: 13px;
+		line-height: 1.8;
+		/* Long commands wrap instead of scrolling sideways. */
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 }
 

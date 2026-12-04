@@ -413,8 +413,8 @@ pnpm build                                     # builds apps/web/dist, which the
 pnpm --filter @ai-usage-monitor/server start   # then open http://127.0.0.1:4747/
 pnpm --filter @ai-usage-monitor/web dev        # Vite dev server on :5173, /api proxied to :4747
 pnpm --filter @ai-usage-monitor/web build:demo # static demo with fake data in apps/web/dist-demo
-pnpm --filter @ai-usage-monitor/web dev:demo   # the demo on the Vite dev server
-pnpm --filter @ai-usage-monitor/web preview:demo # serves the built demo, to check it before a deploy
+pnpm --filter @ai-usage-monitor/web dev:demo   # the demo on the Vite dev server, at /demo/
+pnpm --filter @ai-usage-monitor/web preview:demo # serves the built demo at /demo/, to check it before a deploy
 ```
 
 With `pnpm --filter @ai-usage-monitor/web dev`, `http://127.0.0.1:5173/gallery.html` shows every state at the mockup's widths, in
@@ -507,6 +507,11 @@ The same UI with made-up numbers, for the portfolio demo: a static site with no 
   down, it is reset exactly from its reset time, the data is never old, and tokens restart at
   midnight and on Monday but not at a limit's reset. `DemoApp.test.tsx` checks the banner, the
   clock (also with the system clock set back) and every scenario.
+- **Served under `/demo/`:** demo mode sets Vite's `base` to `/demo/` (dev, build and preview), so
+  the built page asks for `/demo/assets/…`; the product page is at `/` (see "Deploy"). The built
+  page also gets the local server's Content-Security-Policy and `no-referrer` as `<meta>` tags
+  (`demoPolicy` in `vite.config.ts`), because GitHub Pages sends no headers of its own. A `<meta>`
+  can't set `frame-ancestors`; see "Deploy".
 
 The browser extension used for checks navigates as a cross-site request, which the server refuses
 (403, "Cross-site request refused"). Open the page by typing the address, or navigate from inside
@@ -528,13 +533,13 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
   has no JavaScript (the `dev` server adds Vite's own client script; `preview` serves the build).
   The dashboard (`apps/web`) and its privacy tests stay untouched.
 - **URL layout when deployed:** this page at `/`, the demo (`apps/web` built with `build:demo`) at
-  `/demo/`. The demo build uses absolute `/assets/` paths, so it needs Vite `base: '/demo/'` in demo
-  mode; that and the deploy are the deploy task, not done yet. Locally `/demo/` is a 404 here
-  (`appType: "mpa"`): run the demo on its own with `pnpm --filter @ai-usage-monitor/web dev:demo`.
+  `/demo/` (see "Deploy"). Locally `/demo/` is a 404 here (`appType: "mpa"`): run the demo on its
+  own with `pnpm --filter @ai-usage-monitor/web dev:demo`, or both together with `pnpm build:pages`
+  and a static server on `dist-pages`.
 - **Loads nothing from other sites, no analytics:** a Content Security Policy in the page
   (`default-src 'self'`, as the dashboard's) and `no-referrer`. The CSP also blocks inline styles
-  and scripts, so all styling is in `src/styles.css`. A `<meta>` CSP can't set `frame-ancestors`:
-  the host has to send that as a header.
+  and scripts, so all styling is in `src/styles.css`. A `<meta>` CSP can't set `frame-ancestors`,
+  and GitHub Pages sends no such header (see "Deploy").
 - **Fonts, self-hosted:** Inter Tight (variable), Instrument Serif italic (only the three serif
   headings) and JetBrains Mono (variable), latin subset, woff2. Copied from the Fontsource npm
   packages 5.3.0 (`@fontsource-variable/inter-tight`, `@fontsource-variable/jetbrains-mono`,
@@ -546,6 +551,30 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
 - **The dashboard copy** is static HTML in the dashboard's brand-layer look (logo, warm dark
   theme), with sample data. It doesn't follow changes to `packages/ui`: update it by hand when the
   dashboard's look changes.
+
+## Deploy (GitHub Pages)
+
+The product page and the demo are online at <https://hourglass.develysverse.com/> (demo at
+`/demo/`), a subdomain of the portfolio, like the Notion Dashboard demo.
+
+```sh
+pnpm build:pages   # builds apps/site and the demo, puts both in dist-pages and checks it
+```
+
+- **One folder, two apps:** `scripts/pages.mjs` copies `apps/site/dist` to `dist-pages/` and
+  `apps/web/dist-demo` to `dist-pages/demo/`, then refuses to go on if any file mentions `/api/`
+  (the local app's stream), has a source map, if a path in the demo's page is outside `/demo/`, or
+  if the demo's page has no CSP.
+- **Workflow:** `.github/workflows/pages.yml` runs on every push to main (and by hand): install
+  with `--frozen-lockfile --ignore-scripts`, `pnpm test`, `pnpm build:pages`, then publish
+  `dist-pages`. The build job has read-only access; only the deploy job, which runs no repo code,
+  can publish. Actions are pinned to commit SHAs.
+- **Custom domain:** set in the repo's settings (Pages → Custom domain), not with a `CNAME` file,
+  which GitHub ignores when a workflow publishes. DNS: a `CNAME` record `hourglass` →
+  `elibattistoni.github.io` on develysverse.com.
+- **No `frame-ancestors` header** (decided 4 Dec 2026): GitHub Pages can't send headers, so other
+  sites could show these pages in a frame. Accepted: both are static, with no forms, login or
+  actions, so a hidden click can at most follow a link. The local server keeps the header.
 
 ## Status line
 

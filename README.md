@@ -570,7 +570,10 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
   exactly on the loop's first frame; keep it symmetric when changing the shapes. Only `transform`
   and `opacity` animate. The animations live inside `@media (prefers-reduced-motion:
   no-preference)`; with reduced motion the base rules show a still image, sand half run. The post
-  orbit keyframes are generated values (x and size from the angle): change them together.
+  orbit keyframes are generated values (x and size from the angle): change them together. A
+  "Pause animation" checkbox under it pauses every part at once (`:has(input:checked)` sets
+  `animation-play-state`), because motion that runs longer than 5 s needs a way to stop it (WCAG
+  2.2.2). It shows only when the animation runs.
 - **The dashboard copy** is static HTML in the dashboard's brand-layer look (logo, warm dark
   theme), with sample data. It doesn't follow changes to `packages/ui`: update it by hand when the
   dashboard's look changes.

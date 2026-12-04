@@ -457,7 +457,43 @@ h1 .serif {
 	opacity: 0;
 }
 
+/* Pause control for the hero animation (WCAG 2.2.2): a native checkbox, CSS only. Shown only
+ * when the animation runs; checked pauses every part of it together. */
+.hg-pause {
+	display: none;
+	position: absolute;
+	bottom: 0;
+	left: 50%;
+	transform: translateX(-50%);
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 0 12px;
+	font-size: 13px;
+	color: var(--muted);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.hg-pause input {
+	margin: 0;
+	accent-color: var(--accent);
+}
+
+.hg-pause input:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+	.hg-pause {
+		display: inline-flex;
+	}
+
+	.hero-art:has(.hg-pause input:checked) .hourglass * {
+		animation-play-state: paused;
+	}
+
 	.hourglass .hg-flip {
 		animation: hg-flip 12s infinite;
 	}
@@ -1504,7 +1540,8 @@ h1 .serif {
 	.hero-art {
 		flex-basis: 100%;
 		height: auto;
-		padding: 24px 0;
+		/* Room below for the pause control */
+		padding: 24px 0 48px;
 	}
 
 	.hero-glow {

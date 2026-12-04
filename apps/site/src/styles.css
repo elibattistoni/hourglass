@@ -387,6 +387,385 @@ h1 {
 	position: relative;
 	max-width: 100%;
 	height: auto;
+	/* The flip turns the drawing past its own box for a moment */
+	overflow: visible;
+}
+
+/*
+ * Hero hourglass, animated with CSS only (no JavaScript: CSP).
+ * One 12 s run: 0–80% the sand runs and the frame turns 120°, 80–90% the hourglass flips,
+ * 90–100% it rests. The drawing is symmetric under a 180° turn, so the last frame of a run
+ * is the first frame of the next. Only transform and opacity change.
+ * The rules below are the still image (sand half run), which reduced motion keeps.
+ */
+
+.hourglass .hg-flip {
+	transform-box: view-box;
+	transform-origin: 50% 50%;
+}
+
+.hourglass .hg-sand-top {
+	transform: translateY(54px);
+}
+
+.hourglass .hg-sand-bottom {
+	transform: translateY(36px);
+}
+
+.hourglass .hg-sand-fresh {
+	opacity: 0;
+}
+
+/* Posts orbit the glass: each has a far copy (behind the glass) and, if it comes round, a near one */
+.hourglass .hg-post {
+	transform-box: fill-box;
+	transform-origin: center;
+}
+
+.hourglass .hg-post-1 {
+	transform: translateX(0px) scale(1, 1);
+}
+
+.hourglass .hg-post-2 {
+	transform: translateX(90.07px) scale(0.839, 0.958);
+}
+
+.hourglass .hg-post-3 {
+	transform: translateX(-90.07px) scale(0.839, 0.958);
+}
+
+.hourglass .hg-post-1.hg-back,
+.hourglass .hg-post-3.hg-front {
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.hourglass .hg-flip {
+		animation: hg-flip 12s infinite;
+	}
+
+	.hourglass .hg-sand-top {
+		animation: hg-sand-top 12s infinite;
+	}
+
+	.hourglass .hg-sand-bottom {
+		animation: hg-sand-bottom 12s infinite;
+	}
+
+	.hourglass .hg-sand-fresh {
+		animation: hg-sand-fresh 12s infinite;
+	}
+
+	.hourglass .hg-stream {
+		animation: hg-stream 12s infinite;
+	}
+
+	.hourglass .hg-grains {
+		animation: hg-grains 0.45s linear infinite;
+	}
+
+	.hourglass .hg-shine {
+		animation: hg-shine 12s infinite;
+	}
+
+	.hourglass .hg-post-1 {
+		animation: hg-post-1 12s linear infinite;
+	}
+
+	.hourglass .hg-post-2 {
+		animation: hg-post-2 12s linear infinite;
+	}
+
+	.hourglass .hg-post-3 {
+		animation: hg-post-3 12s linear infinite;
+	}
+
+	/* Post 1 goes behind the glass, post 3 comes in front; post 2 stays behind for the whole run */
+	.hourglass .hg-post-1.hg-front {
+		animation:
+			hg-post-1 12s linear infinite,
+			hg-post-1-front 12s linear infinite;
+	}
+
+	.hourglass .hg-post-1.hg-back {
+		animation:
+			hg-post-1 12s linear infinite,
+			hg-post-1-back 12s linear infinite;
+	}
+
+	.hourglass .hg-post-3.hg-front {
+		animation:
+			hg-post-3 12s linear infinite,
+			hg-post-3-front 12s linear infinite;
+	}
+
+	.hourglass .hg-post-3.hg-back {
+		animation:
+			hg-post-3 12s linear infinite,
+			hg-post-3-back 12s linear infinite;
+	}
+
+	@keyframes hg-flip {
+		0%,
+		80% {
+			transform: rotate(0deg);
+			animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+		}
+		90%,
+		100% {
+			transform: rotate(180deg);
+		}
+	}
+
+	/* The surface drops a little faster as the bulb narrows */
+	@keyframes hg-sand-top {
+		0% {
+			transform: translateY(0);
+			animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.8);
+		}
+		80%,
+		100% {
+			transform: translateY(108px);
+		}
+	}
+
+	/* The pile grows, then slides to the neck once the flip passes level */
+	@keyframes hg-sand-bottom {
+		0% {
+			transform: translateY(72px);
+			animation-timing-function: linear;
+		}
+		80%,
+		84% {
+			transform: translateY(0);
+			animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+		}
+		90%,
+		100% {
+			transform: translateY(-132px);
+		}
+	}
+
+	/* Spent sand turns fresh again as the hourglass flips: the limit resets */
+	@keyframes hg-sand-fresh {
+		0%,
+		83% {
+			opacity: 0;
+		}
+		89%,
+		100% {
+			opacity: 1;
+		}
+	}
+
+	@keyframes hg-stream {
+		0% {
+			opacity: 0;
+		}
+		3%,
+		76% {
+			opacity: 1;
+		}
+		80%,
+		100% {
+			opacity: 0;
+		}
+	}
+
+	/* One dash period (3 + 6) per step: grains fall without a jump */
+	@keyframes hg-grains {
+		to {
+			transform: translateY(9px);
+		}
+	}
+
+	@keyframes hg-shine {
+		0%,
+		78% {
+			opacity: 1;
+		}
+		82%,
+		90% {
+			opacity: 0;
+		}
+		96%,
+		100% {
+			opacity: 1;
+		}
+	}
+
+	/* A short cross-fade at the outermost point of the orbit, where the post is beside the glass */
+	@keyframes hg-post-1-front {
+		0%,
+		50% {
+			opacity: 1;
+		}
+		56.67%,
+		100% {
+			opacity: 0;
+		}
+	}
+
+	@keyframes hg-post-1-back {
+		0%,
+		50% {
+			opacity: 0;
+		}
+		56.67%,
+		100% {
+			opacity: 1;
+		}
+	}
+
+	@keyframes hg-post-3-front {
+		0%,
+		23.33% {
+			opacity: 0;
+		}
+		30%,
+		100% {
+			opacity: 1;
+		}
+	}
+
+	@keyframes hg-post-3-back {
+		0%,
+		23.33% {
+			opacity: 1;
+		}
+		30%,
+		100% {
+			opacity: 0;
+		}
+	}
+
+	/* Generated: posts 1-3 turn 120° (eased) around the glass; x and size follow the angle */
+	@keyframes hg-post-1 {
+		0% {
+			transform: translateX(0px) scale(1, 1);
+		}
+		6.67% {
+			transform: translateX(3.71px) scale(1, 1);
+		}
+		13.33% {
+			transform: translateX(14.54px) scale(0.999, 1);
+		}
+		20% {
+			transform: translateX(31.4px) scale(0.995, 0.999);
+		}
+		26.67% {
+			transform: translateX(52px) scale(0.986, 0.996);
+		}
+		33.33% {
+			transform: translateX(72.86px) scale(0.969, 0.992);
+		}
+		40% {
+			transform: translateX(90.07px) scale(0.946, 0.986);
+		}
+		46.67% {
+			transform: translateX(100.7px) scale(0.92, 0.979);
+		}
+		53.33% {
+			transform: translateX(104px) scale(0.893, 0.972);
+		}
+		60% {
+			transform: translateX(101.56px) scale(0.87, 0.966);
+		}
+		66.67% {
+			transform: translateX(96.45px) scale(0.853, 0.961);
+		}
+		73.33% {
+			transform: translateX(91.86px) scale(0.843, 0.959);
+		}
+		80%,
+		100% {
+			transform: translateX(90.07px) scale(0.839, 0.958);
+		}
+	}
+	@keyframes hg-post-2 {
+		0% {
+			transform: translateX(90.07px) scale(0.839, 0.958);
+		}
+		6.67% {
+			transform: translateX(88.15px) scale(0.836, 0.957);
+		}
+		13.33% {
+			transform: translateX(81.91px) scale(0.827, 0.954);
+		}
+		20% {
+			transform: translateX(70.16px) scale(0.814, 0.951);
+		}
+		26.67% {
+			transform: translateX(52px) scale(0.8, 0.947);
+		}
+		33.33% {
+			transform: translateX(27.84px) scale(0.79, 0.945);
+		}
+		40% {
+			transform: translateX(0px) scale(0.786, 0.944);
+		}
+		46.67% {
+			transform: translateX(-27.84px) scale(0.79, 0.945);
+		}
+		53.33% {
+			transform: translateX(-52px) scale(0.8, 0.947);
+		}
+		60% {
+			transform: translateX(-70.16px) scale(0.814, 0.951);
+		}
+		66.67% {
+			transform: translateX(-81.91px) scale(0.827, 0.954);
+		}
+		73.33% {
+			transform: translateX(-88.15px) scale(0.836, 0.957);
+		}
+		80%,
+		100% {
+			transform: translateX(-90.07px) scale(0.839, 0.958);
+		}
+	}
+	@keyframes hg-post-3 {
+		0% {
+			transform: translateX(-90.07px) scale(0.839, 0.958);
+		}
+		6.67% {
+			transform: translateX(-91.86px) scale(0.843, 0.959);
+		}
+		13.33% {
+			transform: translateX(-96.45px) scale(0.853, 0.961);
+		}
+		20% {
+			transform: translateX(-101.56px) scale(0.87, 0.966);
+		}
+		26.67% {
+			transform: translateX(-104px) scale(0.893, 0.972);
+		}
+		33.33% {
+			transform: translateX(-100.7px) scale(0.92, 0.979);
+		}
+		40% {
+			transform: translateX(-90.07px) scale(0.946, 0.986);
+		}
+		46.67% {
+			transform: translateX(-72.86px) scale(0.969, 0.992);
+		}
+		53.33% {
+			transform: translateX(-52px) scale(0.986, 0.996);
+		}
+		60% {
+			transform: translateX(-31.4px) scale(0.995, 0.999);
+		}
+		66.67% {
+			transform: translateX(-14.54px) scale(0.999, 1);
+		}
+		73.33% {
+			transform: translateX(-3.71px) scale(1, 1);
+		}
+		80%,
+		100% {
+			transform: translateX(0px) scale(1, 1);
+		}
+	}
 }
 
 /* Sections */

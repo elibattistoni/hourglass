@@ -57,17 +57,67 @@
 				<div class="hero-art">
 					<div class="hero-glow" aria-hidden="true"></div>
 					<svg class="hourglass" width="360" height="495" viewBox="0 0 320 440" role="img" aria-label="An hourglass, sand running from the top chamber to the bottom">
+						<!--
+							Animated in styles.css ("Hero hourglass"). The drawing is symmetric under a 180° turn,
+							so the flip at the end of each run lands exactly on the first frame of the next.
+						-->
 						<defs>
-							<linearGradient id="sandTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC15E" /><stop offset="1" stop-color="#F5A524" /></linearGradient>
-							<linearGradient id="sandBot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A3D" /><stop offset="1" stop-color="#C2410C" /></linearGradient>
-							<linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F4EDE4" stop-opacity="0.10" /><stop offset="0.5" stop-color="#F4EDE4" stop-opacity="0.02" /><stop offset="1" stop-color="#F4EDE4" stop-opacity="0.08" /></linearGradient>
+							<!-- Fresh sand: the gradient follows the sand as it drops. sandFresh is sandTop turned upside down, for the pile after the flip. -->
+							<linearGradient id="sandTop" gradientUnits="userSpaceOnUse" x1="0" y1="112" x2="0" y2="220"><stop offset="0" stop-color="#FFC15E" /><stop offset="1" stop-color="#F5A524" /></linearGradient>
+							<linearGradient id="sandFresh" gradientUnits="userSpaceOnUse" x1="0" y1="460" x2="0" y2="352"><stop offset="0" stop-color="#FFC15E" /><stop offset="1" stop-color="#F5A524" /></linearGradient>
+							<linearGradient id="sandBot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A3D" /><stop offset="0.55" stop-color="#D4521A" /><stop offset="1" stop-color="#C2410C" /></linearGradient>
+							<linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F4EDE4" stop-opacity="0.12" /><stop offset="0.22" stop-color="#F4EDE4" stop-opacity="0.03" /><stop offset="0.78" stop-color="#F4EDE4" stop-opacity="0.03" /><stop offset="1" stop-color="#F4EDE4" stop-opacity="0.12" /></linearGradient>
+							<linearGradient id="capSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#18120D" /><stop offset="0.5" stop-color="#3D2E22" /><stop offset="1" stop-color="#18120D" /></linearGradient>
+							<linearGradient id="capFace" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#241B14" /><stop offset="0.5" stop-color="#4A3829" /><stop offset="1" stop-color="#241B14" /></linearGradient>
+							<linearGradient id="post" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2A2019" /><stop offset="0.4" stop-color="#8A6A4D" /><stop offset="0.65" stop-color="#6B503B" /><stop offset="1" stop-color="#2A2019" /></linearGradient>
+							<linearGradient id="postBack" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1A140F" /><stop offset="0.45" stop-color="#3F3024" /><stop offset="1" stop-color="#1A140F" /></linearGradient>
+							<clipPath id="topBulb"><path d="M76 38H244C244 138 166 170 166 220H154C154 170 76 138 76 38Z" /></clipPath>
+							<clipPath id="bottomBulb"><path d="M244 402H76C76 302 154 270 154 220H166C166 270 244 302 244 402Z" /></clipPath>
 						</defs>
-						<path d="M70 34H250C250 140 172 170 172 220C172 270 250 300 250 406H70C70 300 148 270 148 220C148 170 70 140 70 34Z" fill="url(#glass)" stroke="#F4EDE4" stroke-opacity="0.35" stroke-width="1.5" />
-						<path d="M92 112H228C220 158 176 178 164 214H156C144 178 100 158 92 112Z" fill="url(#sandTop)" />
-						<line x1="160" y1="214" x2="160" y2="352" stroke="#FFB347" stroke-width="2" />
-						<path d="M86 406C104 368 138 350 160 346C182 350 216 368 234 406Z" fill="url(#sandBot)" />
-						<rect x="44" y="18" width="232" height="16" rx="8" fill="#2A211A" stroke="#F4EDE4" stroke-opacity="0.18" />
-						<rect x="44" y="406" width="232" height="16" rx="8" fill="#2A211A" stroke="#F4EDE4" stroke-opacity="0.18" />
+
+						<!-- Behind the glass: the far posts, the caps, the glass, the sand -->
+						<g class="hg-flip">
+							<rect class="hg-post hg-post-1 hg-back" x="156.5" y="28.6" width="7" height="382.8" rx="2" fill="url(#postBack)" />
+							<rect class="hg-post hg-post-2" x="156.5" y="28.6" width="7" height="382.8" rx="2" fill="url(#postBack)" />
+							<rect class="hg-post hg-post-3 hg-back" x="156.5" y="28.6" width="7" height="382.8" rx="2" fill="url(#postBack)" />
+
+							<path d="M276 34A116 6 0 0 0 44 34V22A116 6 0 0 1 276 22Z" fill="url(#capSide)" stroke="#F4EDE4" stroke-opacity="0.14" />
+							<ellipse cx="160" cy="34" rx="116" ry="6" fill="url(#capFace)" stroke="#F4EDE4" stroke-opacity="0.2" />
+							<path d="M44 406A116 6 0 0 0 276 406V418A116 6 0 0 1 44 418Z" fill="url(#capSide)" stroke="#F4EDE4" stroke-opacity="0.14" />
+							<ellipse cx="160" cy="406" rx="116" ry="6" fill="url(#capFace)" stroke="#F4EDE4" stroke-opacity="0.2" />
+
+							<path d="M70 34H250C250 140 172 170 172 220C172 270 250 300 250 406H70C70 300 148 270 148 220C148 170 70 140 70 34Z" fill="url(#glass)" />
+							<path d="M70 34C70 140 148 170 148 220C148 270 70 300 70 406M250 34C250 140 172 170 172 220C172 270 250 300 250 406" fill="none" stroke="#F4EDE4" stroke-opacity="0.35" stroke-width="1.5" />
+
+							<g clip-path="url(#topBulb)">
+								<path class="hg-sand-top" d="M60 112H260V330H60Z" fill="url(#sandTop)" />
+							</g>
+							<g clip-path="url(#bottomBulb)">
+								<g class="hg-stream">
+									<rect x="159" y="200" width="2" height="210" fill="#FFB347" opacity="0.5" />
+									<path class="hg-grains" d="M160 202V410" stroke="#FFD08A" stroke-width="2" stroke-dasharray="3 6" />
+								</g>
+								<g class="hg-sand-bottom">
+									<path d="M60 460V352C100 346 130 330 160 330C190 330 220 346 260 352V460Z" fill="url(#sandBot)" />
+									<path class="hg-sand-fresh" d="M60 460V352C100 346 130 330 160 330C190 330 220 346 260 352V460Z" fill="url(#sandFresh)" />
+								</g>
+							</g>
+						</g>
+
+						<!-- Reflections stay put (the light doesn't move); they fade while the glass flips -->
+						<g class="hg-shine" fill="none" stroke="#FFFFFF" stroke-linecap="round">
+							<path d="M81 48C81 90 100 130 126 156" stroke-width="4" stroke-opacity="0.22" />
+							<path d="M86 58C86 70 88 80 91 88" stroke-width="2.5" stroke-opacity="0.5" />
+							<path d="M126 284C100 310 81 350 81 392" stroke-width="4" stroke-opacity="0.14" />
+							<path d="M239 48C239 90 220 130 194 156" stroke-width="1.5" stroke-opacity="0.1" />
+							<path d="M194 284C220 310 239 350 239 392" stroke-width="1.5" stroke-opacity="0.08" />
+						</g>
+
+						<!-- In front of the glass: the near posts -->
+						<g class="hg-flip">
+							<rect class="hg-post hg-post-1 hg-front" x="156.5" y="28.6" width="7" height="382.8" rx="2" fill="url(#post)" />
+							<rect class="hg-post hg-post-3 hg-front" x="156.5" y="28.6" width="7" height="382.8" rx="2" fill="url(#post)" />
+						</g>
 					</svg>
 				</div>
 			</section>

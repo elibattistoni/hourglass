@@ -773,6 +773,11 @@ h1 {
 .section {
 	position: relative;
 	border-top: 1px solid var(--line);
+	/*
+	 * The glows (up to 1000px wide) must not widen the page: body's overflow-x is handed to the
+	 * viewport, so it doesn't clip them, and a phone then lays the page out wider and zooms out.
+	 */
+	overflow-x: clip;
 }
 
 .section-alt {

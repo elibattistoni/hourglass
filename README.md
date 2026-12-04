@@ -74,6 +74,13 @@ Known limits:
   conversation content is in it.
 - **Error messages** on stderr can include file paths, e.g. a Claude Code project folder, whose name
   is the project's path.
+- **Linux: a replaced file or folder can go unnoticed.** The status-line installer and the file
+  watcher tell files apart by device and inode number, and Linux often gives a file deleted and
+  recreated right away the same number. So a settings file swapped for an identical copy during
+  `install` isn't refused, and a watched folder that is deleted and recreated stops sending instant
+  updates (the 30 s re-read still updates the dashboard). Two tests fail on Linux for this:
+  `setup.test.ts` "refuses a file replaced (same content)…" and `units.test.ts` "still sees
+  changes after a watched folder is replaced". Found 4 Dec 2026; not fixed yet.
 
 ## Data sources (verified in R0.0, Claude Code 2.1.332, codex-cli 0.172.0)
 
@@ -568,7 +575,8 @@ pnpm build:pages   # builds apps/site and the demo, puts both in dist-pages and 
   (the local app's stream), has a source map, if a path in the demo's page is outside `/demo/`, or
   if the demo's page has no CSP.
 - **Workflow:** `.github/workflows/pages.yml` runs on every push to main (and by hand): install
-  with `--frozen-lockfile --ignore-scripts`, `pnpm test`, `pnpm build:pages`, then publish
+  with `--frozen-lockfile --ignore-scripts`, `pnpm test:pages` (the tests of what gets published:
+  `packages/core`, `packages/ui`, `apps/web`), `pnpm build:pages`, then publish
   `dist-pages`. The build job has read-only access; only the deploy job, which runs no repo code,
   can publish. Actions are pinned to commit SHAs.
 - **Custom domain:** set in the repo's settings (Pages → Custom domain), not with a `CNAME` file,

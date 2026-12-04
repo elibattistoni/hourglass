@@ -451,6 +451,12 @@ How it works:
   the switch only when given `onThemeChange`, so the popover can leave it out.
 - **CSP:** the server allows only its own files. The build has no inline script or style; React sets
   the bar widths through the DOM (`element.style`), which the CSP allows.
+- **Brand and font:** the glance header shows the hourglass mark and `Hourglass` (`Brand.tsx`), in
+  the warm dark theme of the product page. Inter Tight, for the brand name and the two titles only,
+  is a file in `packages/ui/src/fonts` (the product page's Fontsource copy, with its OFL licence);
+  Vite bundles it into the app's `/assets/`, which the CSP allows. The build carries the font file,
+  not the licence text: the repo has it next to the font, and the product page serves it at
+  `/fonts/inter-tight-OFL.txt`.
 - **Tests:** `packages/ui/test` covers every state in `docs/ui-design.md`; `apps/web/test` the
   reconnect rules (fake `EventSource` and timers), the app wiring and the demo.
 

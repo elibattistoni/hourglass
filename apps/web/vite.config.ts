@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
@@ -37,8 +38,30 @@ export const demoEntry: Plugin = {
 	},
 };
 
+/** Inter Tight's licence, next to the font in packages/ui. */
+export const FONT_LICENCE_FILE = fileURLToPath(
+	new URL("../../packages/ui/src/fonts/inter-tight-OFL.txt", import.meta.url),
+);
+
+/**
+ * The font's licence (SIL OFL) asks that its text travel with the font, so
+ * every build, local and demo, carries it next to the font in `assets/`,
+ * wherever it is hosted.
+ */
+export const fontLicence: Plugin = {
+	name: "font-licence",
+	apply: "build",
+	async generateBundle() {
+		this.emitFile({
+			type: "asset",
+			fileName: "assets/inter-tight-OFL.txt",
+			source: await readFile(FONT_LICENCE_FILE, "utf8"),
+		});
+	},
+};
+
 export default defineConfig(({ mode }) => ({
-	plugins: mode === "demo" ? [demoEntry] : [],
+	plugins: mode === "demo" ? [demoEntry, fontLicence] : [fontLicence],
 	resolve: {
 		alias: [{ find: /^@ai-usage-monitor\/core$/, replacement: coreSource }],
 	},

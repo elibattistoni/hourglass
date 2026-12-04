@@ -86,6 +86,16 @@ describe("vite config", () => {
 		expect(rewrite(gallery, "/gallery.html")).toBe(gallery);
 	});
 
+	it("paints the demo dark from the start, before its script runs", () => {
+		const page = `<!doctype html>\n<html lang="en">\n<head>${INDEX}</head></html>`;
+		const demo = rewrite(page, "/");
+		expect(demo).toContain('<html data-theme="dark" lang="en">');
+		expect(demo).toContain('src="/src/demo/main.tsx"');
+		// Only the dashboard page: the gallery sets a theme per frame.
+		const gallery = `<html lang="en"><script type="module" src="/src/gallery.tsx"></script></html>`;
+		expect(rewrite(gallery, "/gallery.html")).toBe(gallery);
+	});
+
 	it("refuses to load the local app's entry in demo mode", () => {
 		expect(LIVE_ENTRY_FILE).toMatch(/apps\/web\/src\/main\.tsx$/);
 		expect(() => load(LIVE_ENTRY_FILE)).toThrow(/local app/);

@@ -1329,7 +1329,7 @@ h1 .serif {
 	color: var(--accent);
 }
 
-/* Wraps between its phrases ("5h 24% used" stays together) instead of scrolling */
+/* Wraps instead of scrolling: between phrases ("5h 24% used" stays together) or at <wbr> */
 .snippet.snippet-wrap {
 	white-space: normal;
 }
@@ -1573,7 +1573,10 @@ h1 .serif {
 	}
 
 	.site-nav a:not(.nav-demo) {
-		padding: 13px 2px;
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 2px;
 	}
 
 	:root {

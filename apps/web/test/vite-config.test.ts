@@ -6,6 +6,8 @@ import { type ConfigEnv, resolveConfig, type UserConfig } from "vite";
 import { describe, expect, it } from "vitest";
 import config, {
 	DEMO_CSP,
+	DEMO_DESCRIPTION,
+	DEMO_TITLE,
 	demoEntry,
 	demoPolicy,
 	FONT_LICENCE_FILE,
@@ -113,6 +115,16 @@ describe("vite config", () => {
 		}
 		const gallery = '<script type="module" src="/src/gallery.tsx"></script>';
 		expect(rewrite(gallery, "/gallery.html")).toBe(gallery);
+	});
+
+	it("names and describes the demo page, without the local app's title", () => {
+		const page = `<head>\n\t\t<title>AI usage</title>\n${INDEX}</head>`;
+		const demo = rewrite(page, "/");
+		expect(demo).toContain(`<title>${DEMO_TITLE}</title>`);
+		expect(demo).toContain(
+			`<meta name="description" content="${DEMO_DESCRIPTION}" />`,
+		);
+		expect(demo).not.toContain("AI usage");
 	});
 
 	it("paints the demo dark from the start, before its script runs", () => {

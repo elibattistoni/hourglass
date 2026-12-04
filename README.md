@@ -511,7 +511,9 @@ The same UI with made-up numbers, for the portfolio demo: a static site with no 
   the built page asks for `/demo/assets/…`; the product page is at `/` (see "Deploy"). The built
   page also gets the local server's Content-Security-Policy and `no-referrer` as `<meta>` tags
   (`demoPolicy` in `vite.config.ts`), because GitHub Pages sends no headers of its own. A `<meta>`
-  can't set `frame-ancestors`; see "Deploy".
+  can't set `frame-ancestors`; see "Deploy". Its page is named "Hourglass live demo" with a
+  description (also `demoEntry`), for link previews before the script runs, and links back to the
+  product page ("About Hourglass", `/`).
 
 The browser extension used for checks navigates as a cross-site request, which the server refuses
 (403, "Cross-site request refused"). Open the page by typing the address, or navigate from inside

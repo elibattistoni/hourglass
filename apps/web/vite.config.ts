@@ -25,7 +25,9 @@ export const LIVE_ENTRY_FILE = fileURLToPath(
  *
  * The dashboard page also gets the demo's default theme on `<html>`, so the
  * first paint, before the script runs, is already dark rather than the
- * system's theme. The script then applies a saved choice, if any.
+ * system's theme. The script then applies a saved choice, if any. And it gets
+ * the demo's own name and description, which link previews and search show
+ * (the script then puts the limits in the title).
  */
 export const demoEntry: Plugin = {
 	name: "demo-entry",
@@ -34,10 +36,12 @@ export const demoEntry: Plugin = {
 		order: "pre",
 		handler: (html) => {
 			if (!html.includes(`src="${LIVE_ENTRY}"`)) return html;
-			const page = html.replaceAll(
-				`src="${LIVE_ENTRY}"`,
-				`src="${DEMO_ENTRY}"`,
-			);
+			const page = html
+				.replaceAll(`src="${LIVE_ENTRY}"`, `src="${DEMO_ENTRY}"`)
+				.replace(
+					/<title>[^<]*<\/title>/,
+					`<title>${DEMO_TITLE}</title>\n\t\t<meta name="description" content="${DEMO_DESCRIPTION}" />`,
+				);
 			return DEMO_THEME.fallback === "system"
 				? page
 				: page.replace(/<html\b/, `<html data-theme="${DEMO_THEME.fallback}"`);
@@ -50,6 +54,11 @@ export const demoEntry: Plugin = {
 		return null;
 	},
 };
+
+/** The demo page's name and description, before its script runs. */
+export const DEMO_TITLE = "Hourglass live demo";
+export const DEMO_DESCRIPTION =
+	"Hourglass on made-up data: Claude Code and Codex limits filling and resetting, at 120× speed.";
 
 /** Where the demo is served when deployed: the product page is at `/`. */
 export const DEMO_BASE = "/demo/";

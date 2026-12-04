@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<!-- Only this site: no fonts, scripts or images from elsewhere, no analytics. -->
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+		/>
+		<meta name="referrer" content="no-referrer" />
+		<meta name="color-scheme" content="dark" />
+		<meta name="theme-color" content="#0B0907" />
+		<title>Hourglass · Your AI limits, turning over</title>
+		<meta
+			name="description"
+			content="See how much of your Claude Code and Codex 5-hour and weekly limits is left, and when they reset. Read from files already on your computer. Nothing leaves it."
+		/>
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="preload" href="/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="stylesheet" href="/src/styles.css" />
+	</head>
+	<body>
+		<a class="skip-link" href="#main">Skip to content</a>
+
+		<header class="site-header wrap">
+			<a class="brand" href="#top">
+				<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9" /></svg>
+				Hourglass
+			</a>
+			<nav class="site-nav" aria-label="Main">
+				<a href="#privacy">Privacy</a>
+				<a href="#how">How it works</a>
+				<a href="#get">Get it</a>
+				<a class="nav-demo" href="/demo/">Live demo</a>
+			</nav>
+		</header>
+
+		<main id="main">
+			<!-- Hero -->
+			<section id="top" class="hero wrap">
+				<div class="hero-copy">
+					<p class="eyebrow">For Claude Code and Codex</p>
+					<h1>Your AI limits,<br /><em class="serif">turning over.</em></h1>
+					<p class="lead">
+						See how much of your 5-hour and weekly limits is left, and when they reset. Read from files already on your computer. Nothing leaves it.
+					</p>
+					<div class="actions">
+						<a class="button button-primary button-glow" href="/demo/">
+							Try the live demo
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+						</a>
+						<a class="button button-ghost" href="#get">Get it from source</a>
+					</div>
+				</div>
+
+				<div class="hero-art">
+					<div class="hero-glow" aria-hidden="true"></div>
+					<svg class="hourglass" width="360" height="495" viewBox="0 0 320 440" role="img" aria-label="An hourglass, sand running from the top chamber to the bottom">
+						<defs>
+							<linearGradient id="sandTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC15E" /><stop offset="1" stop-color="#F5A524" /></linearGradient>
+							<linearGradient id="sandBot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A3D" /><stop offset="1" stop-color="#C2410C" /></linearGradient>
+							<linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F4EDE4" stop-opacity="0.10" /><stop offset="0.5" stop-color="#F4EDE4" stop-opacity="0.02" /><stop offset="1" stop-color="#F4EDE4" stop-opacity="0.08" /></linearGradient>
+						</defs>
+						<path d="M70 34H250C250 140 172 170 172 220C172 270 250 300 250 406H70C70 300 148 270 148 220C148 170 70 140 70 34Z" fill="url(#glass)" stroke="#F4EDE4" stroke-opacity="0.35" stroke-width="1.5" />
+						<path d="M92 112H228C220 158 176 178 164 214H156C144 178 100 158 92 112Z" fill="url(#sandTop)" />
+						<line x1="160" y1="214" x2="160" y2="352" stroke="#FFB347" stroke-width="2" />
+						<path d="M86 406C104 368 138 350 160 346C182 350 216 368 234 406Z" fill="url(#sandBot)" />
+						<rect x="44" y="18" width="232" height="16" rx="8" fill="#2A211A" stroke="#F4EDE4" stroke-opacity="0.18" />
+						<rect x="44" y="406" width="232" height="16" rx="8" fill="#2A211A" stroke="#F4EDE4" stroke-opacity="0.18" />
+					</svg>
+				</div>
+			</section>
+
+			<!-- The dashboard -->
+			<section id="dashboard" class="section section-dashboard" aria-labelledby="dashboard-title">
+				<div class="dashboard-glow" aria-hidden="true"></div>
+				<div class="wrap section-inner">
+					<div class="dashboard-intro">
+						<div class="section-head">
+							<p class="eyebrow eyebrow-teal">The dashboard</p>
+							<h2 id="dashboard-title">Calm, <em class="serif serif-teal">until it matters.</em></h2>
+							<p class="lead">Teal while there's room. Amber from 75% used, red from 90%, and always with a word next to the colour, never the colour alone.</p>
+						</div>
+						<ul class="legend" aria-label="What the colours mean">
+							<li><span class="swatch level-ok" aria-hidden="true"></span>Room left</li>
+							<li><span class="swatch level-low" aria-hidden="true"></span>Low remaining <span class="muted">· from 75% used</span></li>
+							<li><span class="swatch level-out" aria-hidden="true"></span>Almost out <span class="muted">· from 90% used</span></li>
+						</ul>
+					</div>
+
+					<figure class="browser">
+						<figcaption class="visually-hidden">The dashboard, with sample data</figcaption>
+						<div class="browser-bar">
+							<div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+							<span class="browser-url">127.0.0.1:4747</span>
+							<span class="browser-spacer" aria-hidden="true"></span>
+						</div>
+						<div class="dash">
+							<div class="dash-inner">
+								<div class="dash-header">
+									<div class="dash-title">
+										<span class="dash-brand">
+											<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F4EDE4" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9" /></svg>
+											Hourglass
+										</span>
+										<span class="dash-heading">Usage limits</span>
+									</div>
+									<div class="dash-tools">
+										<span>Connected</span>
+										<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
+										<span class="theme-switch" aria-hidden="true">
+											<span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg></span>
+											<span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg></span>
+											<span class="is-on"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg></span>
+										</span>
+									</div>
+								</div>
+
+								<div class="dash-cards">
+									<div class="dash-card">
+										<div class="card-head">
+											<span class="card-tool">Claude Code</span>
+											<span class="card-meta">Captured 2 min ago</span>
+										</div>
+										<div class="limit">
+											<div class="limit-top">
+												<span class="limit-name">5-hour limit</span>
+												<span><span class="limit-value">24%</span> <span class="card-meta">used</span></span>
+											</div>
+											<div class="track"><div class="fill level-ok w-24"></div></div>
+											<div class="limit-foot"><span>76% left</span><span>Resets in 2h 13m</span></div>
+										</div>
+										<div class="rule"></div>
+										<div class="limit">
+											<div class="limit-top">
+												<span class="limit-label"><span class="limit-name">Weekly limit</span><span class="badge badge-out">Almost out</span></span>
+												<span><span class="limit-value text-out">91%</span> <span class="card-meta">used</span></span>
+											</div>
+											<div class="track"><div class="fill level-out w-91"></div></div>
+											<div class="limit-foot"><span>9% left</span><span>Resets Wed 16:00</span></div>
+										</div>
+										<div class="card-link"><a href="/demo/#claude" aria-label="Claude Code details, in the live demo">Details ›</a></div>
+									</div>
+
+									<div class="dash-card">
+										<div class="card-head">
+											<span class="limit-label"><span class="card-tool">Codex</span><span class="plan">plus</span></span>
+											<span class="card-meta">Captured just now</span>
+										</div>
+										<div class="limit">
+											<div class="limit-top">
+												<span class="limit-label"><span class="limit-name">5-hour limit</span><span class="badge badge-low">Low remaining</span></span>
+												<span><span class="limit-value text-low">82%</span> <span class="card-meta">used</span></span>
+											</div>
+											<div class="track"><div class="fill level-low w-82"></div></div>
+											<div class="limit-foot"><span>18% left</span><span>Resets in 47m</span></div>
+										</div>
+										<div class="rule"></div>
+										<div class="limit">
+											<div class="limit-top">
+												<span class="limit-name">Weekly limit</span>
+												<span><span class="limit-value">33%</span> <span class="card-meta">used</span></span>
+											</div>
+											<div class="track"><div class="fill level-ok w-33"></div></div>
+											<div class="limit-foot"><span>67% left</span><span>Resets Mon 06:20</span></div>
+										</div>
+										<div class="card-link"><a href="/demo/#codex" aria-label="Codex details, in the live demo">Details ›</a></div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</figure>
+
+					<div class="center">
+						<a class="button button-primary" href="/demo/">
+							Open the live demo
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+						</a>
+					</div>
+				</div>
+			</section>
+
+			<!-- Privacy -->
+			<section id="privacy" class="section section-alt section-privacy" aria-labelledby="privacy-title">
+				<div class="privacy-glow" aria-hidden="true"></div>
+				<div class="wrap section-inner">
+					<div class="section-head section-head-wide">
+						<p class="eyebrow">Privacy by design</p>
+						<h2 id="privacy-title">Nothing leaves your machine. <em class="serif">Each claim has a test.</em></h2>
+						<p class="lead">Your session logs hold your prompts and your code. Hourglass takes the numbers and leaves the rest, and the repository proves it.</p>
+					</div>
+					<ul class="claims">
+						<li>
+							<h3>No network calls</h3>
+							<p>The only connections stay on 127.0.0.1. A test records every outgoing TCP connection the server tries while it runs.</p>
+							<code>apps/server/test/privacy.test.ts</code>
+						</li>
+						<li>
+							<h3>No conversation content</h3>
+							<p>Usage metadata only. A marker hidden in prompts, answers and tool output must never show up in anything it outputs.</p>
+							<code>apps/server/test/privacy.test.ts</code>
+						</li>
+						<li>
+							<h3>No passwords, tokens or cookies</h3>
+							<p>The monitor reads no logins and calls no undocumented web endpoints, only files your tools already write. The exception is the status-line setup, below.</p>
+							<code>README · Privacy by design</code>
+						</li>
+						<li>
+							<h3>Private files</h3>
+							<p>The file the monitor saves holds only Claude Code's percentages, reset times and when they were read. Readable only by you: folder 0700, file 0600, written atomically.</p>
+							<code>packages/statusline/test/statusline.test.ts</code>
+						</li>
+						<li>
+							<h3>Reachable only from your computer</h3>
+							<p>Bound to 127.0.0.1; requests from other sites' pages and rebinding tricks are refused.</p>
+							<code>apps/server/test/server.test.ts</code>
+						</li>
+						<li>
+							<h3>No third-party runtime code</h3>
+							<p>Core, server and status line depend on nothing outside the repo. pnpm runs no install scripts.</p>
+							<code>pnpm audit · pnpm ignored-builds</code>
+						</li>
+					</ul>
+				</div>
+			</section>
+
+			<!-- How it works -->
+			<section id="how" class="section" aria-labelledby="how-title">
+				<div class="wrap section-inner">
+					<div class="section-head">
+						<p class="eyebrow">How it works</p>
+						<h2 id="how-title">Two tools, both limits, one glance.</h2>
+						<p class="lead">Hourglass reads what Claude Code and Codex already write on your computer. Each limit turns amber from 75% used and red from 90%, always with its word; details are one click away.</p>
+					</div>
+					<ol class="steps">
+						<li>
+							<span class="step-number" aria-hidden="true">01</span>
+							<h3>Claude Code status line</h3>
+							<p>Claude Code sends its quota to the status line after each reply. Hourglass shows it there and saves only the percentages, reset times and when they were read.</p>
+							<code class="snippet">Opus · high · 5h 24% used · 7d 41% used</code>
+						</li>
+						<li>
+							<span class="step-number" aria-hidden="true">02</span>
+							<h3>Codex session logs</h3>
+							<p>Codex records its rate limits in its own session logs. After the first read, Hourglass reads only new lines, and keeps only the usage numbers and the plan name.</p>
+							<code class="snippet">~/.codex/sessions/**/*.jsonl</code>
+						</li>
+						<li>
+							<span class="step-number" aria-hidden="true">03</span>
+							<h3>A dashboard on your machine</h3>
+							<p>A local server serves the dashboard and updates it live. Both limits per tool, reset times, and tokens by model.</p>
+							<code class="snippet">http://127.0.0.1:4747</code>
+						</li>
+					</ol>
+				</div>
+			</section>
+
+			<!-- Menu bar app -->
+			<section class="section section-alt" aria-labelledby="menubar-title">
+				<div class="wrap section-inner menubar">
+					<div class="menubar-copy">
+						<p class="pill">Coming soon · R0.2</p>
+						<h2 id="menubar-title">In your menu bar, always in sight.</h2>
+						<p class="lead">A small native app, built with Tauri, that keeps the limit with the least left one glance away. Same data, same privacy.</p>
+					</div>
+					<div class="menubar-art" role="img" aria-label="Preview: the menu bar shows Codex's 5-hour limit, low remaining at 82% used; its panel lists Codex and Claude Code">
+						<div class="menubar-strip" aria-hidden="true">
+							<span class="menubar-extra">Wi‑Fi</span><span class="menubar-extra">100%</span>
+							<span class="menubar-item">
+								<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9" /></svg>
+								Low · 82%
+							</span>
+							<span>Thu 14:32</span>
+						</div>
+						<div class="menubar-panel" aria-hidden="true">
+							<div class="limit">
+								<div class="limit-top">
+									<span class="limit-label">Codex · 5-hour <span class="badge badge-low badge-small">Low remaining</span></span>
+									<span class="text-low strong">82% used</span>
+								</div>
+								<div class="track track-light"><div class="fill level-low w-82"></div></div>
+								<div class="limit-foot"><span>18% left</span><span>Resets in 47m</span></div>
+							</div>
+							<div class="limit">
+								<div class="limit-top">
+									<span>Claude Code · 5-hour</span>
+									<span class="strong">24% used</span>
+								</div>
+								<div class="track track-light"><div class="fill level-ok w-24"></div></div>
+								<div class="limit-foot"><span>76% left</span><span>Resets in 2h 13m</span></div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- Get it -->
+			<section id="get" class="section" aria-labelledby="get-title">
+				<div class="wrap section-inner get">
+					<div class="get-copy">
+						<p class="eyebrow">Get it</p>
+						<h2 id="get-title">Four commands today.</h2>
+						<p class="lead">Needs Node 26 and pnpm 10, on macOS or Linux. A one-click download arrives with R0.3.</p>
+						<p class="note">The status-line setup reads Claude Code's settings file, which can hold tokens, to change one entry. It keeps a backup readable only by you and prints only that entry.</p>
+						<div class="actions">
+							<a class="button button-primary button-small" href="/demo/">Try the live demo</a>
+						</div>
+					</div>
+					<div class="terminal">
+						<div class="terminal-bar dots" aria-hidden="true"><span></span><span></span><span></span></div>
+						<pre><code><span class="prompt" aria-hidden="true">$ </span>git clone https://github.com/elibattistoni/hourglass &amp;&amp; cd hourglass
+<span class="prompt" aria-hidden="true">$ </span>pnpm install
+<span class="prompt" aria-hidden="true">$ </span>pnpm statusline:install   <span class="prompt"># once</span>
+<span class="prompt" aria-hidden="true">$ </span>pnpm start
+<span class="result">→ http://127.0.0.1:4747</span></code></pre>
+					</div>
+				</div>
+			</section>
+		</main>
+
+		<footer class="site-footer">
+			<div class="wrap footer-inner">
+				<span>Hourglass · a portfolio project</span>
+				<a href="https://github.com/elibattistoni/hourglass">Source on GitHub</a>
+			</div>
+		</footer>
+	</body>
+</html>

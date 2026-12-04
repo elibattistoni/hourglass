@@ -1238,12 +1238,28 @@ h1 .serif {
 
 /* How it works */
 
+/* One column on narrow screens; from 820px an inverted triangle: two boxes on top, the third
+ * centred below, each half the width so the snippets fit on one line. */
 .steps {
 	list-style: none;
 	padding: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+	grid-template-columns: 1fr;
 	gap: 20px;
+}
+
+@media (min-width: 820px) {
+	.steps {
+		grid-template-columns: repeat(4, 1fr);
+	}
+
+	.steps li {
+		grid-column: span 2;
+	}
+
+	.steps li:nth-child(3) {
+		grid-column: 2 / span 2;
+	}
 }
 
 .steps li {

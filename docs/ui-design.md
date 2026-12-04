@@ -175,38 +175,42 @@ Window level (`windows[kind].state`):
 
 ## Light and dark
 
-The page follows the system setting (`prefers-color-scheme`) by default. A `System | Light | Dark`
+The dashboard follows the system setting (`prefers-color-scheme`) by default; the demo opens in
+dark, continuing the dark product page that links to it. A `System | Light | Dark`
 switch in the glance header (three 16 px icons: monitor, sun, moon, each named for screen readers and
 with a visible label on hover and keyboard focus; the pressed one inverted) forces one theme; the
 choice is
-remembered in the browser and `System` goes back to following the system. It is only in the glance
+remembered in the browser (in the demo too, `System` included) and `System` goes back to following
+the system. It is only in the glance
 view, and not in the popover, which follows its host. Added after the design review, on Elisa's
 request. Colours are tokens with a light and a dark value (the mockup's `.app` block is the
 reference):
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| page / card | `#f6f7f9` / `#ffffff` | `#0d0a08` / `#17120e` | backgrounds |
-| text / muted | `#151a21` / `#5a6371` | `#f4ede4` / `#b0a699` | main and secondary text |
-| faint | `#697482` | `#9a8f82` | outline of a bar without data; not for text (4.43:1 on the light page) |
-| track | `#e7eaef` | `#2a221b` | empty part of bars |
-| line | `#e1e5ea` | `#2a221b` | card edges and dividers |
-| chip / skeleton | `#eef1f5` / `#e9ecf1` | `#241c16` / `#221b15` | code and chip backgrounds, loading placeholders |
+| page / card | `#f6f3ee` / `#fffdfa` | `#0d0a08` / `#17120e` | backgrounds |
+| text / muted | `#1a1612` / `#5e564c` | `#f4ede4` / `#b0a699` | main and secondary text |
+| faint | `#776c60` | `#9a8f82` | outline of a bar without data; not for text (4.63:1 on the light page) |
+| track | `#ebe5dc` | `#2a221b` | empty part of bars |
+| line | `#e6e0d7` | `#2a221b` | card edges and dividers |
+| chip / skeleton | `#f1ece4` / `#ece6dd` | `#241c16` / `#221b15` | code and chip backgrounds, loading placeholders |
 | fill | `#2f6f8f` | `#5aa6c8` | bar fill of every healthy limit, links |
 | low (fill / text) | `#a96900` / `#8a5300` | `#e8a93a` / `#f0b54d` | amber level |
 | critical (fill / text) | `#c93a30` / `#a8261d` | `#ff6f61` / `#ff8a7e` | red level |
 
-The dark theme is the Hourglass brand's warm near-black (since the brand layer, 4 Dec 2026; before
-it was blue-grey, page `#0f1216`, card `#171b21`). Teal, amber and red are the same in both dark
-versions.
+Both themes use the Hourglass brand's warm neutrals (since the brand layer, 4 Dec 2026): a warm
+near-black in dark, a paper white in light. Before, both were blue-grey (dark page `#0f1216`, card
+`#171b21`; light page `#f6f7f9`, card `#ffffff`). No gold in the neutrals: amber means a level.
+Teal, amber and red didn't change.
 
 Contrast targets (WCAG AA): 4.5:1 for text, 3:1 for bars and pills against what's behind them, in
-both themes. Checked on cards and on the page colour (disconnected cards), last with the warm dark
-theme: the level words on their tinted pills 4.97–8.65:1, `% left` and reset times 5.67–8.23:1,
-level numbers 5.90–10.73:1, the bar fill 4.59–5.75:1 against the track, the faint outline
-4.43–6.23:1. The lowest values are all in the light theme, which didn't change; every dark value
-went up with the warm theme except the faint outline on cards (6.22 → 5.87:1). The light amber was
-darkened to `#a96900` in the first design review (3.70:1 against the track).
+both themes. Checked on cards and on the page colour (disconnected cards), last with the warm
+neutrals: the level words on their tinted pills 4.85–8.65:1, `% left` and reset times 6.52–8.23:1,
+level numbers 5.72–10.73:1, the bar fill 4.42–5.75:1 against the track, the faint outline
+4.63–6.23:1. The lowest values are all in the light theme; the tightest text is the amber
+`Low remaining` pill on the light page (4.85:1, was 4.97:1). Every dark value went up with the warm
+theme except the faint outline on cards (6.22 → 5.87:1). The light amber was darkened to `#a96900`
+in the first design review; against the warm track it is 3.56:1 (was 3.70:1).
 
 Type scale: page and detail titles 26 px / 600 Inter Tight, −0.02em (22 px on small screens), the
 brand name 14 px / 600 Inter Tight, tool names 19 px / 700,
@@ -264,5 +268,7 @@ the app's own files loads, as the server's CSP requires. Until it loads the titl
 - **Brand layer (D2, 4 Dec 2026; Notion task "Bring the Hourglass brand to the dashboard (logo,
   warm dark theme)"):** decided with Elisa from the D2 prototype, so the dashboard matches the
   product page. The hourglass mark and `Hourglass` above the title; Inter Tight 600 for the brand
-  name and both titles (the detail title too, so the two page titles stay one style); the warm dark
-  theme. Unchanged: the light theme, the teal, amber and red, and their thresholds.
+  name and both titles (the detail title too, so the two page titles stay one style); warm
+  neutrals in both themes (the light theme too, after Elisa saw the gallery: its cool greys felt
+  like another product next to the warm dark); the demo opens in dark. Unchanged: the teal, amber
+  and red, and their thresholds.

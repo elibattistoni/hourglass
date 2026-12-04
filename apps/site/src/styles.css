@@ -335,6 +335,8 @@ h3 {
 .hero {
 	padding-top: 72px;
 	padding-bottom: 120px;
+	/* The glow is wider than the art on tablets; its edge is transparent, so clipping hides nothing */
+	overflow-x: clip;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -1325,6 +1327,15 @@ h1 .serif {
 	color: var(--accent);
 }
 
+/* Wraps between its phrases ("5h 24% used" stays together) instead of scrolling */
+.snippet.snippet-wrap {
+	white-space: normal;
+}
+
+.snippet-wrap span {
+	white-space: nowrap;
+}
+
 .snippet {
 	margin-top: auto;
 	font-size: 12.5px;
@@ -1521,7 +1532,44 @@ h1 .serif {
 
 /* Phone width */
 
+/* Tablets: a smaller hourglass beside the copy instead of a tall row of its own */
+@media (max-width: 1100px) {
+	.hero {
+		gap: 40px;
+	}
+
+	.hero-copy {
+		flex-basis: 480px;
+	}
+
+	.hero-art {
+		flex-basis: 300px;
+		height: 480px;
+	}
+
+	.hourglass {
+		width: 300px;
+	}
+}
+
+/* When it does stack (below about 860px), no empty band around it */
+@media (max-width: 860px) {
+	.hero-art {
+		height: auto;
+		padding: 16px 0 48px;
+	}
+}
+
 @media (max-width: 640px) {
+	/* All four links on one row down to 360px, each at least 44px tall */
+	.site-nav {
+		gap: 10px;
+	}
+
+	.site-nav a:not(.nav-demo) {
+		padding: 13px 2px;
+	}
+
 	:root {
 		--gutter: 20px;
 	}

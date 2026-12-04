@@ -573,7 +573,8 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
   orbit keyframes are generated values (x and size from the angle): change them together. A
   "Pause animation" checkbox under it pauses every part at once (`:has(input:checked)` sets
   `animation-play-state`), because motion that runs longer than 5 s needs a way to stop it (WCAG
-  2.2.2). It shows only when the animation runs.
+  2.2.2). It shows only when the animation runs. Glows wider than their box are clipped by
+  `overflow-x: clip` on `.hero` and `.section`, or the page scrolls sideways on narrow screens.
 - **The dashboard copy** is static HTML in the dashboard's brand-layer look (logo, warm dark
   theme), with sample data. It doesn't follow changes to `packages/ui`: update it by hand when the
   dashboard's look changes.

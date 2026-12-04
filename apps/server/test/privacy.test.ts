@@ -699,3 +699,51 @@ describe("no network code beyond the allowed places", () => {
 		}
 	});
 });
+
+/** Attributes that make a browser load, send to, or go to a URL. */
+const URL_ATTRIBUTE = "\\b(src|srcset|href|poster|data|action|formaction)\\s*=";
+
+describe("the product page loads nothing from other sites", () => {
+	it("loads its files from its own site; only links go elsewhere", async () => {
+		const html = await readFile(join(REPO, "apps/site/index.html"), "utf8");
+		// Every URL attribute is double-quoted, so the checks below see them all.
+		expect(html).not.toMatch(new RegExp(`${URL_ATTRIBUTE}\\s*[^"\\s]`, "i"));
+		const loads: string[] = [];
+		const links: string[] = [];
+		for (const [, tag = "", attributes = ""] of html.matchAll(
+			/<([a-z][\w-]*)\b([^>]*)>/gi,
+		)) {
+			for (const [, name = "", url = ""] of attributes.matchAll(
+				new RegExp(`${URL_ATTRIBUTE}\\s*"([^"]*)"`, "gi"),
+			)) {
+				const isLink =
+					tag.toLowerCase() === "a" && name.toLowerCase() === "href";
+				(isLink ? links : loads).push(url);
+			}
+		}
+		// The favicon, the font preload and the stylesheet, at least.
+		expect(loads.length).toBeGreaterThanOrEqual(3);
+		for (const url of loads) expect(url).toMatch(/^\/(?!\/)/);
+		// A link loads nothing until it's followed: this site, or the repo.
+		expect(links.length).toBeGreaterThan(0);
+		for (const url of links) {
+			expect(url).toMatch(
+				/^(#|\/(?!\/)|https:\/\/github\.com\/elibattistoni\/hourglass$)/,
+			);
+		}
+		// And the browser enforces it.
+		expect(html).toMatch(
+			/Content-Security-Policy"\s+content="default-src 'self';/,
+		);
+	});
+
+	it("loads the stylesheet's fonts and images from its own site", async () => {
+		const css = await readFile(join(REPO, "apps/site/src/styles.css"), "utf8");
+		expect(css).not.toMatch(/@import/i);
+		const urls = [...css.matchAll(/\burl\(\s*["']?([^"')]*)/gi)].map(
+			([, url = ""]) => url,
+		);
+		expect(urls.length).toBeGreaterThan(0);
+		for (const url of urls) expect(url).toMatch(/^\/(?!\/)/);
+	});
+});

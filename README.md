@@ -549,7 +549,10 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
 - **Loads nothing from other sites, no analytics:** a Content Security Policy in the page
   (`default-src 'self'`, as the dashboard's) and `no-referrer`. The CSP also blocks inline styles
   and scripts, so all styling is in `src/styles.css`. A `<meta>` CSP can't set `frame-ancestors`,
-  and GitHub Pages sends no such header (see "Deploy").
+  and GitHub Pages sends no such header (see "Deploy"). `apps/server/test/privacy.test.ts` ("the
+  product page loads nothing from other sites") checks it: every file the page loads (`src`,
+  `href` outside links, the stylesheet's `url()`) starts with `/`, links go only to this site or
+  the GitHub repo, and the CSP is there.
 - **Fonts, self-hosted:** Inter Tight (variable), Instrument Serif italic (only the three serif
   headings) and JetBrains Mono (variable), latin subset, woff2. Copied from the Fontsource npm
   packages 5.3.0 (`@fontsource-variable/inter-tight`, `@fontsource-variable/jetbrains-mono`,

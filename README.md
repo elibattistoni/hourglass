@@ -1,8 +1,8 @@
 # Hourglass
 
 Glanceable usage monitor for Claude Code and Codex: how much of each subscription's 5-hour and weekly
-limits is left, and when they reset. Simple by design: both limits per tool at a glance, the one that
-runs out first highlighted; details one click away.
+limits is left, and when they reset. Simple by design: both limits per tool at a glance, each turning
+amber or red as it runs low; details one click away.
 
 > Formerly `ai-usage-monitor`. The package names (`@ai-usage-monitor/*`), the cache folder
 > (`~/.cache/ai-usage-monitor`) and the browser storage keys keep that name, so existing
@@ -515,8 +515,9 @@ pnpm --filter @ai-usage-monitor/site build     # to apps/site/dist
 pnpm --filter @ai-usage-monitor/site preview   # serves the build
 ```
 
-- **Separate app:** one HTML page and one CSS file, built with Vite; no React and no JavaScript on
-  the page. The dashboard (`apps/web`) and its privacy tests stay untouched.
+- **Separate app:** one HTML page and one CSS file, built with Vite; no React, and the built page
+  has no JavaScript (the `dev` server adds Vite's own client script; `preview` serves the build).
+  The dashboard (`apps/web`) and its privacy tests stay untouched.
 - **URL layout when deployed:** this page at `/`, the demo (`apps/web` built with `build:demo`) at
   `/demo/`. The demo build uses absolute `/assets/` paths, so it needs Vite `base: '/demo/'` in demo
   mode; that and the deploy are the deploy task, not done yet. Locally `/demo/` is a 404 here

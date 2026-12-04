@@ -33,48 +33,48 @@
 }
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme="light"]) {
-		--a-bg: #0f1216;
-		--a-surface: #171b21;
-		--a-line: #262c35;
-		--a-text: #e8ebf0;
-		--a-muted: #9ba4b1;
-		--a-faint: #929caa;
-		--a-track: #262c35;
+		--a-bg: #0d0a08;
+		--a-surface: #17120e;
+		--a-line: #2a221b;
+		--a-text: #f4ede4;
+		--a-muted: #b0a699;
+		--a-faint: #9a8f82;
+		--a-track: #2a221b;
 		--a-ok: #5aa6c8;
 		--a-low: #e8a93a;
 		--a-low-text: #f0b54d;
 		--a-crit: #ff6f61;
 		--a-crit-text: #ff8a7e;
-		--a-chip: #222831;
+		--a-chip: #241c16;
 		--a-banner: #2a2113;
 		--a-banner-line: #5a4419;
-		--a-skel: #232831;
+		--a-skel: #221b15;
 		--a-focus: #5aa6c8;
-		--a-tip: #e8ebf0;
-		--a-tip-text: #0f1216;
+		--a-tip: #f4ede4;
+		--a-tip-text: #0d0a08;
 		color-scheme: dark;
 	}
 }
 [data-theme="dark"] {
-	--a-bg: #0f1216;
-	--a-surface: #171b21;
-	--a-line: #262c35;
-	--a-text: #e8ebf0;
-	--a-muted: #9ba4b1;
-	--a-faint: #929caa;
-	--a-track: #262c35;
+	--a-bg: #0d0a08;
+	--a-surface: #17120e;
+	--a-line: #2a221b;
+	--a-text: #f4ede4;
+	--a-muted: #b0a699;
+	--a-faint: #9a8f82;
+	--a-track: #2a221b;
 	--a-ok: #5aa6c8;
 	--a-low: #e8a93a;
 	--a-low-text: #f0b54d;
 	--a-crit: #ff6f61;
 	--a-crit-text: #ff8a7e;
-	--a-chip: #222831;
+	--a-chip: #241c16;
 	--a-banner: #2a2113;
 	--a-banner-line: #5a4419;
-	--a-skel: #232831;
+	--a-skel: #221b15;
 	--a-focus: #5aa6c8;
-	--a-tip: #e8ebf0;
-	--a-tip-text: #0f1216;
+	--a-tip: #f4ede4;
+	--a-tip-text: #0d0a08;
 	color-scheme: dark;
 }
 

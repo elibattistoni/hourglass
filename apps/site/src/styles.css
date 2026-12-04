@@ -200,6 +200,11 @@ h2 {
 	letter-spacing: -0.03em;
 }
 
+/* The serif half of a section title starts on its own line */
+h2 .serif {
+	display: block;
+}
+
 h3 {
 	font-size: 20px;
 	font-weight: 600;

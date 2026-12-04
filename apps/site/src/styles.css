@@ -384,7 +384,9 @@ h1 .serif {
 	flex: 1 1 420px;
 	min-width: 0;
 	position: relative;
-	height: 560px;
+	/* The drawing's 560px, plus room for the pause label below what the flip reaches */
+	height: 636px;
+	padding-bottom: 76px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1532,8 +1534,9 @@ h1 .serif {
 
 /* Phone width */
 
-/* Tablets: a smaller hourglass beside the copy instead of a tall row of its own */
-@media (max-width: 1100px) {
+/* Tablets: a smaller hourglass beside the copy instead of a tall row of its own. Up to 1160px:
+ * below about 1135px the 360px drawing would turn past the screen edge. */
+@media (max-width: 1160px) {
 	.hero {
 		gap: 40px;
 	}
@@ -1542,21 +1545,24 @@ h1 .serif {
 		flex-basis: 480px;
 	}
 
+	/* Mid-flip the drawing is about 1.45x as wide as upright: 260px turns 376px wide, which
+	 * fits this 360px box plus the gap, without reaching the copy or the screen edge. */
 	.hero-art {
-		flex-basis: 300px;
+		flex-basis: 360px;
 		height: 480px;
 	}
 
 	.hourglass {
-		width: 300px;
+		width: 260px;
 	}
 }
 
-/* When it does stack (below about 860px), no empty band around it */
-@media (max-width: 860px) {
+/* Below 944px the art stacks under the copy (480 + 40 + 360 + the page padding no longer
+ * fit): no empty band around it. */
+@media (max-width: 943px) {
 	.hero-art {
 		height: auto;
-		padding: 16px 0 48px;
+		padding: 16px 0 76px;
 	}
 }
 
@@ -1589,7 +1595,7 @@ h1 .serif {
 		flex-basis: 100%;
 		height: auto;
 		/* Room below for the pause control */
-		padding: 24px 0 48px;
+		padding: 24px 0 76px;
 	}
 
 	.hero-glow {
@@ -1600,6 +1606,13 @@ h1 .serif {
 
 	.hourglass {
 		width: 240px;
+	}
+
+	/* 240px turns 347px wide: narrower screens get 210px (turns 304px wide) */
+	@media (max-width: 359px) {
+		.hourglass {
+			width: 210px;
+		}
 	}
 
 	.section-inner {

@@ -575,6 +575,12 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
   `animation-play-state`), because motion that runs longer than 5 s needs a way to stop it (WCAG
   2.2.2). It shows only when the animation runs. Glows wider than their box are clipped by
   `overflow-x: clip` on `.hero` and `.section`, or the page scrolls sideways on narrow screens.
+- **Sizing the hourglass:** mid-flip the drawing is about 1.45× as wide as upright and reaches
+  about 4% of its width above and below its box. So each size has a box that fits the turning
+  width and keeps 76px under it for the pause label: 360px on desktop, 260px from 1160px down
+  (beside the copy, then stacked below 944px), 240px on phones, 210px below 360px. The `.hero`
+  clip would otherwise cut the drawing at the screen edge. After changing a size or a
+  breakpoint, measure the drawing through the whole loop, not only upright.
 - **The dashboard copy** is static HTML in the dashboard's brand-layer look (logo, warm dark
   theme), with sample data. It doesn't follow changes to `packages/ui`: update it by hand when the
   dashboard's look changes.

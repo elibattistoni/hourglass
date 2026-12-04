@@ -51,6 +51,32 @@ export const demoEntry: Plugin = {
 	},
 };
 
+/** Where the demo is served when deployed: the product page is at `/`. */
+export const DEMO_BASE = "/demo/";
+
+/**
+ * The local server's Content-Security-Policy (apps/server), less
+ * `frame-ancestors`, which a `<meta>` can't set.
+ */
+export const DEMO_CSP =
+	"default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'";
+
+/**
+ * The deployed demo is static files on a host that sends no headers of its
+ * own (GitHub Pages), so the built page carries the local server's policy as
+ * `<meta>` tags: own files only, no referrer. Build only: the dev server
+ * injects its own client script.
+ */
+export const demoPolicy: Plugin = {
+	name: "demo-policy",
+	apply: "build",
+	transformIndexHtml: (html) =>
+		html.replace(
+			/<meta charset="utf-8" \/>/,
+			`$&\n\t\t<meta http-equiv="Content-Security-Policy" content="${DEMO_CSP}" />\n\t\t<meta name="referrer" content="no-referrer" />`,
+		),
+};
+
 /** Inter Tight's licence, next to the font in packages/ui. */
 export const FONT_LICENCE_FILE = fileURLToPath(
 	new URL("../../packages/ui/src/fonts/inter-tight-OFL.txt", import.meta.url),
@@ -74,7 +100,10 @@ export const fontLicence: Plugin = {
 };
 
 export default defineConfig(({ mode }) => ({
-	plugins: mode === "demo" ? [demoEntry, fontLicence] : [fontLicence],
+	plugins:
+		mode === "demo" ? [demoEntry, demoPolicy, fontLicence] : [fontLicence],
+	// The demo's files are served under /demo/, the local app's from the root.
+	base: mode === "demo" ? DEMO_BASE : "/",
 	resolve: {
 		alias: [{ find: /^@ai-usage-monitor\/core$/, replacement: coreSource }],
 	},

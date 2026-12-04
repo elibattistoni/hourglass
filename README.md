@@ -666,11 +666,13 @@ Python 3 (standard library only) and reads the snapshot saved by the status line
 python3 -I spike/glance.py
 ```
 
-```
-Claude 93% · Codex 90%   (remaining, whichever window runs out first)
+Example output (made-up numbers and plan, not a real reading):
 
-Claude  5h 100% left, resets Mon 23:20 | week 93% left, resets Wed 16:00   (data from 0 min ago)
-Codex   [plus] 5h 94% left, resets Mon 22:25 | week 90% left, resets Sat 21:12   (data from 14 min ago)
+```
+Claude 62% · Codex 47%   (remaining, whichever window runs out first)
+
+Claude  5h 62% left, resets Tue 14:30 | week 81% left, resets Thu 09:00   (data from 2 min ago)
+Codex   [pro] 5h 88% left, resets Tue 15:10 | week 47% left, resets Fri 18:45   (data from 9 min ago)
 ```
 
 A window whose reset time has passed is shown as reset (100% left), since no newer data can exist yet.

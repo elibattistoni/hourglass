@@ -78,9 +78,10 @@ Known limits:
   watcher tell files apart by device and inode number, and Linux often gives a file deleted and
   recreated right away the same number. So a settings file swapped for an identical copy during
   `install` isn't refused, and a watched folder that is deleted and recreated stops sending instant
-  updates (the 30 s re-read still updates the dashboard). Two tests fail on Linux for this:
-  `setup.test.ts` "refuses a file replaced (same content)…" and `units.test.ts` "still sees
-  changes after a watched folder is replaced". Found 4 Dec 2026; not fixed yet.
+  updates (the 30 s re-read still updates the dashboard). The two tests for this are skipped on
+  Linux until it's fixed: `setup.test.ts` "refuses a file replaced (same content)…" and
+  `units.test.ts` "still sees changes after a watched folder is replaced". Found 4 Dec 2026; not
+  fixed yet.
 
 ## Data sources (verified in R0.0, Claude Code 2.1.332, codex-cli 0.172.0)
 

@@ -1,0 +1,80 @@
+name: Product page and demo on GitHub Pages
+
+# Every push to main publishes the product page (apps/site) at / and the demo
+# (apps/web, demo mode: made-up data, no code that reads real usage) at /demo/,
+# on hourglass.develysverse.com. workflow_dispatch redeploys by hand.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+# One deployment at a time; a newer push waits instead of cancelling one that
+# is half done.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Runs all package code (install, tests, build) with read-only access.
+  build:
+    name: Build and check the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          # No cache: what gets published is built only from the lockfile.
+          package-manager-cache: false
+
+      # The version in package.json's packageManager field.
+      - name: Install pnpm
+        run: npm install --global --ignore-scripts pnpm@10.7.1
+
+      # --ignore-scripts: dependencies can't run install scripts in CI.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Run tests
+        run: pnpm test
+
+      # Builds both apps, puts them in dist-pages and checks it: no local-app
+      # code, every demo path under /demo/, the demo's own policy.
+      - name: Build and check
+        run: pnpm build:pages
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist-pages
+
+  # Publishes the artifact. Holds the Pages credentials and runs no repo or
+  # package code.
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # publish the uploaded site
+      id-token: write # deploy-pages proves the run's identity to Pages with an OIDC token
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

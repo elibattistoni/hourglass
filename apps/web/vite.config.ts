@@ -25,7 +25,9 @@ export const LIVE_ENTRY_FILE = fileURLToPath(
  *
  * The dashboard page also gets the demo's default theme on `<html>`, so the
  * first paint, before the script runs, is already dark rather than the
- * system's theme. The script then applies a saved choice, if any.
+ * system's theme. The script then applies a saved choice, if any. And it gets
+ * the demo's own name and description, which link previews and search show
+ * (the script then puts the limits in the title).
  */
 export const demoEntry: Plugin = {
 	name: "demo-entry",
@@ -34,10 +36,12 @@ export const demoEntry: Plugin = {
 		order: "pre",
 		handler: (html) => {
 			if (!html.includes(`src="${LIVE_ENTRY}"`)) return html;
-			const page = html.replaceAll(
-				`src="${LIVE_ENTRY}"`,
-				`src="${DEMO_ENTRY}"`,
-			);
+			const page = html
+				.replaceAll(`src="${LIVE_ENTRY}"`, `src="${DEMO_ENTRY}"`)
+				.replace(
+					/<title>[^<]*<\/title>/,
+					`<title>${DEMO_TITLE}</title>\n\t\t<meta name="description" content="${DEMO_DESCRIPTION}" />`,
+				);
 			return DEMO_THEME.fallback === "system"
 				? page
 				: page.replace(/<html\b/, `<html data-theme="${DEMO_THEME.fallback}"`);
@@ -49,6 +53,37 @@ export const demoEntry: Plugin = {
 		}
 		return null;
 	},
+};
+
+/** The demo page's name and description, before its script runs. */
+export const DEMO_TITLE = "Hourglass live demo";
+export const DEMO_DESCRIPTION =
+	"Hourglass on made-up data: Claude Code and Codex limits filling and resetting, at 120× speed.";
+
+/** Where the demo is served when deployed: the product page is at `/`. */
+export const DEMO_BASE = "/demo/";
+
+/**
+ * The local server's Content-Security-Policy (apps/server), less
+ * `frame-ancestors`, which a `<meta>` can't set.
+ */
+export const DEMO_CSP =
+	"default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'";
+
+/**
+ * The deployed demo is static files on a host that sends no headers of its
+ * own (GitHub Pages), so the built page carries the local server's policy as
+ * `<meta>` tags: own files only, no referrer. Build only: the dev server
+ * injects its own client script.
+ */
+export const demoPolicy: Plugin = {
+	name: "demo-policy",
+	apply: "build",
+	transformIndexHtml: (html) =>
+		html.replace(
+			/<meta charset="utf-8" \/>/,
+			`$&\n\t\t<meta http-equiv="Content-Security-Policy" content="${DEMO_CSP}" />\n\t\t<meta name="referrer" content="no-referrer" />`,
+		),
 };
 
 /** Inter Tight's licence, next to the font in packages/ui. */
@@ -74,7 +109,10 @@ export const fontLicence: Plugin = {
 };
 
 export default defineConfig(({ mode }) => ({
-	plugins: mode === "demo" ? [demoEntry, fontLicence] : [fontLicence],
+	plugins:
+		mode === "demo" ? [demoEntry, demoPolicy, fontLicence] : [fontLicence],
+	// The demo's files are served under /demo/, the local app's from the root.
+	base: mode === "demo" ? DEMO_BASE : "/",
 	resolve: {
 		alias: [{ find: /^@ai-usage-monitor\/core$/, replacement: coreSource }],
 	},

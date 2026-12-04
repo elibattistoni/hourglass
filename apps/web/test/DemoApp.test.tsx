@@ -88,6 +88,12 @@ describe("DemoApp", () => {
 		render(<DemoApp />);
 		const bar = screen.getByRole("complementary", { name: "Demo" });
 		expect(bar.textContent).toContain("Fake data, not anyone’s real usage.");
+		// Back to the product page, at the site's root.
+		expect(
+			screen
+				.getByRole("link", { name: "About Hourglass" })
+				.getAttribute("href"),
+		).toBe("/");
 		expect(bar.textContent).toContain("120× speed");
 		// The demo clock's time: 2 demo minutes pass each real second.
 		const time = () => bar.querySelector(".demo-time b")?.textContent;

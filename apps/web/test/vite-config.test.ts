@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url";
 import { type ConfigEnv, resolveConfig, type UserConfig } from "vite";
 import { describe, expect, it } from "vitest";
 import config, {
+	DEMO_CSP,
+	DEMO_DESCRIPTION,
+	DEMO_TITLE,
 	demoEntry,
+	demoPolicy,
 	FONT_LICENCE_FILE,
 	fontLicence,
 	LIVE_ENTRY_FILE,
@@ -54,8 +58,35 @@ describe("vite config", () => {
 	it("proxies /api to the local server, except in demo mode", () => {
 		expect(configFor("development").server?.proxy).toHaveProperty("/api");
 		expect(configFor("demo").server?.proxy).toBeUndefined();
-		expect(configFor("demo").plugins).toEqual([demoEntry, fontLicence]);
+		expect(configFor("demo").plugins).toEqual([
+			demoEntry,
+			demoPolicy,
+			fontLicence,
+		]);
 		expect(configFor("development").plugins).toEqual([fontLicence]);
+	});
+
+	it("serves the demo under /demo/ and the local app from the root", async () => {
+		expect((await previewConfig("demo")).base).toBe("/demo/");
+		expect((await previewConfig("production")).base).toBe("/");
+	});
+
+	it("gives the built demo page the local server's policy, as meta tags", async () => {
+		const policy = demoPolicy.transformIndexHtml as (html: string) => string;
+		const page = policy(
+			'<html lang="en">\n\t<head>\n\t\t<meta charset="utf-8" />',
+		);
+		expect(demoPolicy.apply).toBe("build");
+		expect(page).toContain(
+			`<meta http-equiv="Content-Security-Policy" content="${DEMO_CSP}" />`,
+		);
+		expect(page).toContain('<meta name="referrer" content="no-referrer" />');
+		// The same policy as the server's header, less what a meta can't set.
+		const server = await readFile(
+			fileURLToPath(new URL("../../server/src/server.ts", import.meta.url)),
+			"utf8",
+		);
+		expect(server).toContain(`"${DEMO_CSP}; frame-ancestors 'none'"`);
 	});
 
 	it("puts the font's licence next to the font in every build", async () => {
@@ -84,6 +115,16 @@ describe("vite config", () => {
 		}
 		const gallery = '<script type="module" src="/src/gallery.tsx"></script>';
 		expect(rewrite(gallery, "/gallery.html")).toBe(gallery);
+	});
+
+	it("names and describes the demo page, without the local app's title", () => {
+		const page = `<head>\n\t\t<title>AI usage</title>\n${INDEX}</head>`;
+		const demo = rewrite(page, "/");
+		expect(demo).toContain(`<title>${DEMO_TITLE}</title>`);
+		expect(demo).toContain(
+			`<meta name="description" content="${DEMO_DESCRIPTION}" />`,
+		);
+		expect(demo).not.toContain("AI usage");
 	});
 
 	it("paints the demo dark from the start, before its script runs", () => {

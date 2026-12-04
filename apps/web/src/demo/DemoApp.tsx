@@ -234,6 +234,10 @@ export function DemoApp() {
 					<p className="demo-note">
 						<span className="demo-tag">Demo</span>
 						<span>Fake data, not anyone’s real usage.</span>
+						{/* The product page, served at the site's root (the demo is at /demo/). */}
+						<a className="demo-home" href="/">
+							About Hourglass
+						</a>
 					</p>
 					<div className="demo-controls">
 						{typical && (

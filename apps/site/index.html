@@ -50,8 +50,9 @@
 							Try the live demo
 							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 						</a>
-						<a class="button button-ghost" href="#get">Get it from source</a>
+						<a class="button button-ghost" href="#get">Get Hourglass</a>
 					</div>
+					<p class="note hero-note">Run it from source today · desktop app coming soon</p>
 				</div>
 
 				<div class="hero-art">
@@ -306,13 +307,37 @@
 				</div>
 			</section>
 
+			<!-- Get it -->
+			<section id="get" class="section section-alt" aria-labelledby="get-title">
+				<div class="wrap section-inner get">
+					<div class="get-copy">
+						<p class="eyebrow">Get it</p>
+						<h2 id="get-title">Four commands, <em class="serif">today.</em></h2>
+						<p class="lead">Today you run it from source: it starts a local server and opens the dashboard in your browser. Needs Node 26 and pnpm 10, on macOS or Linux.</p>
+						<p class="note">The status-line setup reads Claude Code's settings file, which can hold tokens, to change one entry. It keeps a backup readable only by you and prints only that entry.</p>
+						<div class="actions">
+							<a class="button button-primary button-small" href="/demo/">Try the live demo</a>
+						</div>
+					</div>
+					<div class="terminal">
+						<div class="terminal-bar dots" aria-hidden="true"><span></span><span></span><span></span></div>
+						<pre><code><span class="prompt" aria-hidden="true">$ </span>git clone https://github.com/elibattistoni/hourglass &amp;&amp; \
+  cd hourglass
+<span class="prompt" aria-hidden="true">$ </span>pnpm install
+<span class="prompt" aria-hidden="true">$ </span>pnpm statusline:install   <span class="prompt"># once</span>
+<span class="prompt" aria-hidden="true">$ </span>pnpm start
+<span class="result">→ http://127.0.0.1:4747</span></code></pre>
+					</div>
+				</div>
+			</section>
+
 			<!-- Menu bar app -->
-			<section class="section section-alt" aria-labelledby="menubar-title">
+			<section class="section" aria-labelledby="menubar-title">
 				<div class="wrap section-inner menubar">
 					<div class="menubar-copy">
-						<p class="pill">Coming soon · R0.2</p>
-						<h2 id="menubar-title">In your menu bar, always in sight.</h2>
-						<p class="lead">A small native app, built with Tauri, that keeps the limit with the least left one glance away. Same data, same privacy.</p>
+						<p class="pill">Desktop app · R0.2</p>
+						<h2 id="menubar-title">In your menu bar, <em class="serif">coming soon.</em></h2>
+						<p class="lead">A small native app, built with Tauri, that keeps the limit with the least left one glance away. Same data, same privacy, without a server to start or a browser tab to keep open. Then a one-click download.</p>
 					</div>
 					<div class="menubar-art" role="img" aria-label="Preview: the menu bar shows Codex's 5-hour limit, low remaining at 82% used; its panel lists Codex and Claude Code">
 						<div class="menubar-strip" aria-hidden="true">
@@ -341,30 +366,6 @@
 								<div class="limit-foot"><span>76% left</span><span>Resets in 2h 13m</span></div>
 							</div>
 						</div>
-					</div>
-				</div>
-			</section>
-
-			<!-- Get it -->
-			<section id="get" class="section" aria-labelledby="get-title">
-				<div class="wrap section-inner get">
-					<div class="get-copy">
-						<p class="eyebrow">Get it</p>
-						<h2 id="get-title">Four commands today.</h2>
-						<p class="lead">Needs Node 26 and pnpm 10, on macOS or Linux. A one-click download arrives with R0.3.</p>
-						<p class="note">The status-line setup reads Claude Code's settings file, which can hold tokens, to change one entry. It keeps a backup readable only by you and prints only that entry.</p>
-						<div class="actions">
-							<a class="button button-primary button-small" href="/demo/">Try the live demo</a>
-						</div>
-					</div>
-					<div class="terminal">
-						<div class="terminal-bar dots" aria-hidden="true"><span></span><span></span><span></span></div>
-						<pre><code><span class="prompt" aria-hidden="true">$ </span>git clone https://github.com/elibattistoni/hourglass &amp;&amp; \
-  cd hourglass
-<span class="prompt" aria-hidden="true">$ </span>pnpm install
-<span class="prompt" aria-hidden="true">$ </span>pnpm statusline:install   <span class="prompt"># once</span>
-<span class="prompt" aria-hidden="true">$ </span>pnpm start
-<span class="result">→ http://127.0.0.1:4747</span></code></pre>
 					</div>
 				</div>
 			</section>

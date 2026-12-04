@@ -531,8 +531,9 @@ the page (`location.href = "/"`).
 ## Product page (`apps/site`)
 
 The public page for Hourglass: what it does, a copy of the dashboard, the privacy claims with their
-tests, how it works, the menu-bar app (R0.2) and how to get it. Built from design "A4 · Ember,
-refined"; the design decisions are on the Notion task.
+tests, how it works, how to get it today (from source) and, after it, the coming menu-bar app
+(R0.2): what exists today first, what's coming second, and the app described only in its own
+section. Built from design "A4 · Ember, refined"; the design decisions are on the Notion task.
 
 ```sh
 pnpm --filter @ai-usage-monitor/site dev       # http://127.0.0.1:5173/ (or the next free port)

@@ -1,6 +1,8 @@
 /**
  * The theme picked with the System / Light / Dark switch, remembered in this
- * browser. `system` (the default) follows the operating system's setting.
+ * browser. `system` follows the operating system's setting. Each page has a
+ * default for when nothing is saved: `system` for the local app, `dark` for
+ * the demo (it continues the dark product page).
  */
 import type { ThemePreference } from "@ai-usage-monitor/ui";
 
@@ -10,25 +12,31 @@ function isTheme(value: unknown): value is ThemePreference {
 	return value === "system" || value === "light" || value === "dark";
 }
 
-/** The saved theme, or `system` when none is saved or storage is blocked. */
+/** The saved theme, or the page's default when none is saved or storage is blocked. */
 export function loadTheme(
 	storage: Pick<Storage, "getItem"> | null,
+	fallback: ThemePreference = "system",
 ): ThemePreference {
 	try {
 		const saved = storage?.getItem(THEME_KEY);
-		return isTheme(saved) ? saved : "system";
+		return isTheme(saved) ? saved : fallback;
 	} catch {
-		return "system";
+		return fallback;
 	}
 }
 
-/** Saves the theme; does nothing when storage is blocked (private windows). */
+/**
+ * Saves the theme; does nothing when storage is blocked (private windows).
+ * The page's default is saved as nothing, so `system` is saved on a page
+ * whose default is another theme.
+ */
 export function saveTheme(
 	storage: Pick<Storage, "setItem" | "removeItem"> | null,
 	theme: ThemePreference,
+	fallback: ThemePreference = "system",
 ): void {
 	try {
-		if (theme === "system") storage?.removeItem(THEME_KEY);
+		if (theme === fallback) storage?.removeItem(THEME_KEY);
 		else storage?.setItem(THEME_KEY, theme);
 	} catch {
 		// Not remembered; the switch still works for this page.

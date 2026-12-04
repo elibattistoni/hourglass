@@ -4,7 +4,11 @@
  * Nothing connects anywhere: the connection states are acted out here.
  */
 import "./demo.css";
-import { type Connection, clockTime } from "@ai-usage-monitor/ui";
+import {
+	type Connection,
+	clockTime,
+	type ThemePreference,
+} from "@ai-usage-monitor/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Dashboard, type Source } from "../App";
 import { RETRY_DELAYS_MS, SLOW_AFTER_MS } from "../stream";
@@ -19,6 +23,12 @@ import {
 import { SCENARIOS, type ScenarioId, scenario, typicalDay } from "./data";
 
 const LIVE: Connection = { state: "live" };
+
+/**
+ * The demo opens in dark, continuing the dark product page that links to it;
+ * the theme switch still offers System, Light and Dark.
+ */
+export const DEMO_THEME: ThemePreference = "dark";
 
 /** How long an acted-out reconnection attempt runs before it fails. */
 export const ATTEMPT_MS = 1500;
@@ -272,7 +282,7 @@ export function DemoApp() {
 					</div>
 				</div>
 			</aside>
-			<Dashboard source={source} titleNote="demo" />
+			<Dashboard source={source} titleNote="demo" defaultTheme={DEMO_THEME} />
 		</>
 	);
 }

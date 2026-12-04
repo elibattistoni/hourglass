@@ -133,13 +133,17 @@ function useLiveSource(url: string): Source {
 }
 
 /** The theme switch's choice: applied to the page and remembered. */
-function useTheme(): [ThemePreference, (theme: ThemePreference) => void] {
-	const [theme, setTheme] = useState(() => loadTheme(browserStorage()));
+function useTheme(
+	fallback: ThemePreference,
+): [ThemePreference, (theme: ThemePreference) => void] {
+	const [theme, setTheme] = useState(() =>
+		loadTheme(browserStorage(), fallback),
+	);
 	useEffect(() => {
 		applyTheme(document.documentElement, theme);
 	}, [theme]);
 	const change = (next: ThemePreference) => {
-		saveTheme(browserStorage(), next);
+		saveTheme(browserStorage(), next, fallback);
 		setTheme(next);
 	};
 	return [theme, change];
@@ -147,19 +151,22 @@ function useTheme(): [ThemePreference, (theme: ThemePreference) => void] {
 
 /**
  * The whole page for one source of data. `titleNote` is added to the tab
- * title in brackets, e.g. `(demo)`.
+ * title in brackets, e.g. `(demo)`. `defaultTheme` is the theme when none is
+ * saved (the same as given to `mount`).
  */
 export function Dashboard({
 	source,
 	titleNote,
+	defaultTheme = "system",
 }: {
 	source: Source;
 	titleNote?: string;
+	defaultTheme?: ThemePreference;
 }) {
 	const realNow = useNow(source.snapshot, source.now === undefined);
 	const now = source.now ?? realNow;
 	const [view, open, back] = useHashView();
-	const [theme, setTheme] = useTheme();
+	const [theme, setTheme] = useTheme(defaultTheme);
 	const limits = tabTitle(
 		source.snapshot === null ? null : toolsAt(source.snapshot, now),
 	);

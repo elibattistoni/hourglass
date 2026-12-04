@@ -35,6 +35,14 @@ describe("loadTheme", () => {
 		expect(loadTheme(null)).toBe("system");
 		expect(loadTheme(blocked)).toBe("system");
 	});
+
+	it("falls back to the page's default instead, when it has one (the demo: dark)", () => {
+		expect(loadTheme(memory(), "dark")).toBe("dark");
+		expect(loadTheme(memory({ [THEME_KEY]: "purple" }), "dark")).toBe("dark");
+		expect(loadTheme(blocked, "dark")).toBe("dark");
+		expect(loadTheme(memory({ [THEME_KEY]: "system" }), "dark")).toBe("system");
+		expect(loadTheme(memory({ [THEME_KEY]: "light" }), "dark")).toBe("light");
+	});
 });
 
 describe("saveTheme", () => {
@@ -43,6 +51,14 @@ describe("saveTheme", () => {
 		saveTheme(s, "dark");
 		expect(s.data.get(THEME_KEY)).toBe("dark");
 		saveTheme(s, "system");
+		expect(s.data.has(THEME_KEY)).toBe(false);
+	});
+
+	it("with a dark default, saves system and forgets the choice for dark", () => {
+		const s = memory();
+		saveTheme(s, "system", "dark");
+		expect(s.data.get(THEME_KEY)).toBe("system");
+		saveTheme(s, "dark", "dark");
 		expect(s.data.has(THEME_KEY)).toBe(false);
 	});
 

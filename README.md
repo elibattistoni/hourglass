@@ -78,9 +78,10 @@ Known limits:
   watcher tell files apart by device and inode number, and Linux often gives a file deleted and
   recreated right away the same number. So a settings file swapped for an identical copy during
   `install` isn't refused, and a watched folder that is deleted and recreated stops sending instant
-  updates (the 30 s re-read still updates the dashboard). Two tests fail on Linux for this:
-  `setup.test.ts` "refuses a file replaced (same content)…" and `units.test.ts` "still sees
-  changes after a watched folder is replaced". Found 4 Dec 2026; not fixed yet.
+  updates (the 30 s re-read still updates the dashboard). The two tests for this are skipped on
+  Linux until it's fixed: `setup.test.ts` "refuses a file replaced (same content)…" and
+  `units.test.ts` "still sees changes after a watched folder is replaced". Found 4 Dec 2026; not
+  fixed yet.
 
 ## Data sources (verified in R0.0, Claude Code 2.1.332, codex-cli 0.172.0)
 
@@ -121,7 +122,8 @@ The demo is a static build of `apps/web` in demo mode, so it can be hosted anywh
 
 ## Development
 
-Requires Node 26 and pnpm 10. pnpm doesn't run dependency install scripts; none are needed.
+Requires Node 26 (the version is in `.nvmrc`, which the workflows read too) and pnpm 10. pnpm
+doesn't run dependency install scripts; none are needed.
 
 ```sh
 pnpm install
@@ -548,7 +550,10 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
 - **Loads nothing from other sites, no analytics:** a Content Security Policy in the page
   (`default-src 'self'`, as the dashboard's) and `no-referrer`. The CSP also blocks inline styles
   and scripts, so all styling is in `src/styles.css`. A `<meta>` CSP can't set `frame-ancestors`,
-  and GitHub Pages sends no such header (see "Deploy").
+  and GitHub Pages sends no such header (see "Deploy"). `apps/server/test/privacy.test.ts` ("the
+  product page loads nothing from other sites") checks it: every file the page loads (`src`,
+  `href` outside links, the stylesheet's `url()`) starts with `/`, links go only to this site or
+  the GitHub repo, and the CSP is there.
 - **Fonts, self-hosted:** Inter Tight (variable), Instrument Serif italic (only the three serif
   headings) and JetBrains Mono (variable), latin subset, woff2. Copied from the Fontsource npm
   packages 5.3.0 (`@fontsource-variable/inter-tight`, `@fontsource-variable/jetbrains-mono`,
@@ -560,6 +565,22 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
 - **The dashboard copy** is static HTML in the dashboard's brand-layer look (logo, warm dark
   theme), with sample data. It doesn't follow changes to `packages/ui`: update it by hand when the
   dashboard's look changes.
+
+## CI on pull requests
+
+Two workflows run on every pull request, and the `protect-main` ruleset requires all their checks
+to pass before a merge. They have read-only access and no `paths:` filter (a required check that
+never starts would block the PR). Actions are pinned to commit SHAs, Docker images by digest.
+
+- **`ci.yml`:** on Ubuntu and macOS (the README says both), install with `--frozen-lockfile
+  --ignore-scripts`, then `pnpm lint`, `pnpm typecheck`, `pnpm test` (all tests), `pnpm build`;
+  on Ubuntu also `pnpm build:pages`, the deploy's own build and checks.
+- **`security.yml`:** TruffleHog (secrets in the PR's commits, unverified matches included),
+  Semgrep (code patterns; only findings the PR adds), dependency review (packages the PR adds or
+  changes, fails on high or critical) and `pnpm audit --audit-level=high` (the whole lockfile, so
+  a newly published advisory blocks every PR until it's handled).
+- **Linux:** two tests are skipped there until the inode bug is fixed (see "Known limits" under
+  "Privacy by design").
 
 ## Deploy (GitHub Pages)
 
@@ -578,7 +599,7 @@ pnpm build:pages   # builds apps/site and the demo, puts both in dist-pages and 
   with `--frozen-lockfile --ignore-scripts`, `pnpm test:pages` (the tests of what gets published:
   `packages/core`, `packages/ui`, `apps/web`), `pnpm build:pages`, then publish
   `dist-pages`. The build job has read-only access; only the deploy job, which runs no repo code,
-  can publish. Actions are pinned to commit SHAs.
+  can publish. Actions are pinned to commit SHAs. Node comes from `.nvmrc`.
 - **Custom domain:** set in the repo's settings (Pages → Custom domain), not with a `CNAME` file,
   which GitHub ignores when a workflow publishes. DNS: a `CNAME` record `hourglass` →
   `elibattistoni.github.io` on develysverse.com.

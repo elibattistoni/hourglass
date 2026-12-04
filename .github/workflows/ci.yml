@@ -1,0 +1,68 @@
+name: CI
+
+# Runs on every pull request; protect-main requires it before a merge.
+# No `paths:` filter on purpose: a required check that never starts would
+# block the PR for good.
+on:
+  pull_request:
+
+# Read-only: this workflow only checks code, it never deploys or writes.
+permissions:
+  contents: read
+
+# A new push to the same PR cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    # The README says macOS or Linux: the whole suite runs on both.
+    name: Checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # No cache: every run installs only what the lockfile says.
+          package-manager-cache: false
+
+      # The version in package.json's packageManager field.
+      - name: Install pnpm
+        run: npm install --global --ignore-scripts pnpm@10.7.1
+
+      # --ignore-scripts: dependencies can't run install scripts in CI.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # All tests: core, UI, web, the local server and the status line.
+      - name: Run tests
+        run: pnpm test
+
+      # What `pnpm start` and the status line run from (dist/).
+      - name: Build
+        run: pnpm build
+
+      # The same build and checks the Pages deploy runs: no local-app code,
+      # every demo path under /demo/, the demo's own policy.
+      - name: Build and check the Pages site
+        if: runner.os == 'Linux'
+        run: pnpm build:pages

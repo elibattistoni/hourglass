@@ -122,7 +122,8 @@ The demo is a static build of `apps/web` in demo mode, so it can be hosted anywh
 
 ## Development
 
-Requires Node 26 and pnpm 10. pnpm doesn't run dependency install scripts; none are needed.
+Requires Node 26 (the version is in `.nvmrc`, which the workflows read too) and pnpm 10. pnpm
+doesn't run dependency install scripts; none are needed.
 
 ```sh
 pnpm install
@@ -582,7 +583,7 @@ pnpm build:pages   # builds apps/site and the demo, puts both in dist-pages and 
   with `--frozen-lockfile --ignore-scripts`, `pnpm test:pages` (the tests of what gets published:
   `packages/core`, `packages/ui`, `apps/web`), `pnpm build:pages`, then publish
   `dist-pages`. The build job has read-only access; only the deploy job, which runs no repo code,
-  can publish. Actions are pinned to commit SHAs.
+  can publish. Actions are pinned to commit SHAs. Node comes from `.nvmrc`.
 - **Custom domain:** set in the repo's settings (Pages → Custom domain), not with a `CNAME` file,
   which GitHub ignores when a workflow publishes. DNS: a `CNAME` record `hourglass` →
   `elibattistoni.github.io` on develysverse.com.

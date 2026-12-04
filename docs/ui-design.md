@@ -180,8 +180,9 @@ dark, continuing the dark product page that links to it. A `System | Light | Dar
 switch in the glance header (three 16 px icons: monitor, sun, moon, each named for screen readers and
 with a visible label on hover and keyboard focus; the pressed one inverted) forces one theme; the
 choice is
-remembered in the browser (in the demo too, `System` included) and `System` goes back to following
-the system. It is only in the glance
+remembered in the browser (the demo under its own key, `System` included) and `System` goes back
+to following the system. The demo's HTML already carries `data-theme="dark"`, so its first paint,
+before the script runs, is dark. It is only in the glance
 view, and not in the popover, which follows its host. Added after the design review, on Elisa's
 request. Colours are tokens with a light and a dark value (the mockup's `.app` block is the
 reference):
@@ -203,14 +204,21 @@ near-black in dark, a paper white in light. Before, both were blue-grey (dark pa
 `#171b21`; light page `#f6f7f9`, card `#ffffff`). No gold in the neutrals: amber means a level.
 Teal, amber and red didn't change.
 
-Contrast targets (WCAG AA): 4.5:1 for text, 3:1 for bars and pills against what's behind them, in
-both themes. Checked on cards and on the page colour (disconnected cards), last with the warm
-neutrals: the level words on their tinted pills 4.85–8.65:1, `% left` and reset times 6.52–8.23:1,
-level numbers 5.72–10.73:1, the bar fill 4.42–5.75:1 against the track, the faint outline
-4.63–6.23:1. The lowest values are all in the light theme; the tightest text is the amber
-`Low remaining` pill on the light page (4.85:1, was 4.97:1). Every dark value went up with the warm
-theme except the faint outline on cards (6.22 → 5.87:1). The light amber was darkened to `#a96900`
-in the first design review; against the warm track it is 3.56:1 (was 3.70:1).
+Contrast targets (WCAG AA), in both themes: 4.5:1 for text; 3:1 for the bar fill against its track,
+the faint outline of a bar without data, and focus rings. Checked on cards and on the page colour
+(disconnected cards), last with the warm neutrals:
+
+- Text: the level words on their tinted pills 4.85–8.65:1, `% left` and reset times 6.52–8.23:1,
+  level numbers 5.72–10.73:1. The tightest is the amber `Low remaining` pill on the light page
+  (4.85:1, was 4.97:1).
+- Graphics: the bar fill 4.42–5.75:1 against the track, the faint outline 4.63–6.23:1. The light
+  amber was darkened to `#a96900` in the first design review; against the warm track it is 3.56:1
+  (was 3.70:1).
+- The pills' tinted backgrounds are decoration, not a target: 1.18–1.28:1 against the card or page.
+  The word in the pill carries the level, and its text meets 4.5:1.
+
+The lowest values are all in the light theme. With the warm dark theme every dark value went up
+except the faint outline (cards 6.22 → 5.87:1, page 6.76 → 6.23:1), still about twice the target.
 
 Type scale: page and detail titles 26 px / 600 Inter Tight, −0.02em (22 px on small screens), the
 brand name 14 px / 600 Inter Tight, tool names 19 px / 700,

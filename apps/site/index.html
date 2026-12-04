@@ -43,7 +43,7 @@
 					<p class="eyebrow">For Claude Code and Codex</p>
 					<h1>Your AI limits,<br /><em class="serif">before the sand runs out.</em></h1>
 					<p class="lead">
-						See how much of your 5-hour and weekly limits is left, and when they reset, in a dashboard that runs on your computer. It reads files Claude Code and Codex already write there; nothing leaves it.
+						See how much of your 5-hour and weekly limits is left, and when they reset, in a dashboard that runs on your computer. Codex's limits come from its local logs, Claude Code's from its status line. Nothing leaves your computer.
 					</p>
 					<div class="actions">
 						<a class="button button-primary button-glow" href="/demo/">
@@ -137,6 +137,7 @@
 							<li><span class="swatch level-ok" aria-hidden="true"></span>Room left</li>
 							<li><span class="swatch level-low" aria-hidden="true"></span>Low remaining <span class="muted">· from 75% used</span></li>
 							<li><span class="swatch level-out" aria-hidden="true"></span>Almost out <span class="muted">· from 90% used</span></li>
+							<li><span class="swatch level-out" aria-hidden="true"></span>Limit reached <span class="muted">· at 100%</span></li>
 						</ul>
 					</div>
 
@@ -238,7 +239,7 @@
 				<div class="wrap section-inner">
 					<div class="section-head section-head-wide">
 						<p class="eyebrow">Privacy by design</p>
-						<h2 id="privacy-title">Nothing leaves your machine. <em class="serif">Each claim has a test.</em></h2>
+						<h2 id="privacy-title">Nothing leaves your machine. <em class="serif">Each claim is checked.</em></h2>
 						<p class="lead">Your session logs hold your prompts and your code. Hourglass takes the numbers and leaves the rest, and the repository proves it.</p>
 					</div>
 					<ul class="claims">
@@ -264,12 +265,12 @@
 						</li>
 						<li>
 							<h3>Reachable only from your computer</h3>
-							<p>The local server listens on 127.0.0.1 only; requests from other sites' pages and rebinding tricks are refused.</p>
+							<p>The local server listens on 127.0.0.1 only; requests from other sites' pages and rebinding tricks are refused. While it runs, other accounts on this computer can read the numbers too, never your conversations.</p>
 							<code>apps/server/test/server.test.ts</code>
 						</li>
 						<li>
-							<h3>No third-party runtime code</h3>
-							<p>Core, server and status line depend on nothing outside the repo. pnpm runs no install scripts.</p>
+							<h3>No third-party code in the local server</h3>
+							<p>The local server and the status line depend only on Hourglass's own core; the browser dashboard bundles React. pnpm runs no install scripts.</p>
 							<code>pnpm audit · pnpm ignored-builds</code>
 						</li>
 					</ul>
@@ -282,7 +283,7 @@
 					<div class="section-head">
 						<p class="eyebrow">How it works</p>
 						<h2 id="how-title">Two tools, both limits, one glance.</h2>
-						<p class="lead">Hourglass reads what Claude Code and Codex already write on your computer. Each limit turns amber from 75% used and red from 90%, always with its word; details are one click away.</p>
+						<p class="lead">Hourglass gets Claude Code's limits through its status line and Codex's from its session logs, all on your computer. Details are one click away.</p>
 					</div>
 					<ol class="steps">
 						<li>
@@ -294,7 +295,7 @@
 						<li>
 							<span class="step-number" aria-hidden="true">02</span>
 							<h3>Codex session logs</h3>
-							<p>Codex records its rate limits in its own session logs. After the first read, Hourglass reads only new lines, and keeps only the usage numbers and the plan name.</p>
+							<p>Codex records its rate limits in its own session logs. Hourglass reads the limits, reset times, plan name and token counts by model; as a log grows, it reads only the new lines.</p>
 							<code class="snippet">~/.codex/sessions/**/*.jsonl</code>
 						</li>
 						<li>
@@ -314,6 +315,7 @@
 						<p class="eyebrow">Get it</p>
 						<h2 id="get-title">Four commands, <em class="serif">today.</em></h2>
 						<p class="lead">Today you run it from source: it starts a local server and opens the dashboard in your browser. Needs Node 26 and pnpm 10, on macOS or Linux.</p>
+						<p class="note">For Claude Code's limits, run <code>pnpm statusline:install</code> and send a message: Claude Code passes them on Pro, Max and Ultra plans.</p>
 						<p class="note">The status-line setup reads Claude Code's settings file, which can hold tokens, to change one entry. It keeps a backup readable only by you and prints only that entry.</p>
 						<div class="actions">
 							<a class="button button-primary button-small" href="/demo/">Try the live demo</a>

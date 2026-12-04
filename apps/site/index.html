@@ -14,7 +14,7 @@
 		<title>Hourglass · Your AI limits, before the sand runs out</title>
 		<meta
 			name="description"
-			content="See how much of your Claude Code and Codex 5-hour and weekly limits is left, and when they reset. Read from files already on your computer. Nothing leaves it."
+			content="See how much of your Claude Code and Codex 5-hour and weekly limits is left, and when they reset, in a dashboard that runs on your computer. Nothing leaves it."
 		/>
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="preload" href="/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -43,7 +43,7 @@
 					<p class="eyebrow">For Claude Code and Codex</p>
 					<h1>Your AI limits,<br /><em class="serif">before the sand runs out.</em></h1>
 					<p class="lead">
-						See how much of your 5-hour and weekly limits is left, and when they reset. Read from files already on your computer. Nothing leaves it.
+						See how much of your 5-hour and weekly limits is left, and when they reset, in a dashboard that runs on your computer. It reads files Claude Code and Codex already write there; nothing leaves it.
 					</p>
 					<div class="actions">
 						<a class="button button-primary button-glow" href="/demo/">
@@ -244,7 +244,7 @@
 					<ul class="claims">
 						<li>
 							<h3>No network calls</h3>
-							<p>The only connections stay on 127.0.0.1. A test records every outgoing TCP connection the server tries while it runs.</p>
+							<p>The local server connects only to 127.0.0.1. A test records every outgoing TCP connection it tries while it runs.</p>
 							<code>apps/server/test/privacy.test.ts</code>
 						</li>
 						<li>
@@ -254,17 +254,17 @@
 						</li>
 						<li>
 							<h3>No passwords, tokens or cookies</h3>
-							<p>The monitor reads no logins and calls no undocumented web endpoints, only files your tools already write. The exception is the status-line setup, below.</p>
+							<p>Hourglass reads no logins and calls no undocumented web endpoints, only files your tools already write. The exception is the status-line setup, below.</p>
 							<code>README · Privacy by design</code>
 						</li>
 						<li>
 							<h3>Private files</h3>
-							<p>The file the monitor saves holds only Claude Code's percentages, reset times and when they were read. Readable only by you: folder 0700, file 0600, written atomically.</p>
+							<p>The file Hourglass saves holds only Claude Code's percentages, reset times and when they were read. Readable only by you: folder 0700, file 0600, written atomically.</p>
 							<code>packages/statusline/test/statusline.test.ts</code>
 						</li>
 						<li>
 							<h3>Reachable only from your computer</h3>
-							<p>Bound to 127.0.0.1; requests from other sites' pages and rebinding tricks are refused.</p>
+							<p>The local server listens on 127.0.0.1 only; requests from other sites' pages and rebinding tricks are refused.</p>
 							<code>apps/server/test/server.test.ts</code>
 						</li>
 						<li>
@@ -300,7 +300,7 @@
 						<li>
 							<span class="step-number" aria-hidden="true">03</span>
 							<h3>A dashboard on your machine</h3>
-							<p>A local server serves the dashboard and updates it live. Both limits per tool, reset times, and tokens by model.</p>
+							<p><code>pnpm start</code> runs a local server that serves the dashboard to your browser and updates it live: both limits per tool, reset times and tokens by model.</p>
 							<code class="snippet">http://127.0.0.1:4747</code>
 						</li>
 					</ol>

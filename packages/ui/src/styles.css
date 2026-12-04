@@ -27,25 +27,25 @@
 		sans-serif;
 	--a-display: "Inter Tight", var(--a-sans);
 	--a-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-	--a-bg: #f6f7f9;
-	--a-surface: #ffffff;
-	--a-line: #e1e5ea;
-	--a-text: #151a21;
-	--a-muted: #5a6371;
-	--a-faint: #697482;
-	--a-track: #e7eaef;
+	--a-bg: #f6f3ee;
+	--a-surface: #fffdfa;
+	--a-line: #e6e0d7;
+	--a-text: #1a1612;
+	--a-muted: #5e564c;
+	--a-faint: #776c60;
+	--a-track: #ebe5dc;
 	--a-ok: #2f6f8f;
 	--a-low: #a96900;
 	--a-low-text: #8a5300;
 	--a-crit: #c93a30;
 	--a-crit-text: #a8261d;
-	--a-chip: #eef1f5;
+	--a-chip: #f1ece4;
 	--a-banner: #fff4e0;
 	--a-banner-line: #f0d29a;
-	--a-skel: #e9ecf1;
+	--a-skel: #ece6dd;
 	--a-focus: #2f6f8f;
-	--a-tip: #151a21;
-	--a-tip-text: #ffffff;
+	--a-tip: #1a1612;
+	--a-tip-text: #fffdfa;
 	color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {

@@ -28,5 +28,8 @@ export const SHORT_LABEL: Record<WindowKind, string> = {
 
 export const APP_TITLE = "Usage limits";
 
+/** The product's name, above the glance view's title. */
+export const BRAND_NAME = "Hourglass";
+
 export const SERVER_START_COMMAND =
 	"pnpm --filter @ai-usage-monitor/server start";

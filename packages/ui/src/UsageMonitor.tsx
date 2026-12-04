@@ -10,6 +10,7 @@ import {
 	WINDOW_KINDS,
 } from "@ai-usage-monitor/core";
 import { type ReactNode, useEffect, useRef } from "react";
+import { Brand } from "./Brand";
 import { SkeletonCard, ToolCard } from "./card";
 import {
 	type Connection,
@@ -184,8 +185,11 @@ export function UsageMonitor({
 		body = (
 			<>
 				<header className="apphead">
-					{/* Focusable from code only: where focus lands after Back while loading. */}
-					<h1 tabIndex={-1}>{APP_TITLE}</h1>
+					<div className="apptitle">
+						<Brand />
+						{/* Focusable from code only: where focus lands after Back while loading. */}
+						<h1 tabIndex={-1}>{APP_TITLE}</h1>
+					</div>
 					<div className="head-tools">
 						<ConnectionStatus connection={connection} onRetry={onRetry} />
 						{onRefresh !== undefined && (

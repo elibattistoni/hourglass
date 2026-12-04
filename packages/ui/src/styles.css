@@ -4,11 +4,28 @@
  * setting. `data-theme` on any element forces one theme inside it (the theme
  * switch sets it on <html>; the dev gallery on each frame).
  */
+
+/* Inter Tight, for the brand name and the page titles only. Self-hosted (Vite
+   bundles the file; its OFL licence sits next to it in src/fonts): the
+   server's CSP allows nothing from other sites. */
+@font-face {
+	font-family: "Inter Tight";
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url("./fonts/inter-tight-latin-wght-normal.woff2")
+		format("woff2-variations");
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root,
 [data-theme="light"] {
 	--a-sans:
 		system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
 		sans-serif;
+	--a-display: "Inter Tight", var(--a-sans);
 	--a-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 	--a-bg: #f6f7f9;
 	--a-surface: #ffffff;
@@ -160,11 +177,33 @@ body {
 .apphead h1:focus {
 	outline: none;
 }
+/* The brand line (mark and name) above the title. */
+.apptitle {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	font-family: var(--a-display);
+	font-size: 14px;
+	line-height: 18px;
+	font-weight: 600;
+	color: var(--a-muted);
+}
+.brand-mark {
+	flex: none;
+	color: var(--a-text);
+}
 .apphead h1 {
+	font-family: var(--a-display);
 	font-size: 26px;
 	line-height: 32px;
-	font-weight: 700;
-	letter-spacing: -0.015em;
+	font-weight: 600;
+	letter-spacing: -0.02em;
 	margin: 0;
 }
 .head-tools {
@@ -647,10 +686,11 @@ body {
 	gap: 12px;
 }
 .detail-title {
+	font-family: var(--a-display);
 	font-size: 26px;
 	line-height: 32px;
-	font-weight: 700;
-	letter-spacing: -0.015em;
+	font-weight: 600;
+	letter-spacing: -0.02em;
 	margin: 0;
 }
 .section-label {

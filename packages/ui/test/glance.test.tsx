@@ -50,6 +50,20 @@ describe("glance view, live", () => {
 		).toBe("Claude Code Captured 2 min ago");
 	});
 
+	it("names Hourglass above the title, with a decorative mark", () => {
+		const { container } = renderMonitor();
+		const brand = container.querySelector(".apphead .brand") as Element;
+		expect(text(brand)).toBe("Hourglass");
+		expect(brand.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+			"true",
+		);
+		// Before the heading, so it reads as "Hourglass, Usage limits".
+		const h1 = screen.getByRole("heading", { level: 1 });
+		expect(
+			brand.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+	});
+
 	it("draws bars of the same length, filled with the % used; decorative", () => {
 		const { container } = renderMonitor();
 		const claude = card(container, "Claude Code");

@@ -566,6 +566,22 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
   theme), with sample data. It doesn't follow changes to `packages/ui`: update it by hand when the
   dashboard's look changes.
 
+## CI on pull requests
+
+Two workflows run on every pull request, and the `protect-main` ruleset requires all their checks
+to pass before a merge. They have read-only access and no `paths:` filter (a required check that
+never starts would block the PR). Actions are pinned to commit SHAs, Docker images by digest.
+
+- **`ci.yml`:** on Ubuntu and macOS (the README says both), install with `--frozen-lockfile
+  --ignore-scripts`, then `pnpm lint`, `pnpm typecheck`, `pnpm test` (all tests), `pnpm build`;
+  on Ubuntu also `pnpm build:pages`, the deploy's own build and checks.
+- **`security.yml`:** TruffleHog (secrets in the PR's commits, unverified matches included),
+  Semgrep (code patterns; only findings the PR adds), dependency review (packages the PR adds or
+  changes, fails on high or critical) and `pnpm audit --audit-level=high` (the whole lockfile, so
+  a newly published advisory blocks every PR until it's handled).
+- **Linux:** two tests are skipped there until the inode bug is fixed (see "Known limits" under
+  "Privacy by design").
+
 ## Deploy (GitHub Pages)
 
 The product page and the demo are online at <https://hourglass.develysverse.com/> (demo at

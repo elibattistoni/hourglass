@@ -14,7 +14,7 @@
 		<title>Hourglass · Your AI limits, before the sand runs out</title>
 		<meta
 			name="description"
-			content="See how much of your Claude Code and Codex 5-hour and weekly limits is left, and when they reset. Read from files already on your computer. Nothing leaves it."
+			content="See how much of your Claude Code and Codex 5-hour and weekly limits is left, and when they reset, in a dashboard that runs on your computer. Nothing leaves it."
 		/>
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="preload" href="/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -43,15 +43,16 @@
 					<p class="eyebrow">For Claude Code and Codex</p>
 					<h1>Your AI limits,<br /><em class="serif">before the sand runs out.</em></h1>
 					<p class="lead">
-						See how much of your 5-hour and weekly limits is left, and when they reset. Read from files already on your computer. Nothing leaves it.
+						See how much of your 5-hour and weekly limits is left, and when they reset, in a dashboard that runs on your computer. Codex's limits come from its local logs, Claude Code's from its status line. Nothing leaves your computer.
 					</p>
 					<div class="actions">
 						<a class="button button-primary button-glow" href="/demo/">
 							Try the live demo
 							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 						</a>
-						<a class="button button-ghost" href="#get">Get it from source</a>
+						<a class="button button-ghost" href="#get">Get Hourglass</a>
 					</div>
+					<p class="note hero-note">Run it from source today · desktop app coming soon</p>
 				</div>
 
 				<div class="hero-art">
@@ -119,6 +120,7 @@
 							<rect class="hg-post hg-post-3 hg-front" x="156.5" y="28.6" width="7" height="382.8" rx="2" fill="url(#post)" />
 						</g>
 					</svg>
+					<label class="hg-pause"><input type="checkbox" /> Pause animation</label>
 				</div>
 			</section>
 
@@ -136,6 +138,7 @@
 							<li><span class="swatch level-ok" aria-hidden="true"></span>Room left</li>
 							<li><span class="swatch level-low" aria-hidden="true"></span>Low remaining <span class="muted">· from 75% used</span></li>
 							<li><span class="swatch level-out" aria-hidden="true"></span>Almost out <span class="muted">· from 90% used</span></li>
+							<li><span class="swatch level-out" aria-hidden="true"></span>Limit reached <span class="muted">· at 100%</span></li>
 						</ul>
 					</div>
 
@@ -237,13 +240,13 @@
 				<div class="wrap section-inner">
 					<div class="section-head section-head-wide">
 						<p class="eyebrow">Privacy by design</p>
-						<h2 id="privacy-title">Nothing leaves your machine. <em class="serif">Each claim has a test.</em></h2>
+						<h2 id="privacy-title">Nothing leaves your machine. <em class="serif">Each claim is checked.</em></h2>
 						<p class="lead">Your session logs hold your prompts and your code. Hourglass takes the numbers and leaves the rest, and the repository proves it.</p>
 					</div>
 					<ul class="claims">
 						<li>
 							<h3>No network calls</h3>
-							<p>The only connections stay on 127.0.0.1. A test records every outgoing TCP connection the server tries while it runs.</p>
+							<p>The local server connects only to 127.0.0.1. A test records every outgoing TCP connection it tries while it runs.</p>
 							<code>apps/server/test/privacy.test.ts</code>
 						</li>
 						<li>
@@ -253,22 +256,22 @@
 						</li>
 						<li>
 							<h3>No passwords, tokens or cookies</h3>
-							<p>The monitor reads no logins and calls no undocumented web endpoints, only files your tools already write. The exception is the status-line setup, below.</p>
+							<p>Hourglass reads no logins and calls no undocumented web endpoints, only files your tools already write. The exception is the status-line setup, below.</p>
 							<code>README · Privacy by design</code>
 						</li>
 						<li>
 							<h3>Private files</h3>
-							<p>The file the monitor saves holds only Claude Code's percentages, reset times and when they were read. Readable only by you: folder 0700, file 0600, written atomically.</p>
+							<p>The file Hourglass saves holds only Claude Code's percentages, reset times and when they were read. Readable only by you: folder 0700, file 0600, written atomically.</p>
 							<code>packages/statusline/test/statusline.test.ts</code>
 						</li>
 						<li>
 							<h3>Reachable only from your computer</h3>
-							<p>Bound to 127.0.0.1; requests from other sites' pages and rebinding tricks are refused.</p>
+							<p>The local server listens on 127.0.0.1 only; requests from other sites' pages and rebinding tricks are refused. While it runs, other accounts on this computer can read the numbers too, never your conversations.</p>
 							<code>apps/server/test/server.test.ts</code>
 						</li>
 						<li>
-							<h3>No third-party runtime code</h3>
-							<p>Core, server and status line depend on nothing outside the repo. pnpm runs no install scripts.</p>
+							<h3>No third-party code in the local server</h3>
+							<p>The local server and the status line depend only on Hourglass's own core; the browser dashboard bundles React. pnpm runs no install scripts.</p>
 							<code>pnpm audit · pnpm ignored-builds</code>
 						</li>
 					</ul>
@@ -281,38 +284,63 @@
 					<div class="section-head">
 						<p class="eyebrow">How it works</p>
 						<h2 id="how-title">Two tools, both limits, one glance.</h2>
-						<p class="lead">Hourglass reads what Claude Code and Codex already write on your computer. Each limit turns amber from 75% used and red from 90%, always with its word; details are one click away.</p>
+						<p class="lead">Hourglass gets Claude Code's limits through its status line and Codex's from its session logs, all on your computer. Details are one click away.</p>
 					</div>
 					<ol class="steps">
 						<li>
 							<span class="step-number" aria-hidden="true">01</span>
 							<h3>Claude Code status line</h3>
 							<p>Claude Code sends its quota to the status line after each reply. Hourglass shows it there and saves only the percentages, reset times and when they were read.</p>
-							<code class="snippet">Opus · high · 5h 24% used · 7d 41% used</code>
+							<code class="snippet snippet-wrap"><span>Opus</span> · <span>high</span> · <span>5h 24% used</span> · <span>7d 41% used</span></code>
 						</li>
 						<li>
 							<span class="step-number" aria-hidden="true">02</span>
 							<h3>Codex session logs</h3>
-							<p>Codex records its rate limits in its own session logs. After the first read, Hourglass reads only new lines, and keeps only the usage numbers and the plan name.</p>
-							<code class="snippet">~/.codex/sessions/**/*.jsonl</code>
+							<p>Codex records its rate limits in its own session logs. Hourglass reads the limits, reset times, plan name and token counts by model; as a log grows, it reads only the new lines.</p>
+							<code class="snippet snippet-wrap">~/.codex/<wbr />sessions/<wbr />**/<wbr />*.jsonl</code>
 						</li>
 						<li>
 							<span class="step-number" aria-hidden="true">03</span>
 							<h3>A dashboard on your machine</h3>
-							<p>A local server serves the dashboard and updates it live. Both limits per tool, reset times, and tokens by model.</p>
+							<p><code>pnpm start</code> runs a local server that serves the dashboard to your browser and updates it live: both limits per tool, reset times and tokens by model.</p>
 							<code class="snippet">http://127.0.0.1:4747</code>
 						</li>
 					</ol>
 				</div>
 			</section>
 
+			<!-- Get it -->
+			<section id="get" class="section section-alt" aria-labelledby="get-title">
+				<div class="wrap section-inner get">
+					<div class="get-copy">
+						<p class="eyebrow">Get it</p>
+						<h2 id="get-title">Four commands, <em class="serif">today.</em></h2>
+						<p class="lead">Today you run it from source: it starts a local server and opens the dashboard in your browser. Needs Node 26 and pnpm 10, on macOS or Linux.</p>
+						<p class="note">For Claude Code's limits, run <code>pnpm statusline:install</code> and send a message: Claude Code passes them on Pro, Max and Ultra plans.</p>
+						<p class="note">The status-line setup reads Claude Code's settings file, which can hold tokens, to change one entry. It keeps a backup readable only by you and prints only that entry.</p>
+						<div class="actions">
+							<a class="button button-primary button-small" href="/demo/">Try the live demo</a>
+						</div>
+					</div>
+					<div class="terminal">
+						<div class="terminal-bar dots" aria-hidden="true"><span></span><span></span><span></span></div>
+						<pre><code><span class="prompt" aria-hidden="true">$ </span>git clone https://github.com/elibattistoni/hourglass &amp;&amp; \
+  cd hourglass
+<span class="prompt" aria-hidden="true">$ </span>pnpm install
+<span class="prompt" aria-hidden="true">$ </span>pnpm statusline:install   <span class="prompt"># once</span>
+<span class="prompt" aria-hidden="true">$ </span>pnpm start
+<span class="result">→ http://127.0.0.1:4747</span></code></pre>
+					</div>
+				</div>
+			</section>
+
 			<!-- Menu bar app -->
-			<section class="section section-alt" aria-labelledby="menubar-title">
+			<section class="section" aria-labelledby="menubar-title">
 				<div class="wrap section-inner menubar">
 					<div class="menubar-copy">
-						<p class="pill">Coming soon · R0.2</p>
-						<h2 id="menubar-title">In your menu bar, always in sight.</h2>
-						<p class="lead">A small native app, built with Tauri, that keeps the limit with the least left one glance away. Same data, same privacy.</p>
+						<p class="pill">Desktop app · R0.2</p>
+						<h2 id="menubar-title">In your menu bar, <em class="serif">coming soon.</em></h2>
+						<p class="lead">A small native app, built with Tauri, that keeps the limit with the least left one glance away. Same data, same privacy, without a server to start or a browser tab to keep open. Then a one-click download.</p>
 					</div>
 					<div class="menubar-art" role="img" aria-label="Preview: the menu bar shows Codex's 5-hour limit, low remaining at 82% used; its panel lists Codex and Claude Code">
 						<div class="menubar-strip" aria-hidden="true">
@@ -344,34 +372,11 @@
 					</div>
 				</div>
 			</section>
-
-			<!-- Get it -->
-			<section id="get" class="section" aria-labelledby="get-title">
-				<div class="wrap section-inner get">
-					<div class="get-copy">
-						<p class="eyebrow">Get it</p>
-						<h2 id="get-title">Four commands today.</h2>
-						<p class="lead">Needs Node 26 and pnpm 10, on macOS or Linux. A one-click download arrives with R0.3.</p>
-						<p class="note">The status-line setup reads Claude Code's settings file, which can hold tokens, to change one entry. It keeps a backup readable only by you and prints only that entry.</p>
-						<div class="actions">
-							<a class="button button-primary button-small" href="/demo/">Try the live demo</a>
-						</div>
-					</div>
-					<div class="terminal">
-						<div class="terminal-bar dots" aria-hidden="true"><span></span><span></span><span></span></div>
-						<pre><code><span class="prompt" aria-hidden="true">$ </span>git clone https://github.com/elibattistoni/hourglass &amp;&amp; cd hourglass
-<span class="prompt" aria-hidden="true">$ </span>pnpm install
-<span class="prompt" aria-hidden="true">$ </span>pnpm statusline:install   <span class="prompt"># once</span>
-<span class="prompt" aria-hidden="true">$ </span>pnpm start
-<span class="result">→ http://127.0.0.1:4747</span></code></pre>
-					</div>
-				</div>
-			</section>
 		</main>
 
 		<footer class="site-footer">
 			<div class="wrap footer-inner">
-				<span>Hourglass · a portfolio project</span>
+				<span>Hourglass · open source, MIT licence</span>
 				<a href="https://github.com/elibattistoni/hourglass">Source on GitHub</a>
 			</div>
 		</footer>

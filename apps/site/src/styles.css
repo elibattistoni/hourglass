@@ -200,6 +200,11 @@ h2 {
 	letter-spacing: -0.03em;
 }
 
+/* The serif half of a section title starts on its own line */
+h2 .serif {
+	display: block;
+}
+
 h3 {
 	font-size: 20px;
 	font-weight: 600;
@@ -330,6 +335,8 @@ h3 {
 .hero {
 	padding-top: 72px;
 	padding-bottom: 120px;
+	/* The glow is wider than the art on tablets; its edge is transparent, so clipping hides nothing */
+	overflow-x: clip;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -368,11 +375,18 @@ h1 .serif {
 	padding-top: 8px;
 }
 
+/* Sits close under the buttons, as their caption */
+.hero .hero-note {
+	margin-top: -14px;
+}
+
 .hero-art {
 	flex: 1 1 420px;
 	min-width: 0;
 	position: relative;
-	height: 560px;
+	/* The drawing's 560px, plus room for the pause label below what the flip reaches */
+	height: 636px;
+	padding-bottom: 76px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -447,7 +461,43 @@ h1 .serif {
 	opacity: 0;
 }
 
+/* Pause control for the hero animation (WCAG 2.2.2): a native checkbox, CSS only. Shown only
+ * when the animation runs; checked pauses every part of it together. */
+.hg-pause {
+	display: none;
+	position: absolute;
+	bottom: 0;
+	left: 50%;
+	transform: translateX(-50%);
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 0 12px;
+	font-size: 13px;
+	color: var(--muted);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.hg-pause input {
+	margin: 0;
+	accent-color: var(--accent);
+}
+
+.hg-pause input:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+	.hg-pause {
+		display: inline-flex;
+	}
+
+	.hero-art:has(.hg-pause input:checked) .hourglass * {
+		animation-play-state: paused;
+	}
+
 	.hourglass .hg-flip {
 		animation: hg-flip 12s infinite;
 	}
@@ -1228,12 +1278,33 @@ h1 .serif {
 
 /* How it works */
 
+/* One column on narrow screens; from 820px an inverted triangle: two boxes on top, the third
+ * centred below, each half the width so the snippets fit on one line. */
 .steps {
 	list-style: none;
 	padding: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+	grid-template-columns: 1fr;
 	gap: 20px;
+}
+
+@media (min-width: 820px) {
+	.steps {
+		grid-template-columns: repeat(4, 1fr);
+	}
+
+	.steps li {
+		grid-column: span 2;
+	}
+
+	.steps li:nth-child(3) {
+		grid-column: 2 / span 2;
+	}
+}
+
+.steps p code {
+	font-size: 0.9em;
+	color: var(--text);
 }
 
 .steps li {
@@ -1256,6 +1327,15 @@ h1 .serif {
 	font-family: var(--mono);
 	font-size: 13px;
 	color: var(--accent);
+}
+
+/* Wraps instead of scrolling: between phrases ("5h 24% used" stays together) or at <wbr> */
+.snippet.snippet-wrap {
+	white-space: normal;
+}
+
+.snippet-wrap span {
+	white-space: nowrap;
 }
 
 .snippet {
@@ -1454,7 +1534,51 @@ h1 .serif {
 
 /* Phone width */
 
+/* Tablets: a smaller hourglass beside the copy instead of a tall row of its own. Up to 1160px:
+ * below about 1135px the 360px drawing would turn past the screen edge. */
+@media (max-width: 1160px) {
+	.hero {
+		gap: 40px;
+	}
+
+	.hero-copy {
+		flex-basis: 480px;
+	}
+
+	/* Mid-flip the drawing is about 1.45x as wide as upright: 260px turns 376px wide, which
+	 * fits this 360px box plus the gap, without reaching the copy or the screen edge. */
+	.hero-art {
+		flex-basis: 360px;
+		height: 480px;
+	}
+
+	.hourglass {
+		width: 260px;
+	}
+}
+
+/* Below 944px the art stacks under the copy (480 + 40 + 360 + the page padding no longer
+ * fit): no empty band around it. */
+@media (max-width: 943px) {
+	.hero-art {
+		height: auto;
+		padding: 16px 0 76px;
+	}
+}
+
 @media (max-width: 640px) {
+	/* All four links on one row down to 360px, each at least 44px tall */
+	.site-nav {
+		gap: 10px;
+	}
+
+	.site-nav a:not(.nav-demo) {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 2px;
+	}
+
 	:root {
 		--gutter: 20px;
 	}
@@ -1473,7 +1597,8 @@ h1 .serif {
 	.hero-art {
 		flex-basis: 100%;
 		height: auto;
-		padding: 24px 0;
+		/* Room below for the pause control */
+		padding: 24px 0 76px;
 	}
 
 	.hero-glow {
@@ -1484,6 +1609,13 @@ h1 .serif {
 
 	.hourglass {
 		width: 240px;
+	}
+
+	/* 240px turns 347px wide: narrower screens get 210px (turns 304px wide) */
+	@media (max-width: 359px) {
+		.hourglass {
+			width: 210px;
+		}
 	}
 
 	.section-inner {

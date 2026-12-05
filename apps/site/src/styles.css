@@ -1,4 +1,6 @@
-/* Hourglass product page, design "A4 · Ember, refined".
+/* Hourglass product page, design "A4 · Ember, refined", hero and colours from "Site A"
+ * (5 Dec 2026): the dashboard sits in the hero, and amber is the brand only on the logo
+ * mark and the serif words, since on the dashboard it means "Low remaining".
  * Fonts are self-hosted (public/fonts, with their OFL licences): the page
  * loads nothing from other sites. No inline styles: the CSP doesn't allow them. */
 
@@ -49,7 +51,6 @@
 	--line-strong: rgba(244, 237, 228, 0.1);
 	--accent: #f5a524;
 	--accent-hover: #ffc15e;
-	--on-accent: #1a1208;
 	/* Dashboard: teal for data and proof; amber and red only as its levels. */
 	--teal: #5aa6c8;
 	--amber: #e8a93a;
@@ -162,11 +163,6 @@ pre {
 	color: var(--muted);
 }
 
-.center {
-	display: flex;
-	justify-content: center;
-}
-
 /* Type */
 
 .eyebrow {
@@ -174,11 +170,7 @@ pre {
 	font-size: 13px;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
-	color: var(--accent);
-}
-
-.eyebrow-teal {
-	color: var(--teal);
+	color: var(--muted);
 }
 
 .serif {
@@ -189,15 +181,12 @@ pre {
 	color: var(--accent);
 }
 
-.serif-teal {
-	color: var(--teal);
-}
-
 h2 {
 	font-weight: 600;
 	font-size: clamp(34px, 4.4vw, 52px);
 	line-height: 1.05;
 	letter-spacing: -0.03em;
+	text-wrap: balance;
 }
 
 /* The serif half of a section title starts on its own line */
@@ -235,20 +224,15 @@ h3 {
 	font-size: 16px;
 }
 
+/* Ivory, not amber: on the dashboard amber means "Low remaining" */
 .button-primary {
-	background: var(--accent);
-	color: var(--on-accent);
+	background: var(--text);
+	color: var(--bg);
 }
 
 .button-primary:hover {
-	background: var(--accent-hover);
-	color: var(--on-accent);
-}
-
-.button-glow {
-	box-shadow:
-		0 0 0 1px rgba(245, 165, 36, 0.4),
-		0 12px 40px -8px rgba(245, 120, 36, 0.55);
+	background: #fff;
+	color: var(--bg);
 }
 
 .button-ghost {
@@ -330,25 +314,24 @@ h3 {
 	color: var(--bg);
 }
 
-/* Hero */
+/* Hero: one centred column (hourglass, label, title, text, buttons), the dashboard under it */
 
 .hero {
-	padding-top: 72px;
-	padding-bottom: 120px;
-	/* The glow is wider than the art on tablets; its edge is transparent, so clipping hides nothing */
-	overflow-x: clip;
+	padding-top: 24px;
+	padding-bottom: 104px;
 	display: flex;
-	flex-wrap: wrap;
+	flex-direction: column;
 	align-items: center;
-	gap: 64px;
+	gap: 56px;
 }
 
 .hero-copy {
-	flex: 1 1 520px;
-	min-width: 0;
+	max-width: 900px;
 	display: flex;
 	flex-direction: column;
-	gap: 28px;
+	align-items: center;
+	gap: 24px;
+	text-align: center;
 }
 
 h1 {
@@ -356,6 +339,8 @@ h1 {
 	font-size: clamp(48px, 7vw, 88px);
 	line-height: 0.98;
 	letter-spacing: -0.035em;
+	/* Centred lines of even length: at 320px "before the sand / runs out.", not "… runs / out." */
+	text-wrap: balance;
 }
 
 /* The serif half of the title reads as its subtitle: one line, smaller */
@@ -367,48 +352,41 @@ h1 .serif {
 }
 
 .hero .lead {
-	max-width: 520px;
+	max-width: 660px;
 	font-size: 19px;
 }
 
 .hero .actions {
+	justify-content: center;
 	padding-top: 8px;
 }
 
 /* Sits close under the buttons, as their caption */
 .hero .hero-note {
-	margin-top: -14px;
+	margin-top: -8px;
 }
 
+/* The hourglass, small above the label, and its pause control under it. Mid-flip the drawing
+ * is about 1.45x as wide as upright (96px turns about 140px wide) and reaches about 4% of its
+ * width above and below its box: the margin keeps that clear of the header and the control. */
 .hero-art {
-	flex: 1 1 420px;
-	min-width: 0;
-	position: relative;
-	/* The drawing's 560px, plus room for the pause label below what the flip reaches */
-	height: 636px;
-	padding-bottom: 76px;
 	display: flex;
+	flex-direction: column;
 	align-items: center;
-	justify-content: center;
+	gap: 4px;
+	padding-top: 8px;
 }
 
-.hero-glow {
-	position: absolute;
-	width: 520px;
-	height: 520px;
-	border-radius: 50%;
-	background: radial-gradient(
-		circle,
-		rgba(255, 122, 36, 0.3) 0%,
-		rgba(245, 165, 36, 0.1) 40%,
-		rgba(11, 9, 7, 0) 70%
-	);
+.hero-dashboard {
+	width: 100%;
+	max-width: 1080px;
 }
 
 .hourglass {
 	position: relative;
-	max-width: 100%;
+	width: 96px;
 	height: auto;
+	margin-bottom: 4px;
 	/* The flip turns the drawing past its own box for a moment */
 	overflow: visible;
 }
@@ -465,10 +443,6 @@ h1 .serif {
  * when the animation runs; checked pauses every part of it together. */
 .hg-pause {
 	display: none;
-	position: absolute;
-	bottom: 0;
-	left: 50%;
-	transform: translateX(-50%);
 	align-items: center;
 	gap: 8px;
 	min-height: 44px;
@@ -832,8 +806,8 @@ h1 .serif {
 	position: relative;
 	border-top: 1px solid var(--line);
 	/*
-	 * The glows (up to 1000px wide) must not widen the page: body's overflow-x is handed to the
-	 * viewport, so it doesn't clip them, and a phone then lays the page out wider and zooms out.
+	 * Nothing inside may widen the page: body's overflow-x is handed to the viewport, so it
+	 * doesn't clip, and a phone then lays the page out wider and zooms out.
 	 */
 	overflow-x: clip;
 }
@@ -851,70 +825,52 @@ h1 .serif {
 	gap: 56px;
 }
 
+/* The title may use the full width (in a 680px box "Two tools, both limits, one glance."
+ * broke as "…one / glance."); the text under it stays at a readable line length. */
 .section-head {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
+}
+
+.section-head .lead {
 	max-width: 680px;
 }
 
-.section-head-wide {
+.section-head-wide .lead {
 	max-width: 760px;
 }
 
-/* The dashboard */
-
-.section-dashboard .section-inner {
-	gap: 48px;
-}
-
-.dashboard-glow {
-	position: absolute;
-	left: 50%;
-	top: 180px;
-	width: 1000px;
-	height: 600px;
-	transform: translateX(-50%);
-	background: radial-gradient(
-		ellipse at center,
-		rgba(90, 166, 200, 0.14),
-		rgba(11, 9, 7, 0) 65%
-	);
-	pointer-events: none;
-}
-
-.dashboard-intro {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 32px;
-	align-items: flex-end;
-	justify-content: space-between;
-}
-
-.dashboard-intro .section-head {
-	flex: 1 1 560px;
-	min-width: 0;
-	max-width: none;
-}
-
-.dashboard-intro .lead {
-	max-width: 600px;
-}
+/* The dashboard's caption: what the colours mean */
 
 .legend {
-	flex: 0 1 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	padding: 16px 24px;
+	border-top: 1px solid var(--line);
+	font-size: 14px;
+	text-align: center;
+}
+
+.legend-list {
 	padding: 0;
 	list-style: none;
 	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	font-size: 14px;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 12px 28px;
 }
 
-.legend li {
+.legend-list li {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 10px;
+}
+
+.legend-note {
+	color: var(--muted);
 }
 
 .swatch {
@@ -944,10 +900,6 @@ h1 .serif {
 	color: var(--red-text);
 }
 
-.strong {
-	font-weight: 600;
-}
-
 /* Browser frame */
 
 .browser {
@@ -955,9 +907,7 @@ h1 .serif {
 	background: var(--panel);
 	border: 1px solid var(--line-strong);
 	overflow: hidden;
-	box-shadow:
-		0 60px 120px -40px rgba(0, 0, 0, 0.95),
-		0 0 0 1px rgba(90, 166, 200, 0.08);
+	box-shadow: 0 60px 120px -40px rgba(0, 0, 0, 0.95);
 }
 
 .browser-bar {
@@ -1016,12 +966,15 @@ h1 .serif {
 .dash-header {
 	display: flex;
 	justify-content: space-between;
-	align-items: center;
+	align-items: flex-start;
 	gap: 16px;
 	flex-wrap: wrap;
 }
 
+/* The title names the most urgent limit; the line below gives its numbers and the next one */
 .dash-title {
+	flex: 1 1 480px;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
@@ -1040,14 +993,22 @@ h1 .serif {
 .dash-heading {
 	font-family: var(--sans);
 	font-size: 26px;
+	line-height: 32px;
 	font-weight: 600;
 	letter-spacing: -0.02em;
+}
+
+.dash-line {
+	font-size: 15px;
+	line-height: 22px;
+	color: var(--dash-muted);
 }
 
 .dash-tools {
 	display: flex;
 	align-items: center;
 	gap: 14px;
+	padding-top: 2px;
 	font-size: 13px;
 	color: var(--dash-muted);
 }
@@ -1146,13 +1107,42 @@ h1 .serif {
 }
 
 .track {
+	position: relative;
 	height: 6px;
+	margin: 4px 0 2px;
 	border-radius: 3px;
 	background: var(--dash-line);
 }
 
-.track-light {
-	background: rgba(244, 237, 228, 0.1);
+/* The pace mark: how much of the window's time has passed. 2 x 14px in the text colour, centred
+ * on its position, outlined in the card colour: the text colour alone is under 3:1 against the
+ * amber fill (as on the dashboard, packages/ui/src/styles.css). */
+.pace {
+	position: absolute;
+	top: -4px;
+	width: 2px;
+	height: 14px;
+	margin-left: -1px;
+	border-radius: 1px;
+	background: var(--text);
+	box-shadow: 0 0 0 1px var(--dash-card);
+}
+
+/* Sample moment Tuesday 14:32: the share of each window that has passed */
+.at-19 {
+	left: 19%;
+}
+
+.at-56 {
+	left: 56%;
+}
+
+.at-84 {
+	left: 84%;
+}
+
+.at-85 {
+	left: 85%;
 }
 
 .fill {
@@ -1179,9 +1169,36 @@ h1 .serif {
 .limit-foot {
 	display: flex;
 	justify-content: space-between;
+	align-items: baseline;
 	gap: 12px;
 	font-size: 13px;
 	color: var(--dash-muted);
+}
+
+/* The reset time is what to plan around: larger, bolder, in the text colour */
+.limit-foot .reset {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--text);
+}
+
+/* What the pace mark means, once under the cards */
+.pace-note {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: -8px;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--dash-muted);
+}
+
+.pace-key {
+	flex: none;
+	width: 2px;
+	height: 14px;
+	border-radius: 1px;
+	background: var(--text);
 }
 
 .rule {
@@ -1194,12 +1211,6 @@ h1 .serif {
 	font-weight: 650;
 	padding: 3px 8px;
 	border-radius: 999px;
-}
-
-.badge-small {
-	font-size: 11.5px;
-	font-weight: 600;
-	padding: 2px 7px;
 }
 
 .badge-low {
@@ -1228,36 +1239,19 @@ h1 .serif {
 
 /* Privacy */
 
-.privacy-glow {
-	position: absolute;
-	left: 50%;
-	top: 0;
-	width: 900px;
-	height: 420px;
-	transform: translateX(-50%);
-	background: radial-gradient(
-		ellipse at top,
-		rgba(245, 165, 36, 0.12),
-		rgba(11, 9, 7, 0) 70%
-	);
-	pointer-events: none;
-}
-
 .claims {
 	list-style: none;
 	padding: 0;
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
-	gap: 1px;
-	background: var(--line);
-	border: 1px solid var(--line);
-	border-radius: 20px;
-	overflow: hidden;
+	gap: 16px;
 }
 
 .claims li {
 	background: var(--bg);
-	padding: 32px;
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	padding: 28px;
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
@@ -1270,7 +1264,22 @@ h1 .serif {
 	color: var(--muted);
 }
 
+/* The test that checks the claim, with a check mark */
+.claims .proof {
+	margin-top: auto;
+	padding-top: 12px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--teal);
+}
+
+.proof svg {
+	flex: none;
+}
+
 .claims code {
+	min-width: 0;
 	font-size: 12px;
 	color: var(--teal);
 	overflow-wrap: anywhere;
@@ -1326,7 +1335,7 @@ h1 .serif {
 .step-number {
 	font-family: var(--mono);
 	font-size: 13px;
-	color: var(--accent);
+	color: var(--muted);
 }
 
 /* Wraps instead of scrolling: between phrases ("5h 24% used" stays together) or at <wbr> */
@@ -1350,106 +1359,10 @@ h1 .serif {
 	overflow-x: auto;
 }
 
-/* Menu bar */
-
-.menubar {
-	flex-direction: row;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 64px;
-}
-
-.menubar-copy {
-	flex: 1 1 420px;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 20px;
-}
-
-.pill {
-	align-self: flex-start;
-	font-family: var(--mono);
-	font-size: 12px;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	color: var(--accent);
-	border: 1px solid rgba(245, 165, 36, 0.4);
-	padding: 6px 12px;
-	border-radius: 999px;
-}
-
-.menubar-art {
-	flex: 1 1 460px;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-}
-
-.menubar-strip {
-	width: 100%;
-	max-width: 520px;
-	height: 34px;
-	border-radius: 10px 10px 0 0;
-	background: rgba(244, 237, 228, 0.06);
-	border: 1px solid var(--line);
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 18px;
-	padding: 0 16px;
-	font-size: 13px;
-	color: var(--muted);
-	white-space: nowrap;
-}
-
-.menubar-item {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--amber-text);
-	background: rgba(232, 169, 58, 0.16);
-	padding: 3px 8px;
-	border-radius: 6px;
-	font-weight: 600;
-}
-
-.menubar-panel {
-	width: 320px;
-	max-width: 100%;
-	margin-right: 60px;
-	margin-top: 8px;
-	padding: 18px;
-	border-radius: 16px;
-	background: #1a1510;
-	border: 1px solid rgba(244, 237, 228, 0.12);
-	box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.9);
-	display: flex;
-	flex-direction: column;
-	gap: 18px;
-	font-size: 13px;
-	font-variant-numeric: tabular-nums;
-}
-
-.menubar-panel .limit-top {
-	align-items: center;
-	gap: 10px;
-}
-
-.menubar-panel .limit-label {
-	gap: 8px;
-}
-
-.menubar-panel .limit-foot {
-	font-size: 12px;
-	color: var(--muted);
-}
-
 /* Get it */
 
 .get {
-	flex-direction: row;
+	display: flex;
 	flex-wrap: wrap;
 	gap: 64px;
 	align-items: flex-start;
@@ -1507,6 +1420,85 @@ h1 .serif {
 	color: var(--muted);
 }
 
+/* The coming menu-bar app: a band under the commands, after what works today */
+
+.menubar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24px 48px;
+	padding: 28px 32px;
+	border-radius: 16px;
+	border: 1px solid var(--line);
+	background: var(--bg);
+}
+
+.menubar-copy {
+	flex: 1 1 420px;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.menubar-copy h3 {
+	font-size: 24px;
+	letter-spacing: -0.02em;
+}
+
+.menubar-copy h3 .serif {
+	font-size: 27px;
+}
+
+.menubar-copy p:not(.pill) {
+	font-size: 15px;
+	line-height: 1.6;
+	color: var(--muted);
+}
+
+.pill {
+	align-self: flex-start;
+	font-family: var(--mono);
+	font-size: 12px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--muted);
+	border: 1px solid rgba(244, 237, 228, 0.24);
+	padding: 5px 11px;
+	border-radius: 999px;
+}
+
+/* The menu bar shows the limit with the least left */
+.menubar-strip {
+	flex: 0 1 420px;
+	min-width: 0;
+	height: 36px;
+	border-radius: 10px;
+	background: rgba(244, 237, 228, 0.06);
+	border: 1px solid var(--line);
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 18px;
+	padding: 0 16px;
+	font-size: 13px;
+	color: var(--muted);
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.menubar-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--red-text);
+	background: rgba(255, 111, 97, 0.16);
+	padding: 3px 8px;
+	border-radius: 6px;
+	font-weight: 600;
+}
+
 /* Footer */
 
 .site-footer {
@@ -1534,38 +1526,6 @@ h1 .serif {
 
 /* Phone width */
 
-/* Tablets: a smaller hourglass beside the copy instead of a tall row of its own. Up to 1160px:
- * below about 1135px the 360px drawing would turn past the screen edge. */
-@media (max-width: 1160px) {
-	.hero {
-		gap: 40px;
-	}
-
-	.hero-copy {
-		flex-basis: 480px;
-	}
-
-	/* Mid-flip the drawing is about 1.45x as wide as upright: 260px turns 376px wide, which
-	 * fits this 360px box plus the gap, without reaching the copy or the screen edge. */
-	.hero-art {
-		flex-basis: 360px;
-		height: 480px;
-	}
-
-	.hourglass {
-		width: 260px;
-	}
-}
-
-/* Below 944px the art stacks under the copy (480 + 40 + 360 + the page padding no longer
- * fit): no empty band around it. */
-@media (max-width: 943px) {
-	.hero-art {
-		height: auto;
-		padding: 16px 0 76px;
-	}
-}
-
 @media (max-width: 640px) {
 	/* All four links on one row down to 360px, each at least 44px tall */
 	.site-nav {
@@ -1584,38 +1544,18 @@ h1 .serif {
 	}
 
 	.hero {
-		padding-top: 32px;
+		padding-top: 8px;
 		padding-bottom: 72px;
-		gap: 24px;
+		gap: 40px;
+	}
+
+	.hero-copy {
+		gap: 20px;
 	}
 
 	/* The title is at its 48px minimum here: keep the subtitle well above the 19px lead */
 	h1 .serif {
 		font-size: 0.76em;
-	}
-
-	.hero-art {
-		flex-basis: 100%;
-		height: auto;
-		/* Room below for the pause control */
-		padding: 24px 0 76px;
-	}
-
-	.hero-glow {
-		width: 100%;
-		height: auto;
-		aspect-ratio: 1;
-	}
-
-	.hourglass {
-		width: 240px;
-	}
-
-	/* 240px turns 347px wide: narrower screens get 210px (turns 304px wide) */
-	@media (max-width: 359px) {
-		.hourglass {
-			width: 210px;
-		}
 	}
 
 	.section-inner {
@@ -1633,6 +1573,15 @@ h1 .serif {
 		padding: 18px;
 	}
 
+	.dash-heading {
+		font-size: 22px;
+		line-height: 28px;
+	}
+
+	.legend {
+		padding: 16px;
+	}
+
 	.limit-value {
 		font-size: 26px;
 	}
@@ -1642,20 +1591,16 @@ h1 .serif {
 	}
 
 	.claims li,
-	.steps li {
+	.steps li,
+	.menubar {
 		padding: 24px;
 	}
 
 	.menubar-strip {
+		flex-basis: 100%;
 		gap: 12px;
 	}
 
-	.menubar-panel {
-		margin-right: 0;
-	}
-
-	.menubar-copy,
-	.menubar-art,
 	.get-copy,
 	.terminal {
 		flex-basis: 100%;

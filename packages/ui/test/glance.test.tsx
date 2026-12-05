@@ -36,7 +36,10 @@ describe("glance view, live", () => {
 	it("shows the title, the connection, plan chip and capture time", () => {
 		const { container } = renderMonitor();
 		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-			"Usage limits",
+			"Codex’s 5-hour limit is running low.",
+		);
+		expect(text(container.querySelector(".headline-line") as Element)).toBe(
+			"22% left, resets in 1h 25m.",
 		);
 		expect(text(container.querySelector(".conn") as Element)).toBe("Connected");
 		expect(screen.getByRole("status").textContent).toBe("Connected.");
@@ -53,11 +56,11 @@ describe("glance view, live", () => {
 	it("names Hourglass above the title, with a decorative mark", () => {
 		const { container } = renderMonitor();
 		const brand = container.querySelector(".apphead .brand") as Element;
-		expect(text(brand)).toBe("Hourglass");
+		expect(text(brand)).toBe("Hourglass · Usage limits");
 		expect(brand.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
 			"true",
 		);
-		// Before the heading, so it reads as "Hourglass, Usage limits".
+		// Before the heading, so it reads as "Hourglass · Usage limits", then the answer.
 		const h1 = screen.getByRole("heading", { level: 1 });
 		expect(
 			brand.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING,

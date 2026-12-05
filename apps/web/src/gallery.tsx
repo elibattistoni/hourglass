@@ -118,6 +118,30 @@ function Gallery() {
 					width: 320,
 				})}
 			</div>
+			<h2>Title and pace mark</h2>
+			<div className="row">
+				{f({
+					caption: "Almost out, and a second limit low · 960 px",
+					snapshot: sampleSnapshot("claudeWeekAlmostOut", "codexLow"),
+				})}
+				{f({
+					caption: "Same · 400 px",
+					snapshot: sampleSnapshot("claudeWeekAlmostOut", "codexLow"),
+					width: 400,
+				})}
+				{state({
+					caption: "No limit at a level",
+					snapshot: sampleSnapshot("claudeOk", "codexHalf"),
+				})}
+				{state({
+					caption: "Limit reached, and two more at a level",
+					snapshot: sampleSnapshot("claudeWeekAlmostOut", "codexOut"),
+				})}
+				{state({
+					caption: "Reset time unknown: no pace mark",
+					snapshot: sampleSnapshot("claudeNoReset", "codexLow"),
+				})}
+			</div>
 			<h2>Detail</h2>
 			<div className="row">
 				{f({

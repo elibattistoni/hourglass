@@ -381,7 +381,6 @@ h1 .serif {
 }
 
 .hourglass {
-	position: relative;
 	width: 96px;
 	height: auto;
 	margin-bottom: 4px;
@@ -801,7 +800,6 @@ h1 .serif {
 /* Sections */
 
 .section {
-	position: relative;
 	border-top: 1px solid var(--line);
 	/*
 	 * Nothing inside may widen the page: body's overflow-x is handed to the viewport, so it
@@ -815,7 +813,6 @@ h1 .serif {
 }
 
 .section-inner {
-	position: relative;
 	padding-top: 112px;
 	padding-bottom: 112px;
 	display: flex;
@@ -1481,27 +1478,28 @@ h1 .serif {
 }
 
 /* The menu bar shows the limit with the least left */
+/* 36px high at normal text size; with enlarged text it grows and wraps instead of clipping */
 .menubar-strip {
 	flex: 0 1 420px;
 	min-width: 0;
-	height: 36px;
+	min-height: 36px;
 	border-radius: 10px;
 	background: rgba(244, 237, 228, 0.06);
 	border: 1px solid var(--line);
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: flex-end;
-	gap: 18px;
-	padding: 0 16px;
+	gap: 4px 18px;
+	padding: 4px 16px;
 	font-size: 13px;
 	color: var(--muted);
-	white-space: nowrap;
-	overflow: hidden;
 }
 
 .menubar-item {
 	display: inline-flex;
 	align-items: center;
+	min-width: 0;
 	gap: 6px;
 	color: var(--red-text);
 	background: rgba(255, 111, 97, 0.16);
@@ -1604,7 +1602,7 @@ h1 .serif {
 
 	.menubar-strip {
 		flex-basis: 100%;
-		gap: 12px;
+		gap: 4px 12px;
 	}
 
 	.get-copy,

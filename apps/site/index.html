@@ -121,7 +121,7 @@
 					<p class="note hero-note">Run it from source today · desktop app coming soon</p>
 				</div>
 
-				<figure class="browser hero-dashboard">
+				<figure class="browser hero-dashboard" aria-labelledby="dashboard-name">
 					<div class="browser-bar">
 						<div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
 						<span class="browser-url">127.0.0.1:4747</span>
@@ -160,8 +160,8 @@
 											<span class="limit-name">5-hour limit</span>
 											<span><span class="limit-value">24%</span> <span class="card-meta">used</span></span>
 										</div>
-										<div class="track"><div class="fill level-ok w-24"></div><span class="pace at-56"></span></div>
-										<div class="limit-foot"><span>76% left</span><span class="reset">Resets in 2h 13m</span></div>
+										<div class="track" aria-hidden="true"><div class="fill level-ok w-24"></div><span class="pace at-56"></span></div>
+										<div class="limit-foot"><span>76% left</span><span class="reset">Resets in 2h 13m</span><span class="visually-hidden">, 56% of the window’s time has passed</span></div>
 									</div>
 									<div class="rule"></div>
 									<div class="limit">
@@ -169,8 +169,8 @@
 											<span class="limit-label"><span class="limit-name">Weekly limit</span><span class="badge badge-out">Almost out</span></span>
 											<span><span class="limit-value text-out">91%</span> <span class="card-meta">used</span></span>
 										</div>
-										<div class="track"><div class="fill level-out w-91"></div><span class="pace at-85"></span></div>
-										<div class="limit-foot"><span>9% left</span><span class="reset">Resets Wed 16:00</span></div>
+										<div class="track" aria-hidden="true"><div class="fill level-out w-91"></div><span class="pace at-85"></span></div>
+										<div class="limit-foot"><span>9% left</span><span class="reset">Resets Wed 16:00</span><span class="visually-hidden">, 85% of the window’s time has passed</span></div>
 									</div>
 									<div class="card-link"><a href="/demo/#claude" aria-label="Claude Code details, in the live demo">Details ›</a></div>
 								</div>
@@ -185,8 +185,8 @@
 											<span class="limit-label"><span class="limit-name">5-hour limit</span><span class="badge badge-low">Low remaining</span></span>
 											<span><span class="limit-value text-low">82%</span> <span class="card-meta">used</span></span>
 										</div>
-										<div class="track"><div class="fill level-low w-82"></div><span class="pace at-84"></span></div>
-										<div class="limit-foot"><span>18% left</span><span class="reset">Resets in 47m</span></div>
+										<div class="track" aria-hidden="true"><div class="fill level-low w-82"></div><span class="pace at-84"></span></div>
+										<div class="limit-foot"><span>18% left</span><span class="reset">Resets in 47m</span><span class="visually-hidden">, 84% of the window’s time has passed</span></div>
 									</div>
 									<div class="rule"></div>
 									<div class="limit">
@@ -194,8 +194,8 @@
 											<span class="limit-name">Weekly limit</span>
 											<span><span class="limit-value">33%</span> <span class="card-meta">used</span></span>
 										</div>
-										<div class="track"><div class="fill level-ok w-33"></div><span class="pace at-19"></span></div>
-										<div class="limit-foot"><span>67% left</span><span class="reset">Resets Mon 06:20</span></div>
+										<div class="track" aria-hidden="true"><div class="fill level-ok w-33"></div><span class="pace at-19"></span></div>
+										<div class="limit-foot"><span>67% left</span><span class="reset">Resets Mon 06:20</span><span class="visually-hidden">, 19% of the window’s time has passed</span></div>
 									</div>
 									<div class="card-link"><a href="/demo/#codex" aria-label="Codex details, in the live demo">Details ›</a></div>
 								</div>
@@ -205,7 +205,7 @@
 						</div>
 					</div>
 					<figcaption class="legend">
-						<span class="visually-hidden">The dashboard, with sample data. </span>
+						<span class="visually-hidden" id="dashboard-name">The dashboard, with sample data.</span>
 						<ul class="legend-list" aria-label="What the colours mean">
 							<li><span class="swatch level-ok" aria-hidden="true"></span>Room left</li>
 							<li><span class="swatch level-low" aria-hidden="true"></span>Low remaining <span class="muted">· from 75% used</span></li>

@@ -89,7 +89,7 @@ Known limits:
 | Tool | Quota source | Notes |
 |---|---|---|
 | Claude Code | Status-line JSON, `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at` in Unix seconds). [Docs](https://code.claude.com/docs/en/statusline) | Official. Pro/Max/Ultra only, present after the first reply in a session. Push-only, so the status-line script (`packages/statusline`) saves it to `~/.cache/ai-usage-monitor/claude-rate-limits.json`. Per-model weekly windows (e.g. Fable) shown by `/usage` are **not** included. |
-| Codex | `~/.codex/sessions/**/*.jsonl`, `token_count` events, `rate_limits.primary` (300 min) / `secondary` (10080 min) with `used_percent`, `resets_at` | Undocumented format, may change with CLI updates. Honors `$CODEX_HOME`. |
+| Codex | `~/.codex/sessions/**/*.jsonl`, `token_count` events, `rate_limits.primary` / `secondary` with `used_percent`, `resets_at`; the window is read from `window_minutes` (300 = 5-hour, 10080 = weekly), by position when it's missing | Undocumented format, may change with CLI updates. Honors `$CODEX_HOME`. A plan may report one window only: the Codex Pro plan (`prolite` in the logs) has no 5-hour limit, and on 5 Dec 2026 its log had the weekly one as `primary` and no `secondary`. Codex's own footer can show both limits too (see "Codex footer"). |
 | Claude Code tokens by model | `~/.claude/projects/**/*.jsonl` (subagent logs included), `assistant` lines: `message.model`, `message.usage`, `message.id`, `requestId` | Undocumented format. Honors `$CLAUDE_CONFIG_DIR`. See "Tokens by model". |
 | Codex tokens by model | Same session logs: `turn_context` (`payload.model`) and `token_count` (`info.last_token_usage`, `info.total_token_usage`) | Undocumented format. See "Tokens by model". |
 
@@ -745,6 +745,27 @@ How the edit stays safe:
 
 Claude Code picks up the change on its next status-line update; restart open sessions if it
 doesn't.
+
+## Codex footer
+
+Codex can show its own limits in its footer, without Hourglass: it has two built-in items,
+`five-hour-limit` and `weekly-limit` (checked in codex-cli 0.174.0, 5 Dec 2026). In Codex, run
+`/statusline`, tick both and press Enter to save. Or set them in `~/.codex/config.toml`
+(`$CODEX_HOME/config.toml` when that's set), in its `[tui]` section if it has one:
+
+```toml
+[tui]
+status_line = ["model-with-reasoning", "current-dir", "five-hour-limit", "weekly-limit"]
+```
+
+The footer then shows e.g. `weekly 96% left`: what's left, where the Claude Code status line above
+shows what's used. An item is left out when Codex has no number for it, e.g. the 5-hour limit on a
+plan that has none, such as the Codex Pro plan (`prolite` in the logs, checked 5 Dec 2026). OpenAI's
+config reference documents `tui.status_line` but not the item names; `/statusline` lists them.
+
+Codex also has an experimental "Custom status line": a local MCP server that Codex asks for the
+footer's content every second. Hourglass doesn't provide one (decided 5 Dec 2026): the built-in
+items already show the same numbers.
 
 ## Glance script (spike)
 

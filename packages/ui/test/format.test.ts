@@ -10,6 +10,7 @@ import {
 	fullNumber,
 	levelOf,
 	resetText,
+	timePassedPercent,
 	windowDisplay,
 } from "../src/format";
 
@@ -97,6 +98,61 @@ describe("windowDisplay", () => {
 				}),
 			),
 		).toEqual({ shown: null, level: "ok", badge: null });
+	});
+});
+
+describe("timePassedPercent", () => {
+	it.each([
+		["5 hours left of 5", "fiveHour", 5 * HOUR, 0],
+		["2h 13m left of 5 hours", "fiveHour", 2 * HOUR + 13 * MIN, 55.67],
+		["47m left of 5 hours", "fiveHour", 47 * MIN, 84.33],
+		["1 s left of 5 hours", "fiveHour", 1, 99.99],
+		["25h 28m left of a week", "weekly", 25 * HOUR + 28 * MIN, 84.84],
+		[
+			"5d 15h 48m left of a week",
+			"weekly",
+			5 * DAY + 15 * HOUR + 48 * MIN,
+			19.17,
+		],
+	] as const)("%s", (_, kind, left, expected) => {
+		const passed = timePassedPercent(win({ kind, resetsAt: NOW + left }), NOW);
+		expect(passed).toBeCloseTo(expected, 2);
+	});
+
+	it("clamps a reset further away than the window lasts to 0", () => {
+		expect(timePassedPercent(win({ resetsAt: NOW + 6 * HOUR }), NOW)).toBe(0);
+	});
+
+	it("keeps pacing stale data: time passes anyway", () => {
+		expect(
+			timePassedPercent(win({ state: "stale", resetsAt: NOW + HOUR }), NOW),
+		).toBeCloseTo(80, 5);
+	});
+
+	it.each([
+		[
+			"no data",
+			win({
+				state: "unavailable",
+				usedPercent: null,
+				leftPercent: null,
+				resetsAt: null,
+			}),
+		],
+		["an unknown reset time", win({ resetsAt: null })],
+		["a reset time a Date can't hold", win({ resetsAt: 1e20 })],
+		[
+			"a reset that happened",
+			win({
+				state: "reset",
+				usedPercent: 0,
+				leftPercent: 100,
+				resetsAt: NOW - MIN,
+			}),
+		],
+		["a reset time that is now", win({ resetsAt: NOW })],
+	])("is null for %s", (_, w) => {
+		expect(timePassedPercent(w, NOW)).toBeNull();
 	});
 });
 

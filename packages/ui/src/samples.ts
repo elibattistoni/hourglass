@@ -68,6 +68,15 @@ export const READINGS = {
 			weekly: { usedPercent: 35.2, resetsAt: at(5, 21, 12) },
 		},
 	},
+	/** A known value without a reset time: no pace mark. */
+	claudeNoReset: {
+		capturedAt: at(1, 13, 13),
+		plan: null,
+		windows: {
+			fiveHour: { usedPercent: 9, resetsAt: null },
+			weekly: { usedPercent: 41, resetsAt: null },
+		},
+	},
 	codexHalf: {
 		capturedAt: at(1, 13, 14),
 		plan: "plus",

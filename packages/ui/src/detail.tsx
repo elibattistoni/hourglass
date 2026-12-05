@@ -10,7 +10,7 @@ import { EmptyState, SkeletonRow } from "./card";
 import { type Connection, ConnectionStatus, LostBanner } from "./connection";
 import { REPLIER, TOOL_NAME } from "./copy";
 import { ageText, calendarTime, compactNumber, fullNumber } from "./format";
-import { LimitRow } from "./limits";
+import { LimitRow, PaceNote, showsPace } from "./limits";
 import { Tip } from "./Tip";
 
 /** Tokens one model used. */
@@ -166,6 +166,14 @@ export function DetailView({
 				))}
 			</div>
 		);
+		if (showsPace([usage], now)) {
+			limits = (
+				<>
+					{limits}
+					<PaceNote />
+				</>
+			);
+		}
 		captured = (
 			<>
 				{isTimestamp(usage.capturedAt)

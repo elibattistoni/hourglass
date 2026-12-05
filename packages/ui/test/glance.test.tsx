@@ -12,7 +12,7 @@ function rows(cardEl: HTMLElement): HTMLElement[] {
 /** The filled part's width of each row's bar, or null without a fill. */
 function fills(cardEl: HTMLElement): (string | null)[] {
 	return rows(cardEl).map(
-		(r) => r.querySelector<HTMLElement>(".bar > span")?.style.width ?? null,
+		(r) => r.querySelector<HTMLElement>(".bar > .fill")?.style.width ?? null,
 	);
 }
 

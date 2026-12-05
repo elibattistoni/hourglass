@@ -28,6 +28,7 @@ import {
 } from "./copy";
 import { DetailView, type TokenRow } from "./detail";
 import { LEVEL_WORD, windowDisplay } from "./format";
+import { PaceNote, showsPace } from "./limits";
 import type { UsageSnapshot } from "./snapshot";
 import {
 	RefreshButton,
@@ -221,6 +222,7 @@ export function UsageMonitor({
 						),
 					)}
 				</div>
+				{tools !== null && showsPace(Object.values(tools), now) && <PaceNote />}
 				{slow && (
 					<SlowHint command={SERVER_START_COMMAND} simulated={simulated} />
 				)}

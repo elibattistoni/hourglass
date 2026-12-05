@@ -2,6 +2,7 @@
  * Display rules shared by every UI (dashboard, status line). See
  * docs/ui-design.md, "Numbers and times".
  */
+import { isTimestamp } from "./guards.js";
 
 /**
  * The tolerance factor: a value counts as the whole number n when it is
@@ -32,4 +33,52 @@ export function shownUsedPercent(usedPercent: number): number {
 		FLOAT_STEPS * Number.EPSILON * Math.max(1, Math.abs(nearest));
 	if (Math.abs(usedPercent - nearest) <= tolerance) return nearest;
 	return Math.ceil(usedPercent);
+}
+
+const DAY_SECONDS = 24 * 60 * 60;
+
+export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const MONTHS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec",
+];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** `14:40`, 24-hour clock, local time. Takes Unix seconds. */
+export function clockTime(t: number): string {
+	const d = new Date(t * 1000);
+	return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/**
+ * When a window resets, as a clock time that doesn't go stale: `16:45` when
+ * it's less than 24 hours away, else `Wed 16:00`, and from 6 days away with
+ * the date (`Wed 9 Dec 16:00`), so next week's same weekday is clear. `null`
+ * when the reset time is unknown or not after `now`.
+ */
+export function resetClock(
+	resetsAt: number | null,
+	now: number,
+): string | null {
+	if (!isTimestamp(resetsAt)) return null;
+	const s = resetsAt - now;
+	if (s <= 0) return null;
+	if (s < DAY_SECONDS) return clockTime(resetsAt);
+	const d = new Date(resetsAt * 1000);
+	const day =
+		s >= 6 * DAY_SECONDS
+			? `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`
+			: DAYS[d.getDay()];
+	return `${day} ${clockTime(resetsAt)}`;
 }

@@ -1346,7 +1346,7 @@ h1 .serif {
 	color: var(--muted);
 }
 
-/* Wraps instead of scrolling: between phrases ("5h 24% used" stays together) or at <wbr> */
+/* Wraps instead of scrolling: between phrases ("5h 24% used," stays together) or at <wbr> */
 .snippet.snippet-wrap {
 	white-space: normal;
 }

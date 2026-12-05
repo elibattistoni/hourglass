@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shownUsedPercent } from "../src/display.js";
+import { clockTime, resetClock, shownUsedPercent } from "../src/display.js";
 
 describe("shownUsedPercent", () => {
 	it("rounds up, so it never shows less used than there is", () => {
@@ -53,5 +53,47 @@ describe("shownUsedPercent", () => {
 		[99, 7, 100],
 	])("%i + %i steps shows %i", (whole, steps, shown) => {
 		expect(shownUsedPercent(whole + steps * STEP)).toBe(shown);
+	});
+});
+
+/** Unix seconds for a local time in December 2026 (1 Dec is a Tuesday). */
+const at = (day: number, h: number, m = 0) =>
+	Math.floor(new Date(2026, 11, day, h, m).getTime() / 1000);
+
+describe("clockTime", () => {
+	it("is a 24-hour local clock with two-digit hours and minutes", () => {
+		expect(clockTime(at(1, 9, 5))).toBe("09:05");
+		expect(clockTime(at(1, 16, 45))).toBe("16:45");
+		expect(clockTime(at(1, 0, 0))).toBe("00:00");
+	});
+});
+
+describe("resetClock", () => {
+	const now = at(1, 14, 32); // Tue 1 Dec, 14:32
+
+	it("is the clock time when the reset is less than 24 hours away", () => {
+		expect(resetClock(at(1, 16, 45), now)).toBe("16:45");
+		// Tomorrow, but under 24 hours away: the clock alone is clear.
+		expect(resetClock(at(2, 14, 31), now)).toBe("14:31");
+	});
+
+	it("adds the weekday from 24 hours away", () => {
+		expect(resetClock(at(2, 14, 32), now)).toBe("Wed 14:32");
+		expect(resetClock(at(2, 16, 0), now)).toBe("Wed 16:00");
+		expect(resetClock(at(6, 18, 0), now)).toBe("Sun 18:00");
+	});
+
+	it("adds the date from 6 days away, so next week's weekday is clear", () => {
+		expect(resetClock(at(7, 14, 31), now)).toBe("Mon 14:31");
+		expect(resetClock(at(7, 14, 32), now)).toBe("Mon 7 Dec 14:32");
+		expect(resetClock(at(8, 16, 0), now)).toBe("Tue 8 Dec 16:00");
+	});
+
+	it("is null when the reset time is unknown or not in the future", () => {
+		expect(resetClock(null, now)).toBeNull();
+		expect(resetClock(Number.NaN, now)).toBeNull();
+		expect(resetClock(1e20, now)).toBeNull();
+		expect(resetClock(now, now)).toBeNull();
+		expect(resetClock(now - 60, now)).toBeNull();
 	});
 });

@@ -68,6 +68,24 @@ export const READINGS = {
 			weekly: { usedPercent: 35.2, resetsAt: at(5, 21, 12) },
 		},
 	},
+	/** The design review's example: the weekly limit almost out. */
+	claudeWeekAlmostOut: {
+		capturedAt: at(1, 13, 13),
+		plan: null,
+		windows: {
+			fiveHour: { usedPercent: 24, resetsAt: at(1, 15, 28) },
+			weekly: { usedPercent: 91, resetsAt: at(2, 16, 0) },
+		},
+	},
+	/** A known value without a reset time: no pace mark. */
+	claudeNoReset: {
+		capturedAt: at(1, 13, 13),
+		plan: null,
+		windows: {
+			fiveHour: { usedPercent: 9, resetsAt: null },
+			weekly: { usedPercent: 41, resetsAt: null },
+		},
+	},
 	codexHalf: {
 		capturedAt: at(1, 13, 14),
 		plan: "plus",

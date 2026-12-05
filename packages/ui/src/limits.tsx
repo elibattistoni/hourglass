@@ -1,11 +1,20 @@
-/** One limit as a row: label, % used, a bar, % left and the reset time. */
-import { isTimestamp, type QuotaWindow } from "@ai-usage-monitor/core";
+/**
+ * One limit as a row: label, % used, a bar with its pace mark, % left and the
+ * reset time.
+ */
+import {
+	isTimestamp,
+	type QuotaWindow,
+	type ToolUsage,
+	WINDOW_KINDS,
+} from "@ai-usage-monitor/core";
 import { LIMIT_LABEL } from "./copy";
 import {
 	calendarTime,
 	duration,
 	exactTime,
 	resetText,
+	timePassedPercent,
 	windowDisplay,
 } from "./format";
 import { Tip } from "./Tip";
@@ -68,14 +77,41 @@ export function Badge({ window, text }: { window: QuotaWindow; text: string }) {
 
 /**
  * A bar filled with the percentage used, on a track of the same length for
- * every limit. Decorative: the text carries the value. A limit without data
- * gets an outlined track and no fill.
+ * every limit, and the pace mark at the share of the window's time that has
+ * passed. Decorative: the text carries the values (the mark's in screen-reader
+ * text, see `LimitRow`). A limit without data gets an outlined track, no
+ * fill and no mark.
  */
-function Bar({ shown }: { shown: number | null }) {
+function Bar({ shown, pace }: { shown: number | null; pace: number | null }) {
 	return (
 		<div className={shown === null ? "bar bar-none" : "bar"} aria-hidden="true">
-			{shown !== null && shown > 0 && <span style={{ width: `${shown}%` }} />}
+			{shown !== null && shown > 0 && (
+				<span className="fill" style={{ width: `${shown}%` }} />
+			)}
+			{pace !== null && <span className="pace" style={{ left: `${pace}%` }} />}
 		</div>
+	);
+}
+
+/** Whether any of these tools' rows shows a pace mark. */
+export function showsPace(tools: readonly ToolUsage[], now: number): boolean {
+	return tools.some(
+		(usage) =>
+			usage.state !== "unavailable" &&
+			WINDOW_KINDS.some(
+				(kind) => timePassedPercent(usage.windows[kind], now) !== null,
+			),
+	);
+}
+
+/** What the mark means, once under the cards or the detail view's limits. */
+export function PaceNote() {
+	return (
+		<p className="pace-note">
+			<span className="pace-key" aria-hidden="true" />
+			The mark shows how much of the window’s time has passed. A bar past its
+			mark is using the limit faster than time is passing.
+		</p>
 	);
 }
 
@@ -99,6 +135,7 @@ export function LimitRow({
 	detail?: boolean;
 }) {
 	const { shown, level, badge } = windowDisplay(window);
+	const pace = timePassedPercent(window, now);
 	return (
 		<div className={`lrow ${limitClasses(window, level)}`}>
 			<div className="lrow-top">
@@ -114,7 +151,7 @@ export function LimitRow({
 					)}
 				</span>
 			</div>
-			<Bar shown={shown} />
+			<Bar shown={shown} pace={pace} />
 			{shown === null ? (
 				detail && (
 					<div className="lrow-meta">
@@ -128,6 +165,11 @@ export function LimitRow({
 						<span className="wr">{exactReset(window, now)}</span>
 					) : (
 						<ResetTime resetsAt={window.resetsAt} now={now} className="wr" />
+					)}
+					{pace !== null && (
+						<span className="sr-only">
+							, {Math.round(pace)}% of the window’s time has passed
+						</span>
 					)}
 				</div>
 			)}

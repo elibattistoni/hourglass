@@ -30,7 +30,7 @@ describe("detail view", () => {
 			"5-hour limit 9% used 91% left Resets in 2h 14m (today, 15:29)",
 			"Weekly limit 41% used 59% left Resets in 1d 2h (tomorrow, 16:00)",
 		]);
-		const bars = [...container.querySelectorAll<HTMLElement>(".bar > span")];
+		const bars = [...container.querySelectorAll<HTMLElement>(".bar > .fill")];
 		expect(bars.map((b) => b.style.width)).toEqual(["9%", "41%"]);
 		expect(container.querySelector(".bar")?.getAttribute("aria-hidden")).toBe(
 			"true",
@@ -181,7 +181,7 @@ describe("detail view", () => {
 		expect(weekly.querySelector(".lrow")?.classList).toContain(
 			"st-unavailable",
 		);
-		expect(weekly.querySelector(".bar > span")).toBeNull();
+		expect(weekly.querySelector(".bar > .fill")).toBeNull();
 	});
 
 	it("unavailable: the reason instead of the limits, dashes for the data", () => {

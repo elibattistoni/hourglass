@@ -7,7 +7,14 @@ export {
 export { APP_TITLE, TOOL_IDS, TOOL_NAME } from "./copy";
 export { DetailView, type TokenRow, TokenTable } from "./detail";
 export * from "./format";
-export { LimitRow, ResetTime } from "./limits";
+export {
+	type Headline,
+	headline,
+	limitsAtLevel,
+	type UrgentLimit,
+	urgentLimits,
+} from "./headline";
+export { LimitRow, PaceNote, ResetTime, showsPace } from "./limits";
 export { parseUsageMessage, type UsageSnapshot } from "./snapshot";
 export {
 	RefreshButton,

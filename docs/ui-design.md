@@ -30,9 +30,10 @@ model, or `null` when the logs couldn't be read; then the detail view says so.
 ## Glance view (dashboard)
 
 A centred, top-aligned column of about 1000 px with 32 px gutters (16 px on small screens). The
-header says **`Usage limits`** (26 px), with the brand line above it: the hourglass mark (16 px, in
-the text colour, not amber, so colour keeps meaning a level) and `Hourglass` (14 px, muted). On the
-right the connection state (`Connected`,
+brand line says `Hourglass · Usage limits` (14 px, muted) after the hourglass mark (16 px, in the
+text colour, not amber, so colour keeps meaning a level). Below it the **title answers the page's
+question** (26 px): one sentence about the most urgent limit, and a line with its numbers (15 px,
+muted); see "Title" below. On the right, aligned with the brand line, the connection state (`Connected`,
 `Connecting…`, `Reconnecting in 8 s · Retry now`), the **re-read** button (circular arrow) and the
 theme switch (monitor, sun, moon; see "Light and dark"). They wrap below the title when there is no
 room. Below, one card per tool, always **Claude Code** then **Codex**, side by side from 880 px and
@@ -52,11 +53,11 @@ or the popover.
 Claude Code                                Captured 2 min ago
 
 5-hour limit                                          9% used
-━━━━━━─────────────────────────────────────────────────────
+━━━━━━──────────────────────────┃──────────────────────────
 91% left                                     Resets in 2h 14m
 ─────────────────────────────────────────────────────────────
 Weekly limit                                         41% used
-━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────
+━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────┃────
 59% left                                     Resets Wed 16:00
                                                     Details ›
 ```
@@ -70,16 +71,55 @@ Weekly limit                                         41% used
   - a 6 px bar on a shared track of the same length for every limit, filled with the percentage
     used (equal lengths compare more accurately than rings, whose outer arc was longer for the same
     percentage);
-  - below it, `91% left` on the left and the reset on the right (`Resets in 2h 14m`,
-    `Resets Wed 16:00`), 13 px; the line wraps before it shortens.
+  - the pace mark over the bar (see "Pace mark" below);
+  - below it, `91% left` on the left (13 px, muted) and the reset on the right (`Resets in 2h 14m`,
+    `Resets Wed 16:00`), 14 px / 600 in the text colour, because it is what to plan around (grey on
+    old data; 13 px muted after a reset, `Reset at 12:40`, which is past); the line wraps before it
+    shortens.
 - **Colour:** one blue-teal fill for every healthy limit (each bar has its own label) and the
   normal text colour for healthy numbers. At a level the bar, the number and the word turn amber or
   red: `Low remaining` from 75% shown used, `Almost out` from 90, `Limit reached` at 100. (`Low`
   alone next to `78% used` read as low usage.) The level word is a tinted pill.
 - **Footer:** a hint when needed (stale data, a reset), and `Details ›` on the right. The whole card
   is not a click target, so text stays selectable.
-- **Tab title:** `Usage limits`, led by any limit that needs attention, e.g.
+- **Tab title:** `Usage limits`, led by any limit that needs attention in page order, e.g.
   `Codex 5h low remaining · Usage limits`, `Claude Code week limit reached · Usage limits`.
+- **Below the cards:** what the pace mark means, once, when any bar has one.
+
+### Title
+
+The `h1` names the most urgent limit; the line below gives its numbers, the next most urgent limit
+and how many more need attention. Most urgent: `Limit reached`, then `Almost out`, then
+`Low remaining`; within a level the one with the least left; on a tie, page order (Claude Code
+before Codex, 5-hour before weekly). Texts approved by Elisa, 5 Dec 2026:
+
+| Case | `h1` | Line below |
+|---|---|---|
+| Limit reached | `Codex has reached its 5-hour limit.` | `It resets in 47m.` (`Reset time unknown.` without one) |
+| Almost out | `Claude Code's weekly limit is almost out.` | `9% left, resets Wed 16:00.` |
+| Low remaining | `Codex's 5-hour limit is running low.` | `18% left, resets in 47m.` |
+| A second limit at a level | (the first one's) | adds `Codex's 5-hour limit is low too: 18% left, resets in 47m.` (`almost out too`, `reached too`) |
+| Three or more | (the first one's) | adds `1 more limit needs attention.` / `2 more limits need attention.` |
+| No limit at a level | `Room on every limit.` | none |
+| Connecting, disconnected, or no number at all | `Usage limits` | none |
+
+Disconnected keeps `Usage limits`: the numbers may be old, and the banner says so. Old data (a
+stale card) keeps its level in the title, as its card keeps the level word. A reset counts as room.
+Reset times are worded as on the cards (`resets in 47m`, `resets Wed 16:00`, `reset time
+unknown`), with typographic apostrophes as in the rest of the copy. The tab title doesn't change.
+
+### Pace mark
+
+A 2 × 14 px mark in the text colour over each bar, at the share of the window's time that has
+passed: `1 − (resetsAt − now) / window length`, 5 hours or 7 days, clamped to 0–100%. A bar past its
+mark is using the limit faster than time is passing. It needs no new data: both sources name their
+windows by length (Claude Code `five_hour` / `seven_day`, Codex 300 / 10080 minutes). Left out when
+the limit has no data, the reset time is unknown, or the reset has passed (state `reset`). It keeps
+moving on old data: time passes anyway. Same mark in the detail view and the popover. One line
+explains it, under the cards (and under the detail view's limits): `The mark shows how much of the
+window's time has passed. A bar past its mark is using the limit faster than time is passing.`,
+with a sample mark in front. The bar no longer clips its content (`overflow: hidden`), so the mark
+reaches 4 px above and below it.
 
 ## Detail view
 
@@ -89,8 +129,8 @@ names the tool (`#claude`, `#codex`) so a reload or a bookmark keeps it.
 - **Top line:** `‹ Back` on the left, the connection state on the right. No `Usage limits` header:
   that is the glance view's title.
 - **Title:** `Claude Code usage` or `Codex usage` (26 px).
-- **Limits:** the same rows as on the glance (same order, bar direction, wording and rounding), one
-  panel each, side by side from about 600 px. The reset line adds the exact date:
+- **Limits:** the same rows as on the glance (same order, bar direction, pace mark, wording and
+  rounding), one panel each, side by side from about 600 px, with the pace mark's explanation below. The reset line adds the exact date:
   `Resets in 1h 25m (today, 14:40)`; after a reset, `Reset today, 12:40. New numbers come with the
   next reply.`; a limit without data says `The last reading had no value for this limit.`
 - **Data source:** `Captured` (`today, 13:13 · 2 min ago`, plus `Old data` when stale), `Plan`
@@ -142,9 +182,9 @@ Page level (the connection):
 
 | State | When | What it shows |
 |---|---|---|
-| **Connecting** | Page loaded, no `usage` message yet. | Header `Connecting…`, cards with grey placeholders in the shape of the rows (a shimmer, none with reduced motion). After 10 s: `Still connecting. Is the server running?` with the start command. |
+| **Connecting** | Page loaded, no `usage` message yet. | Title `Usage limits`, header `Connecting…`, cards with grey placeholders in the shape of the rows (a shimmer, none with reduced motion). After 10 s: `Still connecting. Is the server running?` with the start command. |
 | **Connected** | Messages arriving. | Header `Connected` with a small dot (the data itself can be old: see each card's capture time). |
-| **Disconnected** | `EventSource` errored or closed after data had arrived. | Banner **Lost connection** `to the local server. Last local update:` **13:14** (when this page last heard from the server, distinct from each tool's capture time), in the glance **and** the detail view. Header `Reconnecting in 8 s · Retry now`. Cards keep full contrast and take the page colour as their surface; no fading, which made text fail contrast (2.3:1) and made the Details button look disabled. |
+| **Disconnected** | `EventSource` errored or closed after data had arrived. | Title `Usage limits` (the numbers may be old). Banner **Lost connection** `to the local server. Last local update:` **13:14** (when this page last heard from the server, distinct from each tool's capture time), in the glance **and** the detail view. Header `Reconnecting in 8 s · Retry now`. Cards keep full contrast and take the page colour as their surface; no fading, which made text fail contrast (2.3:1) and made the Details button look disabled. |
 
 Reconnecting: `EventSource` retries a dropped connection by itself, but gives up for good after an
 error status (e.g. 503 at the 16-stream limit). When `readyState` is `CLOSED`, the page creates a new
@@ -216,14 +256,20 @@ the faint outline of a bar without data, and focus rings. Checked on cards and o
   (was 3.70:1).
 - The pills' tinted backgrounds are decoration, not a target: 1.18–1.28:1 against the card or page.
   The word in the pill carries the level, and its text meets 4.5:1.
+- The pace mark (text colour) is 13.46–14.37:1 against the track, but only 1.78–2.35:1 against the
+  dark fills (amber lowest). So it has a 1 px outline in the colour of the surface under the bar
+  (card, `.lim` panel, or the page colour on a disconnected card): the mark is 16.0–17.7:1 against
+  the outline, and the outline 4.03–9.56:1 against every fill (light amber on the page lowest). The
+  key in front of the explanation is the mark without outline, on the page.
+- The reset time in the text colour is 16.0–17.7:1; the title's line below (muted) 6.52–8.23:1.
 
 The lowest values are all in the light theme. With the warm dark theme every dark value went up
 except the faint outline (cards 6.22 → 5.87:1, page 6.76 → 6.23:1), still about twice the target.
 
 Type scale: page and detail titles 26 px / 600 Inter Tight, −0.02em (22 px on small screens), the
-brand name 14 px / 600 Inter Tight, tool names 19 px / 700,
-percentages 30 px / 700 (28 px on small screens), limit labels 15 px / 600, `% left`, reset and
-capture times 13 px, hints and detail facts 14 px, level words and status chips 12 px / 650,
+brand line 14 px / 600 Inter Tight, tool names 19 px / 700,
+percentages 30 px / 700 (28 px on small screens), limit labels 15 px / 600, the line below the title
+15 px, reset times 14 px / 600, `% left` and capture times 13 px, hints and detail facts 14 px, level words and status chips 12 px / 650,
 section labels 12 px / 600 uppercase, plan chip 12 px / 400. Nothing
 below 12 px. Everything else is the system font (`system-ui`), with tabular figures for numbers.
 Inter Tight is the one web font, for the brand line and the two titles: self-hosted in
@@ -235,12 +281,17 @@ the app's own files loads, as the server's CSP requires. Until it loads the titl
 ## Accessibility
 
 - Bars are decorative (`aria-hidden`); the text carries every value, so screen readers read
-  `5-hour limit, 9% used, 91% left, Resets in 2h 14m`.
+  `5-hour limit, 9% used, 91% left, Resets in 2h 14m, 55% of the window's time has passed` (the
+  last part is screen-reader-only text for the pace mark).
 - Every `Details` button has its own name (`Details, Claude Code`, `Details, Codex`). The theme and
   re-read icons are named (`System`, `Light`, `Dark`, `Re-read local data`) and show that name on
   hover and keyboard focus.
 - The connection state is a `status` region, so `Lost connection` is announced; the 30-second
   updates are not.
+- The title's sentence is announced when it changes (a polite live region holding only the
+  sentence, present in both views): e.g. `Claude Code's weekly limit is almost out.` when a limit
+  reaches a level. The line below isn't, because its countdown changes every 30 s. The region is
+  empty while the title is `Usage limits`, where the connection region speaks.
 - `Details` and `Back` are real buttons with visible focus. Motion respects `prefers-reduced-motion`.
 
 ## Review history
@@ -280,3 +331,11 @@ the app's own files loads, as the server's CSP requires. Until it loads the titl
   neutrals in both themes (the light theme too, after Elisa saw the gallery: its cool greys felt
   like another product next to the warm dark); the demo opens in dark. Unchanged: the teal, amber
   and red, and their thresholds.
+- **Glance title, reset times and pace mark (Claude, 5 Dec 2026; Notion task "Dashboard: the
+  title answers, clearer reset times, pace mark"):** from the design review of the product page and
+  the dashboard, where Elisa chose Dashboard A plus the pace mark from Dashboard B. The `h1` names
+  the most urgent limit, with its numbers below (texts approved by Elisa); `Hourglass · Usage
+  limits` moves to the brand line; reset times 14 px / 600 in the text colour (were 13 px, muted);
+  the pace mark on every bar, with a 1 px surface-coloured outline after measuring it under 3:1 on
+  the dark fills; the title's sentence announced to screen readers when it changes. Unchanged: the
+  tab title, colours, thresholds and the rows' order.

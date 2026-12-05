@@ -3,12 +3,7 @@
  * and callbacks and reads nothing itself, so the dashboard and the R0.2
  * popover use it unchanged.
  */
-import {
-	type ToolId,
-	type ToolUsage,
-	usageAt,
-	WINDOW_KINDS,
-} from "@ai-usage-monitor/core";
+import { type ToolId, type ToolUsage, usageAt } from "@ai-usage-monitor/core";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Brand } from "./Brand";
 import { SkeletonCard, ToolCard } from "./card";
@@ -27,7 +22,13 @@ import {
 	TOOL_NAME,
 } from "./copy";
 import { DetailView, type TokenRow } from "./detail";
-import { LEVEL_WORD, windowDisplay } from "./format";
+import { LEVEL_WORD } from "./format";
+import {
+	HeadlineAnnouncer,
+	headline as headlineOf,
+	limitsAtLevel,
+} from "./headline";
+import { PaceNote, showsPace } from "./limits";
 import type { UsageSnapshot } from "./snapshot";
 import {
 	RefreshButton,
@@ -100,18 +101,10 @@ export function toolsAt(
  * `Codex 5h low · AI usage`.
  */
 export function tabTitle(tools: Record<ToolId, ToolUsage> | null): string {
-	const alerts: string[] = [];
-	for (const tool of TOOL_IDS) {
-		const usage = tools?.[tool];
-		if (usage === undefined || usage.state === "unavailable") continue;
-		for (const kind of WINDOW_KINDS) {
-			const { level } = windowDisplay(usage.windows[kind]);
-			if (level === "ok") continue;
-			alerts.push(
-				`${TOOL_NAME[tool]} ${SHORT_LABEL[kind]} ${LEVEL_WORD[level].toLowerCase()}`,
-			);
-		}
-	}
+	const alerts = limitsAtLevel(tools).map(
+		({ tool, kind, level }) =>
+			`${TOOL_NAME[tool]} ${SHORT_LABEL[kind]} ${LEVEL_WORD[level].toLowerCase()}`,
+	);
 	return [...alerts, APP_TITLE].join(" · ");
 }
 
@@ -154,6 +147,7 @@ export function UsageMonitor({
 
 	const tools = snapshot === null ? null : toolsAt(snapshot, now);
 	const disconnected = connection.state === "disconnected";
+	const headline = headlineOf(tools, connection, now);
 	// No data after 10 s: the start command, in the glance and detail views.
 	const slow =
 		tools === null && connection.state === "connecting" && connection.slow;
@@ -188,7 +182,10 @@ export function UsageMonitor({
 					<div className="apptitle">
 						<Brand />
 						{/* Focusable from code only: where focus lands after Back while loading. */}
-						<h1 tabIndex={-1}>{APP_TITLE}</h1>
+						<h1 tabIndex={-1}>{headline.title}</h1>
+						{headline.line !== null && (
+							<p className="headline-line">{headline.line}</p>
+						)}
 					</div>
 					<div className="head-tools">
 						<ConnectionStatus connection={connection} onRetry={onRetry} />
@@ -221,6 +218,7 @@ export function UsageMonitor({
 						),
 					)}
 				</div>
+				{tools !== null && showsPace(Object.values(tools), now) && <PaceNote />}
 				{slow && (
 					<SlowHint command={SERVER_START_COMMAND} simulated={simulated} />
 				)}
@@ -230,6 +228,7 @@ export function UsageMonitor({
 	return (
 		<main ref={rootRef} className={classes.join(" ")}>
 			<ConnectionAnnouncer connection={connection} simulated={simulated} />
+			<HeadlineAnnouncer headline={headline} />
 			{body}
 		</main>
 	);

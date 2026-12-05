@@ -1,8 +1,9 @@
 /**
- * The Hourglass name and mark above the glance view's title. The mark is drawn
+ * `Hourglass · Usage limits` and the mark above the glance view's title, which
+ * names the most urgent limit (see headline.tsx). The mark is drawn
  * in the text colour, not amber: on the dashboard colour means a level.
  */
-import { BRAND_NAME } from "./copy";
+import { APP_TITLE, BRAND_NAME } from "./copy";
 
 /** The hourglass mark, the same drawing as the product page's logo. */
 export function HourglassMark() {
@@ -27,7 +28,7 @@ export function Brand() {
 	return (
 		<p className="brand">
 			<HourglassMark />
-			{BRAND_NAME}
+			{BRAND_NAME} · {APP_TITLE}
 		</p>
 	);
 }

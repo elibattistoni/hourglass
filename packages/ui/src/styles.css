@@ -566,9 +566,22 @@ body {
 	line-height: 18px;
 	color: var(--a-muted);
 }
+/* The reset time is what to plan around: larger, bolder and in the text colour (grey on old
+   data, quiet after a reset, which is past). */
 .lrow-meta .wr {
 	margin-left: auto;
 	text-align: right;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--a-text);
+}
+.is-stale .lrow-meta .wr {
+	color: var(--a-muted);
+}
+.st-reset .lrow-meta .wr {
+	font-size: 13px;
+	font-weight: 400;
+	color: var(--a-muted);
 }
 
 /* What the pace mark means, once under the cards (16 px below them) or the detail view's limits. */

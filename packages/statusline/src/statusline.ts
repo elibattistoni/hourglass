@@ -8,6 +8,7 @@ import {
 	type QuotaReading,
 	quotaFromStatusLine,
 	readClaudeQuota,
+	resetClock,
 	serializeClaudeSnapshot,
 	shownUsedPercent,
 	toToolUsage,
@@ -82,9 +83,12 @@ function effortLevel(payload: unknown): string {
 }
 
 /**
- * E.g. `Opus · high · 5h 24% used · 7d 42% used`: the model and effort level
- * from the payload, the numbers from `quota` (by default the payload's own),
- * rounded up like every UI (`shownUsedPercent`).
+ * E.g. `Opus · high · 5h 24% used, resets 16:45 · 7d 42% used, resets Wed
+ * 16:00`: the model and effort level from the payload, the numbers from
+ * `quota` (by default the payload's own), rounded up like every UI
+ * (`shownUsedPercent`). Reset times are clock times, not countdowns, because
+ * the line is redrawn only when Claude Code updates it; one that is unknown
+ * or has passed is left out (`resetClock`).
  */
 export function formatStatusLine(
 	payload: unknown,
@@ -99,10 +103,11 @@ export function formatStatusLine(
 	const usage = toToolUsage("claude", quota ?? "no-quota-data", now);
 	if (usage.state !== "unavailable") {
 		for (const [label, kind] of LABELS) {
-			const used = usage.windows[kind].usedPercent;
-			if (used !== null) {
-				parts.push(`${label} ${shownUsedPercent(used)}% used`);
-			}
+			const limit = usage.windows[kind];
+			if (limit.usedPercent === null) continue;
+			const used = `${label} ${shownUsedPercent(limit.usedPercent)}% used`;
+			const reset = resetClock(limit.resetsAt, now);
+			parts.push(reset === null ? used : `${used}, resets ${reset}`);
 		}
 	}
 	return parts.join(" · ");

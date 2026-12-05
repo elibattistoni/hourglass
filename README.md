@@ -52,7 +52,8 @@ to undo it.
 - The file it saves holds only Claude Code's percentages, reset times and when they were read, and
   is readable only by you (folder `0700`, file `0600`).
 - The status line prints only the model's name and the effort level, each when Claude Code sends
-  it, and the quota percentages available: from Claude Code's input, merged with the saved ones.
+  it, and the quota percentages available with their reset times: from Claude Code's input, merged
+  with the saved ones.
 
 Trade-off: numbers update only when Claude Code or Codex replies, so they can lag if you use the same
 subscription elsewhere (claude.ai, ChatGPT, another computer). Chat apps are not covered.
@@ -629,13 +630,21 @@ pnpm build:pages   # builds apps/site and the demo, puts both in dist-pages and 
 
 ## Status line
 
-It shows e.g. `Opus · high · 5h 24% used · 7d 41% used`, takes about 30 ms per update, and saves
+It shows e.g. `Opus · high · 5h 24% used, resets 16:45 · 7d 41% used, resets Wed 16:00`, takes
+about 30 ms per update, and saves
 the Claude quota for the dashboard (see "Claude snapshot rules").
 
 The second part is the session's effort level, from `effort.level` in the JSON Claude Code pipes in.
 It's the level set for the session, not one raised by a skill, a subagent or `ultrathink`. Only
 `low`, `medium`, `high`, `xhigh` and `max` are printed: when the field is missing (the model has no
 effort setting) or holds anything else, that part is left out. It isn't saved in the snapshot.
+
+Each limit's reset time is a **clock time**, not a countdown: Claude Code reruns the line only when
+it updates it (e.g. after a reply), so `in 2h 13m` would go stale while the line sits there. Under
+24 hours away it's the time alone (`16:45`), from 24 hours the weekday is added (`Wed 16:00`), and
+from 6 days the date too (`Wed 9 Dec 16:00`), the same cutoffs as the dashboard. A reset time that
+is unknown or has passed is left out. The formatter is `resetClock` in `packages/core/src/display.ts`,
+shared with the dashboard, so the status line doesn't depend on `packages/ui`.
 
 ```sh
 pnpm statusline:install             # add it to Claude Code's settings

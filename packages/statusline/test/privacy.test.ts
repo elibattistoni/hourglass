@@ -3,7 +3,8 @@
  * carries the session id, paths, the workspace and, behind a gateway, spend.
  * A marker in each of those must never come out: not on stdout, not on
  * stderr, not in any file the command leaves behind. Only the model's display
- * name and the effort level are printed, by design.
+ * name, the effort level and each limit's numbers and reset time are
+ * printed, by design.
  */
 import {
 	mkdir,
@@ -25,7 +26,11 @@ const MARKER = "Xq7LEAKz";
 const COST = 9876.54321;
 const LEAK = /xq7leakz|9876/i;
 
-const NOW = 1796040000; // 2026-11-30T12:00:00Z
+/** Unix seconds for a local time, so reset times print the same in any time zone. */
+const localTime = (month: number, day: number, h: number) =>
+	new Date(2026, month - 1, day, h).getTime() / 1000;
+
+const NOW = localTime(11, 30, 12); // Mon 30 Nov 2026, 12:00
 
 /** Status-line JSON with the marker in every field that isn't printed. */
 function payload(): string {
@@ -76,10 +81,11 @@ async function everythingWritten(): Promise<string> {
 }
 
 describe("the status-line command keeps conversation details private", () => {
-	it("prints and saves numbers, the model name and effort only", async () => {
+	it("prints and saves numbers, reset times, the model name and effort only", async () => {
 		const output = await statusLineMain(async () => payload(), dir, NOW);
 		expect(output).toEqual({
-			stdout: "Opus · high · 5h 24% used · 7d 42% used\n",
+			stdout:
+				"Opus · high · 5h 24% used, resets 13:00 · 7d 42% used, resets Tue 12:00\n",
 			stderr: "",
 		});
 		const written = await everythingWritten();

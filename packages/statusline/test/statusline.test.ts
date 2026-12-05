@@ -22,9 +22,13 @@ import {
 	statusLineMain,
 } from "../src/statusline.js";
 
-const NOW = 1796040000; // 2026-11-30T12:00:00Z
-const FIVE_HOUR_RESET = 1796050800; // 15:00Z
-const WEEKLY_RESET = 1796374800; // 2026-12-04T09:00:00Z
+/** Unix seconds for a local time, so reset times print the same in any time zone. */
+const localTime = (month: number, day: number, h: number) =>
+	new Date(2026, month - 1, day, h).getTime() / 1000;
+
+const NOW = localTime(11, 30, 12); // Mon 30 Nov 2026, 12:00
+const FIVE_HOUR_RESET = localTime(11, 30, 15); // 15:00
+const WEEKLY_RESET = localTime(12, 4, 9); // Fri 4 Dec, 09:00
 const FILE = "claude-rate-limits.json";
 
 function input(rateLimits?: unknown, displayName: unknown = "Opus"): string {
@@ -54,14 +58,14 @@ const BOTH = {
 describe("formatStatusLine", () => {
 	it("shows the model and how much of each window is used, rounded up", () => {
 		expect(formatStatusLine(JSON.parse(input(BOTH)), NOW)).toBe(
-			"Opus · 5h 24% used · 7d 42% used",
+			"Opus · 5h 24% used, resets 15:00 · 7d 42% used, resets Fri 09:00",
 		);
 	});
 
 	it("shows only the windows that are present", () => {
 		const limits = { seven_day: BOTH.seven_day };
 		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
-			"Opus · 7d 42% used",
+			"Opus · 7d 42% used, resets Fri 09:00",
 		);
 	});
 
@@ -76,13 +80,38 @@ describe("formatStatusLine", () => {
 		);
 	});
 
+	it("leaves the reset time out when it's unknown", () => {
+		const limits = {
+			five_hour: { used_percentage: 23.5, resets_at: null },
+			seven_day: { used_percentage: 41.2 },
+		};
+		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
+			"Opus · 5h 24% used · 7d 42% used",
+		);
+	});
+
+	it.each([
+		["a reset later today", NOW + 4 * 3600 + 45 * 60, "16:45"],
+		["a reset tomorrow, under 24 hours away", NOW + 23 * 3600, "11:00"],
+		["a reset 24 hours away, with the weekday", NOW + 86_400, "Tue 12:00"],
+		["a reset 5 days away", NOW + 5 * 86_400 + 4 * 3600, "Sat 16:00"],
+		["a reset 6 days away, with the date", NOW + 6 * 86_400, "Sun 6 Dec 12:00"],
+	])("shows %s", (_, resetsAt, shown) => {
+		const limits = {
+			seven_day: { used_percentage: 41.2, resets_at: resetsAt },
+		};
+		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
+			`Opus · 7d 42% used, resets ${shown}`,
+		);
+	});
+
 	it("clamps percentages outside 0–100", () => {
 		const limits = {
 			five_hour: { used_percentage: 130, resets_at: FIVE_HOUR_RESET },
 			seven_day: { used_percentage: -5, resets_at: WEEKLY_RESET },
 		};
 		expect(formatStatusLine(JSON.parse(input(limits)), NOW)).toBe(
-			"Opus · 5h 100% used · 7d 0% used",
+			"Opus · 5h 100% used, resets 15:00 · 7d 0% used, resets Fri 09:00",
 		);
 	});
 
@@ -100,7 +129,11 @@ describe("formatStatusLine", () => {
 	});
 
 	it.each([
-		["no model", { rate_limits: { seven_day: BOTH.seven_day } }, "7d 42% used"],
+		[
+			"no model",
+			{ rate_limits: { seven_day: BOTH.seven_day } },
+			"7d 42% used, resets Fri 09:00",
+		],
 		["a non-string name", JSON.parse(input(undefined, 42)), ""],
 		["a non-object payload", "Opus", ""],
 		["a null payload", null, ""],
@@ -114,7 +147,7 @@ describe("formatStatusLine", () => {
 
 	it("shows the effort level after the model", () => {
 		expect(formatStatusLine(withEffort({ level: "high" }, BOTH), NOW)).toBe(
-			"Opus · high · 5h 24% used · 7d 42% used",
+			"Opus · high · 5h 24% used, resets 15:00 · 7d 42% used, resets Fri 09:00",
 		);
 	});
 
@@ -143,7 +176,7 @@ describe("formatStatusLine", () => {
 		["a level with an escape sequence", { level: "\u001b[31mhigh" }],
 	])("leaves the effort out for %s", (_, effort) => {
 		expect(formatStatusLine(withEffort(effort, BOTH), NOW)).toBe(
-			"Opus · 5h 24% used · 7d 42% used",
+			"Opus · 5h 24% used, resets 15:00 · 7d 42% used, resets Fri 09:00",
 		);
 	});
 });
@@ -165,7 +198,7 @@ describe("runStatusLine", () => {
 	it("saves numbers only, nothing else from the payload", async () => {
 		const result = await runStatusLine(inputWithEffort(BOTH), dir, NOW);
 		expect(result).toEqual({
-			line: "Opus · high · 5h 24% used · 7d 42% used",
+			line: "Opus · high · 5h 24% used, resets 15:00 · 7d 42% used, resets Fri 09:00",
 			saveError: null,
 		});
 		const text = await readFile(join(dir, FILE), "utf8");
@@ -241,7 +274,7 @@ describe("runStatusLine", () => {
 			NOW + 60,
 		);
 		expect(result).toEqual({
-			line: "Opus · 5h 0% used · 7d 42% used",
+			line: "Opus · 5h 0% used · 7d 42% used, resets Fri 09:00",
 			saveError: null,
 		});
 		expect(await snapshot()).toEqual({
@@ -262,7 +295,9 @@ describe("runStatusLine", () => {
 			seven_day: { used_percentage: 30, resets_at: WEEKLY_RESET },
 		};
 		const result = await runStatusLine(input(idle), dir, NOW + 60);
-		expect(result.line).toBe("Opus · 5h 24% used · 7d 42% used");
+		expect(result.line).toBe(
+			"Opus · 5h 24% used, resets 15:00 · 7d 42% used, resets Fri 09:00",
+		);
 		expect(await snapshot()).toEqual({
 			// Nothing newer arrived, so the data keeps its age.
 			captured_at: NOW,
@@ -299,7 +334,9 @@ describe("runStatusLine", () => {
 		await mkdir(join(root, ".cache"));
 		await symlink(real, dir);
 		const result = await runStatusLine(input(BOTH), dir, NOW);
-		expect(result.line).toBe("Opus · 5h 24% used · 7d 42% used");
+		expect(result.line).toBe(
+			"Opus · 5h 24% used, resets 15:00 · 7d 42% used, resets Fri 09:00",
+		);
 		expect(result.saveError?.message).toMatch(/symbolic links are refused/);
 		expect(await readdir(real)).toEqual([]);
 	});
@@ -412,7 +449,8 @@ describe("statusLineMain", () => {
 		expect(
 			await statusLineMain(async () => inputWithEffort(BOTH), dir, NOW),
 		).toEqual({
-			stdout: "Opus · high · 5h 24% used · 7d 42% used\n",
+			stdout:
+				"Opus · high · 5h 24% used, resets 15:00 · 7d 42% used, resets Fri 09:00\n",
 			stderr: "",
 		});
 	});
@@ -421,7 +459,9 @@ describe("statusLineMain", () => {
 		const notAFolder = join(root, "file");
 		await writeFile(notAFolder, "x");
 		const out = await statusLineMain(async () => input(BOTH), notAFolder, NOW);
-		expect(out.stdout).toBe("Opus · 5h 24% used · 7d 42% used\n");
+		expect(out.stdout).toBe(
+			"Opus · 5h 24% used, resets 15:00 · 7d 42% used, resets Fri 09:00\n",
+		);
 		expect(out.stderr).toMatch(/^ai-usage-monitor: snapshot not saved: /);
 	});
 

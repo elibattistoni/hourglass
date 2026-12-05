@@ -531,10 +531,11 @@ the page (`location.href = "/"`).
 
 ## Product page (`apps/site`)
 
-The public page for Hourglass: what it does, a copy of the dashboard, the privacy claims with their
-tests, how it works, how to get it today (from source) and, after it, the coming menu-bar app
-(R0.2): what exists today first, what's coming second, and the app described only in its own
-section. Built from design "A4 · Ember, refined"; the design decisions are on the Notion task.
+The public page for Hourglass: what it does, with a copy of the dashboard right under the hero's
+buttons, the privacy claims with their tests, how it works, how to get it today (from source) and,
+at the end of that section, the coming menu-bar app (R0.2): what exists today first, what's coming
+second. Built from design "A4 · Ember, refined", with the hero and colours of "Site A" (design
+review of 5 Dec 2026); the design decisions are on the Notion tasks.
 
 ```sh
 pnpm --filter @ai-usage-monitor/site dev       # http://127.0.0.1:5173/ (or the next free port)
@@ -561,9 +562,12 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
   packages 5.3.0 (`@fontsource-variable/inter-tight`, `@fontsource-variable/jetbrains-mono`,
   `@fontsource/instrument-serif`) into `public/fonts`, each with its OFL licence (`*-OFL.txt`,
   served next to the font). They are files, not dependencies.
-- **Colours:** brand amber `#F5A524` on `#0B0907` (alternate sections `#0F0C09`); teal `#5AA6C8`
-  for data and proof (test files, local URLs); amber and red only as the dashboard's levels, always
-  with their word. Text contrast is at least 4.5:1 (lowest: the terminal's `$` prompt, 4.99:1).
+- **Colours:** dark `#0B0907` (alternate sections `#0F0C09`). Brand amber `#F5A524` only on the
+  logo mark, the serif words and the hourglass's sand: on the dashboard amber means "Low
+  remaining", so buttons are ivory (`#F4EDE4`, dark text) and the labels above titles muted. Teal
+  `#5AA6C8` for data and proof (test files, local URLs); amber and red as the dashboard's levels,
+  always with their word. No background glows. Text contrast is at least 4.5:1 (lowest: the
+  terminal's `$` prompt, 4.99:1).
 - **The hero hourglass** is an inline SVG animated with CSS only, so the page still has no
   JavaScript. A 12 s loop: the sand runs from the top bulb to the bottom while three frame posts
   orbit the glass (a faked 3D turn: each post has a far copy behind the glass and a near one in
@@ -574,17 +578,20 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
   orbit keyframes are generated values (x and size from the angle): change them together. A
   "Pause animation" checkbox under it pauses every part at once (`:has(input:checked)` sets
   `animation-play-state`), because motion that runs longer than 5 s needs a way to stop it (WCAG
-  2.2.2). It shows only when the animation runs. Glows wider than their box are clipped by
-  `overflow-x: clip` on `.hero` and `.section`, or the page scrolls sideways on narrow screens.
-- **Sizing the hourglass:** mid-flip the drawing is about 1.45× as wide as upright and reaches
-  about 4% of its width above and below its box. So each size has a box that fits the turning
-  width and keeps 76px under it for the pause label: 360px on desktop, 260px from 1160px down
-  (beside the copy, then stacked below 944px), 240px on phones, 210px below 360px. The `.hero`
-  clip would otherwise cut the drawing at the screen edge. After changing a size or a
-  breakpoint, measure the drawing through the whole loop, not only upright.
-- **The dashboard copy** is static HTML in the dashboard's brand-layer look (logo, warm dark
-  theme), with sample data. It doesn't follow changes to `packages/ui`: update it by hand when the
-  dashboard's look changes.
+  2.2.2). It shows only when the animation runs.
+- **Sizing the hourglass:** 96 × 132px at every width, centred above the hero's label, with the
+  pause control under it in the normal flow. Mid-flip the drawing is about 1.45× as wide as upright
+  (about 140px) and reaches about 4% of its width above and below its box: the padding above it
+  and the margin below keep that clear of the header and the control. Nothing sits beside it, so
+  the width needs no box of its own. After changing the size, check the drawing through the whole
+  loop, not only upright (e.g. pause every animation from the console with `document.getAnimations()`
+  and step `currentTime` through 9.6–10.8 s, the flip).
+- **The dashboard copy** is static HTML in the dashboard's look (logo, warm dark theme), with the
+  sample moment Tuesday 14:32: the title naming the most urgent limit, the reset times, the pace
+  marks (at 56%, 85%, 84% and 19%, outlined in the card colour for 3:1 on the fills) and the line
+  explaining them. The colour legend is its caption. It doesn't follow changes to `packages/ui`:
+  update it by hand when the dashboard's look or wording changes. The status-line example in "How
+  it works" and the menu-bar strip in "Get it" use the same numbers.
 
 ## CI on pull requests
 

@@ -298,20 +298,21 @@ h3 {
 	color: var(--text);
 }
 
+/* Outlined: the hero's filled button is the one to press */
 .site-nav .nav-demo {
 	display: inline-flex;
 	align-items: center;
 	min-height: 44px;
-	padding: 10px 16px;
+	padding: 0 18px;
 	border-radius: 999px;
-	background: var(--text);
-	color: var(--bg);
+	border: 1px solid rgba(244, 237, 228, 0.24);
+	color: var(--text);
 	font-weight: 600;
 }
 
 .site-nav .nav-demo:hover {
-	background: #fff;
-	color: var(--bg);
+	border-color: rgba(244, 237, 228, 0.48);
+	color: var(--text);
 }
 
 /* Hero: one centred column (hourglass, label, title, text, buttons), the dashboard under it */
@@ -336,19 +337,16 @@ h3 {
 
 h1 {
 	font-weight: 600;
-	font-size: clamp(48px, 7vw, 88px);
-	line-height: 0.98;
+	font-size: clamp(44px, 6vw, 80px);
+	line-height: 1;
 	letter-spacing: -0.035em;
-	/* Centred lines of even length: at 320px "before the sand / runs out.", not "… runs / out." */
+	/* Centred lines of even length: on phones "before the sand / runs out.", not "… runs / out." */
 	text-wrap: balance;
 }
 
-/* The serif half of the title reads as its subtitle: one line, smaller */
+/* The serif half of the title: its own line, the same size */
 h1 .serif {
 	display: block;
-	margin-top: 0.15em;
-	font-size: 0.68em;
-	line-height: 1.05;
 }
 
 .hero .lead {
@@ -818,8 +816,8 @@ h1 .serif {
 
 .section-inner {
 	position: relative;
-	padding-top: 120px;
-	padding-bottom: 120px;
+	padding-top: 112px;
+	padding-bottom: 112px;
 	display: flex;
 	flex-direction: column;
 	gap: 56px;
@@ -950,7 +948,7 @@ h1 .serif {
 
 .dash {
 	background: var(--dash-bg);
-	padding: 40px 32px 48px;
+	padding: 36px 32px 44px;
 	font-family: system-ui, -apple-system, sans-serif;
 	font-variant-numeric: tabular-nums;
 }
@@ -1013,6 +1011,19 @@ h1 .serif {
 	color: var(--dash-muted);
 }
 
+.conn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--teal);
+}
+
 .theme-switch {
 	display: inline-flex;
 	gap: 2px;
@@ -1035,7 +1046,7 @@ h1 .serif {
 .dash-cards {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 20px;
+	gap: 16px;
 }
 
 .dash-card {
@@ -1210,7 +1221,7 @@ h1 .serif {
 	font-size: 12px;
 	font-weight: 650;
 	padding: 3px 8px;
-	border-radius: 999px;
+	border-radius: 6px;
 }
 
 .badge-low {
@@ -1551,11 +1562,6 @@ h1 .serif {
 
 	.hero-copy {
 		gap: 20px;
-	}
-
-	/* The title is at its 48px minimum here: keep the subtitle well above the 19px lead */
-	h1 .serif {
-		font-size: 0.76em;
 	}
 
 	.section-inner {

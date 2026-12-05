@@ -15,7 +15,13 @@ export {
 	parseCodexQuotaLine,
 	readCodexUsage,
 } from "./codex.js";
-export { shownUsedPercent } from "./display.js";
+export {
+	clockTime,
+	DAYS,
+	MONTHS,
+	resetClock,
+	shownUsedPercent,
+} from "./display.js";
 export type { FileSource } from "./files.js";
 export { isTimestamp, MAX_TIMESTAMP_SECONDS } from "./guards.js";
 export {

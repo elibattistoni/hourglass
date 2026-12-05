@@ -4,16 +4,21 @@
  * (Unix seconds), so a view formats everything against one clock.
  */
 import {
+	clockTime,
+	DAYS,
 	isTimestamp,
+	MONTHS,
 	type QuotaWindow,
+	resetClock,
 	shownUsedPercent,
 } from "@ai-usage-monitor/core";
+
+export { clockTime };
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAYS_LONG = [
 	"Sunday",
 	"Monday",
@@ -22,20 +27,6 @@ const DAYS_LONG = [
 	"Thursday",
 	"Friday",
 	"Saturday",
-];
-const MONTHS = [
-	"Jan",
-	"Feb",
-	"Mar",
-	"Apr",
-	"May",
-	"Jun",
-	"Jul",
-	"Aug",
-	"Sep",
-	"Oct",
-	"Nov",
-	"Dec",
 ];
 const MONTHS_LONG = [
 	"January",
@@ -52,7 +43,6 @@ const MONTHS_LONG = [
 	"December",
 ];
 
-const pad = (n: number) => String(n).padStart(2, "0");
 const dateOf = (t: number) => new Date(t * 1000);
 
 /** How close a limit is to running out, from the shown percentage used. */
@@ -91,12 +81,6 @@ export function windowDisplay(window: QuotaWindow): WindowDisplay {
 	const level = levelOf(shown);
 	if (window.state === "reset") return { shown, level, badge: "Reset" };
 	return { shown, level, badge: level === "ok" ? null : LEVEL_WORD[level] };
-}
-
-/** `14:40`, 24-hour clock, local time. */
-export function clockTime(t: number): string {
-	const d = dateOf(t);
-	return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function startOfLocalDay(t: number): number {
@@ -152,13 +136,8 @@ export function resetText(resetsAt: number | null, now: number): ResetText {
 	const s = resetsAt - now;
 	if (s <= 0) return { lead: "reset at ", time: clockTime(resetsAt) };
 	if (s < DAY) return { lead: "resets in ", time: duration(s) };
-	const d = dateOf(resetsAt);
-	// From 6 days away the date is added, so next week's same weekday is clear.
-	const day =
-		s >= 6 * DAY
-			? `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`
-			: DAYS[d.getDay()];
-	return { lead: "resets ", time: `${day} ${clockTime(resetsAt)}` };
+	// `Wed 16:00`, with the date from 6 days away: the status line's format.
+	return { lead: "resets ", time: resetClock(resetsAt, now) };
 }
 
 /** `just now`, `2 min ago`, `3 h ago`, `2 d ago`. */

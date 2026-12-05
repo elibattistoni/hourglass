@@ -247,6 +247,25 @@ describe("parseCodexQuotaLine", () => {
 		expect(reading?.windows.weekly?.usedPercent).toBe(30);
 	});
 
+	it("reads a plan with only the weekly window, sent as primary", () => {
+		// Shape seen with codex-cli 0.174.0 on a `prolite` plan (5 Dec 2026).
+		const reading = parseCodexQuotaLine(
+			line({
+				primary: {
+					used_percent: 4,
+					window_minutes: 10080,
+					resets_at: WEEKLY_RESET,
+				},
+				secondary: null,
+			}),
+		);
+		expect(reading?.windows.fiveHour).toBeUndefined();
+		expect(reading?.windows.weekly).toEqual({
+			usedPercent: 4,
+			resetsAt: WEEKLY_RESET,
+		});
+	});
+
 	it("falls back to position when window_minutes is absent", () => {
 		const reading = parseCodexQuotaLine(
 			line({ primary: { used_percent: 7 }, secondary: { used_percent: 8 } }),

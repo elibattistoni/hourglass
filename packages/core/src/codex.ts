@@ -3,7 +3,9 @@
  * `$CODEX_HOME/archived_sessions` where `codex archive` moves them.
  *
  * Each `token_count` event carries `payload.rate_limits` with a `primary`
- * (300 min) and a `secondary` (10080 min) window. The format is undocumented
+ * (usually 300 min) and a `secondary` (usually 10080 min) window. Some plans
+ * send one window only, e.g. the weekly one as `primary` (codex-cli 0.174.0),
+ * so the window is read from `window_minutes`. The format is undocumented
  * (verified with codex-cli 0.172.0), so every field is checked and anything
  * unexpected is skipped. Only numbers, timestamps and the plan name are
  * extracted: the logs also hold prompts and code, which are never kept.

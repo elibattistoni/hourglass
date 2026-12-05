@@ -557,14 +557,15 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
   product page loads nothing from other sites") checks it: every file the page loads (`src`,
   `href` outside links, the stylesheet's `url()`) starts with `/`, links go only to this site or
   the GitHub repo, and the CSP is there.
-- **Fonts, self-hosted:** Inter Tight (variable), Instrument Serif italic (only the three serif
+- **Fonts, self-hosted:** Inter Tight (variable), Instrument Serif italic (only the four serif
   headings) and JetBrains Mono (variable), latin subset, woff2. Copied from the Fontsource npm
   packages 5.3.0 (`@fontsource-variable/inter-tight`, `@fontsource-variable/jetbrains-mono`,
   `@fontsource/instrument-serif`) into `public/fonts`, each with its OFL licence (`*-OFL.txt`,
   served next to the font). They are files, not dependencies.
 - **Colours:** dark `#0B0907` (alternate sections `#0F0C09`). Brand amber `#F5A524` only on the
-  logo mark, the serif words and the hourglass's sand: on the dashboard amber means "Low
-  remaining", so buttons are ivory (`#F4EDE4`, dark text) and the labels above titles muted. Teal
+  logo mark, the serif words, the hourglass's sand and the keyboard focus outlines: on the
+  dashboard amber means "Low remaining", so the main buttons are ivory (`#F4EDE4`, dark text), the
+  others (the header's "Live demo", "Get Hourglass") outlined, and the labels above titles muted. Teal
   `#5AA6C8` for data and proof (test files, local URLs); amber and red as the dashboard's levels,
   always with their word. No background glows. Text contrast is at least 4.5:1 (lowest: the
   terminal's `$` prompt, 4.99:1).
@@ -588,8 +589,8 @@ pnpm --filter @ai-usage-monitor/site preview   # serves the build
   and step `currentTime` through 9.6–10.8 s, the flip).
 - **The dashboard copy** is static HTML in the dashboard's look (logo, warm dark theme), with the
   sample moment Tuesday 14:32: the title naming the most urgent limit, the reset times, the pace
-  marks (at 56%, 85%, 84% and 19%, outlined in the card colour for 3:1 on the fills) and the line
-  explaining them. The colour legend is its caption. It doesn't follow changes to `packages/ui`:
+  marks (at 56%, 85%, 84% and 19%, outlined in the card colour for 3:1 on the fills; screen readers
+  get each as hidden text, as on the dashboard) and the line explaining them. The colour legend is its caption. It doesn't follow changes to `packages/ui`:
   update it by hand when the dashboard's look or wording changes. The status-line example in "How
   it works" and the menu-bar strip in "Get it" use the same numbers.
 

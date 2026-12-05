@@ -3,7 +3,8 @@
  * carries the session id, paths, the workspace and, behind a gateway, spend.
  * A marker in each of those must never come out: not on stdout, not on
  * stderr, not in any file the command leaves behind. Only the model's display
- * name and the effort level are printed, by design.
+ * name, the effort level and each limit's numbers and reset time are
+ * printed, by design.
  */
 import {
 	mkdir,
@@ -16,7 +17,15 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+} from "vitest";
 import { statusLineMain } from "../src/statusline.js";
 
 /** Short enough to fit whole in the text a JSON.parse error quotes. */
@@ -26,6 +35,15 @@ const COST = 9876.54321;
 const LEAK = /xq7leakz|9876/i;
 
 const NOW = 1796040000; // 2026-11-30T12:00:00Z
+
+// Reset times print in local time: pin it, so the expected line is fixed.
+const savedTz = process.env.TZ;
+beforeAll(() => {
+	process.env.TZ = "UTC";
+});
+afterAll(() => {
+	process.env.TZ = savedTz;
+});
 
 /** Status-line JSON with the marker in every field that isn't printed. */
 function payload(): string {
@@ -76,10 +94,11 @@ async function everythingWritten(): Promise<string> {
 }
 
 describe("the status-line command keeps conversation details private", () => {
-	it("prints and saves numbers, the model name and effort only", async () => {
+	it("prints and saves numbers, reset times, the model name and effort only", async () => {
 		const output = await statusLineMain(async () => payload(), dir, NOW);
 		expect(output).toEqual({
-			stdout: "Opus · high · 5h 24% used · 7d 42% used\n",
+			stdout:
+				"Opus · high · 5h 24% used, resets 13:00 · 7d 42% used, resets Tue 12:00\n",
 			stderr: "",
 		});
 		const written = await everythingWritten();

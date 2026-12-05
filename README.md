@@ -411,7 +411,8 @@ Live updates:
 The glance and detail views from [`docs/ui-design.md`](docs/ui-design.md), in React.
 
 - **`packages/ui`**: the components (`UsageMonitor` is the whole UI), the display rules
-  (`format.ts`: rounding, levels, reset times, dates) and `styles.css`. Components receive data and
+  (`format.ts`: rounding, levels, reset times, dates, where the pace mark sits; `headline.tsx`: the
+  title that names the most urgent limit) and `styles.css`. Components receive data and
   callbacks and read nothing, so the R0.2 popover can use them unchanged. No build step: the apps
   import its TypeScript source.
 - **`apps/web`**: the Vite app. In local mode it connects to `/api/events` (`src/stream.ts`); in demo

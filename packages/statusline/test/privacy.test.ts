@@ -17,15 +17,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { statusLineMain } from "../src/statusline.js";
 
 /** Short enough to fit whole in the text a JSON.parse error quotes. */
@@ -34,16 +26,11 @@ const MARKER = "Xq7LEAKz";
 const COST = 9876.54321;
 const LEAK = /xq7leakz|9876/i;
 
-const NOW = 1796040000; // 2026-11-30T12:00:00Z
+/** Unix seconds for a local time, so reset times print the same in any time zone. */
+const localTime = (month: number, day: number, h: number) =>
+	new Date(2026, month - 1, day, h).getTime() / 1000;
 
-// Reset times print in local time: pin it, so the expected line is fixed.
-const savedTz = process.env.TZ;
-beforeAll(() => {
-	process.env.TZ = "UTC";
-});
-afterAll(() => {
-	process.env.TZ = savedTz;
-});
+const NOW = localTime(11, 30, 12); // Mon 30 Nov 2026, 12:00
 
 /** Status-line JSON with the marker in every field that isn't printed. */
 function payload(): string {

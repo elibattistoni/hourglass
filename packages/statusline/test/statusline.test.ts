@@ -14,15 +14,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeSnapshot } from "../src/snapshot.js";
 import {
 	formatStatusLine,
@@ -30,19 +22,14 @@ import {
 	statusLineMain,
 } from "../src/statusline.js";
 
-const NOW = 1796040000; // 2026-11-30T12:00:00Z
-const FIVE_HOUR_RESET = 1796050800; // 15:00Z
-const WEEKLY_RESET = 1796374800; // 2026-12-04T09:00:00Z
-const FILE = "claude-rate-limits.json";
+/** Unix seconds for a local time, so reset times print the same in any time zone. */
+const localTime = (month: number, day: number, h: number) =>
+	new Date(2026, month - 1, day, h).getTime() / 1000;
 
-// Reset times print in local time: pin it, so 15:00Z reads `15:00`.
-const savedTz = process.env.TZ;
-beforeAll(() => {
-	process.env.TZ = "UTC";
-});
-afterAll(() => {
-	process.env.TZ = savedTz;
-});
+const NOW = localTime(11, 30, 12); // Mon 30 Nov 2026, 12:00
+const FIVE_HOUR_RESET = localTime(11, 30, 15); // 15:00
+const WEEKLY_RESET = localTime(12, 4, 9); // Fri 4 Dec, 09:00
+const FILE = "claude-rate-limits.json";
 
 function input(rateLimits?: unknown, displayName: unknown = "Opus"): string {
 	return JSON.stringify({

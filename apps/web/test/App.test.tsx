@@ -118,7 +118,7 @@ describe("LiveApp", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Back" }));
 		expect(location.hash).toBe("");
 		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-			"Usage limits",
+			"Codex’s 5-hour limit is running low.",
 		);
 	});
 
@@ -167,7 +167,7 @@ describe("LiveApp", () => {
 			dispatchEvent(new HashChangeEvent("hashchange"));
 		});
 		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-			"Usage limits",
+			"Codex’s 5-hour limit is running low.",
 		);
 	});
 
@@ -180,6 +180,8 @@ describe("LiveApp", () => {
 			});
 		}
 		const title = () => screen.getByRole("heading", { level: 1 }).textContent;
+		/** The glance view's title for this test's data: no limit at a level. */
+		const GLANCE = "Room on every limit.";
 		const backButton = () => screen.getByRole("button", { name: "Back" });
 
 		beforeEach(() => {
@@ -195,11 +197,11 @@ describe("LiveApp", () => {
 			);
 			expect(location.hash).toBe("#codex");
 			await nav(() => fireEvent.click(backButton()));
-			expect(title()).toBe("Usage limits");
+			expect(title()).toBe(GLANCE);
 			await nav(() => history.forward());
 			expect(title()).toBe("Codex usage");
 			await nav(() => fireEvent.click(backButton()));
-			expect(title()).toBe("Usage limits");
+			expect(title()).toBe(GLANCE);
 			// The Codex entry is still there for the browser's Forward.
 			await nav(() => history.forward());
 			expect(location.hash).toBe("#codex");
@@ -217,7 +219,7 @@ describe("LiveApp", () => {
 			});
 			expect(title()).toBe("Claude Code usage");
 			await nav(() => fireEvent.click(backButton()));
-			expect(title()).toBe("Usage limits");
+			expect(title()).toBe(GLANCE);
 			expect(location.hash).toBe("");
 		});
 
@@ -226,7 +228,7 @@ describe("LiveApp", () => {
 			render(<LiveApp />);
 			send();
 			await nav(() => fireEvent.click(backButton()));
-			expect(title()).toBe("Usage limits");
+			expect(title()).toBe(GLANCE);
 			// The browser's Back still returns to the detail view.
 			await nav(() => history.back());
 			expect(title()).toBe("Claude Code usage");

@@ -167,7 +167,7 @@ body {
    title when there is no room). */
 .apphead {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: space-between;
 	gap: 12px 16px;
 	padding: 32px var(--gutter) 0;
@@ -179,9 +179,18 @@ body {
 }
 /* The brand line (mark and name) above the title. */
 .apptitle {
+	flex: 1 1 520px;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
+}
+/* Under the title: the urgent limit's numbers and the next one. */
+.headline-line {
+	margin: 0;
+	font-size: 15px;
+	line-height: 22px;
+	color: var(--a-muted);
 }
 .brand {
 	display: inline-flex;
@@ -393,6 +402,8 @@ body {
 	}
 }
 .card {
+	/* What the pace mark's outline separates it with: the surface the bar sits on. */
+	--under: var(--a-surface);
 	background: var(--a-surface);
 	border: 1px solid var(--a-line);
 	border-radius: 12px;
@@ -404,6 +415,7 @@ body {
 }
 /* Disconnected: cards keep full contrast; the page colour as surface says "not live". */
 .dimmed .card {
+	--under: var(--a-bg);
 	background: var(--a-bg);
 }
 /* Name, plan, Old data on the left; the capture time on the right, or on its own line below
@@ -522,19 +534,32 @@ body {
 	font-size: 14px;
 	color: var(--a-muted);
 }
+/* Not clipped (no overflow: hidden): the pace mark reaches 4 px above and below the bar. */
 .bar {
 	height: 6px;
-	margin: 10px 0 8px;
+	margin: 12px 0 10px;
 	border-radius: 3px;
 	background: var(--a-track);
 	position: relative;
-	overflow: hidden;
 }
-.bar > span {
+.bar > .fill {
 	position: absolute;
 	inset: 0 auto 0 0;
 	border-radius: 3px;
 	background: var(--fill);
+}
+/* The pace mark: how much of the window's time has passed. 2 x 14 px in the text colour, centred
+   on its position, with a 1 px outline in the surface colour: the text colour alone is under 3:1
+   against the dark fills (1.78:1 on amber). */
+.bar > .pace {
+	position: absolute;
+	top: -4px;
+	width: 2px;
+	height: 14px;
+	margin-left: -1px;
+	border-radius: 1px;
+	background: var(--a-text);
+	box-shadow: 0 0 0 1px var(--under, var(--a-surface));
 }
 /* No data: an outlined track and no fill. */
 .bar-none {
@@ -550,9 +575,45 @@ body {
 	line-height: 18px;
 	color: var(--a-muted);
 }
+/* The reset time is what to plan around: larger, bolder and in the text colour (grey on old
+   data, quiet after a reset, which is past). */
 .lrow-meta .wr {
 	margin-left: auto;
 	text-align: right;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--a-text);
+}
+.is-stale .lrow-meta .wr {
+	color: var(--a-muted);
+}
+.st-reset .lrow-meta .wr {
+	font-size: 13px;
+	font-weight: 400;
+	color: var(--a-muted);
+}
+
+/* What the pace mark means, once under the cards (16 px below them) or the detail view's limits. */
+.pace-note {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: -24px 0 0;
+	padding: 0 var(--gutter) 40px;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--a-muted);
+}
+.detail .pace-note {
+	margin: 12px 0 0;
+	padding: 0;
+}
+.pace-key {
+	flex: none;
+	width: 2px;
+	height: 14px;
+	border-radius: 1px;
+	background: var(--a-text);
 }
 
 .card-foot {
@@ -712,6 +773,7 @@ body {
 	}
 }
 .lim {
+	--under: var(--a-surface);
 	background: var(--a-surface);
 	border: 1px solid var(--a-line);
 	border-radius: 12px;

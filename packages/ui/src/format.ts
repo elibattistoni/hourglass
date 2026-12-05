@@ -7,11 +7,39 @@ import {
 	isTimestamp,
 	type QuotaWindow,
 	shownUsedPercent,
+	type WindowKind,
 } from "@ai-usage-monitor/core";
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+
+/**
+ * How long each window lasts. Both sources name their windows by length
+ * (Claude Code `five_hour` / `seven_day`, Codex 300 / 10080 minutes), so a
+ * window's length follows from its kind.
+ */
+export const WINDOW_SECONDS: Record<WindowKind, number> = {
+	fiveHour: 5 * HOUR,
+	weekly: 7 * DAY,
+};
+
+/**
+ * How much of a window's time has passed, 0–100 (not rounded): where the
+ * pace mark sits on the bar. `null` when there is nothing to pace against:
+ * no data, an unknown reset time, or a reset that has already happened.
+ */
+export function timePassedPercent(
+	window: QuotaWindow,
+	now: number,
+): number | null {
+	const { resetsAt } = window;
+	if (window.state === "unavailable" || window.state === "reset") return null;
+	if (window.usedPercent === null || !isTimestamp(resetsAt)) return null;
+	if (resetsAt <= now) return null;
+	const passed = 1 - (resetsAt - now) / WINDOW_SECONDS[window.kind];
+	return Math.min(100, Math.max(0, passed * 100));
+}
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAYS_LONG = [

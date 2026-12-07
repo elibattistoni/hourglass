@@ -3,6 +3,8 @@
  * Claude Code pipes in, then prints a short status line. Replaced the R0.0
  * Python spike's status-line script and writes the same snapshot format.
  */
+import { stat } from "node:fs/promises";
+import { isAbsolute } from "node:path";
 import {
 	mergeClaudeReadings,
 	type QuotaReading,
@@ -113,6 +115,29 @@ export function formatStatusLine(
 	return parts.join(" · ");
 }
 
+/**
+ * When the session last got a reply, i.e. when its quota numbers were
+ * current: the last-modified time of its transcript (`transcript_path`), at
+ * most `now`. An idle session's transcript is old, so its replayed numbers
+ * lose to fresher ones. `null` when unknown; never throws, and never reports
+ * the path (it holds the project's name).
+ */
+export async function lastReplyTime(
+	payload: unknown,
+	now: number,
+): Promise<number | null> {
+	const path = (payload as { transcript_path?: unknown } | null)
+		?.transcript_path;
+	if (typeof path !== "string" || !isAbsolute(path)) return null;
+	try {
+		const info = await stat(path);
+		if (!info.isFile()) return null;
+		return Math.min(Math.floor(info.mtimeMs / 1000), now);
+	} catch {
+		return null;
+	}
+}
+
 /** Handles one status-line update at time `now` (Unix seconds). */
 export async function runStatusLine(
 	input: string,
@@ -120,7 +145,11 @@ export async function runStatusLine(
 	now: number,
 ): Promise<StatusLineResult> {
 	const payload = parsePayload(input);
-	const quota = quotaFromStatusLine(payload, now);
+	const quota = quotaFromStatusLine(
+		payload,
+		now,
+		await lastReplyTime(payload, now),
+	);
 	if (quota === null) {
 		return { line: formatStatusLine(payload, now, null), saveError: null };
 	}

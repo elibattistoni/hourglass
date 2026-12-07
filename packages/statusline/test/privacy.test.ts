@@ -13,6 +13,7 @@ import {
 	readFile,
 	rm,
 	stat,
+	utimes,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -91,6 +92,27 @@ describe("the status-line command keeps conversation details private", () => {
 		const written = await everythingWritten();
 		expect(written).toContain("claude-rate-limits.json");
 		expect(written).not.toMatch(LEAK);
+	});
+
+	it("saves only a time from a transcript that exists, never its path", async () => {
+		// Outside `root`, so the check below sees only what the command wrote.
+		const projects = await mkdtemp(join(tmpdir(), "aum-privacy-transcript-"));
+		try {
+			const transcript = join(projects, `${MARKER}.jsonl`);
+			await writeFile(transcript, `{"cwd":"${MARKER}"}\n`);
+			await utimes(transcript, NOW - 60, NOW - 60);
+			const input = JSON.stringify({
+				...JSON.parse(payload()),
+				transcript_path: transcript,
+			});
+			const output = await statusLineMain(async () => input, dir, NOW);
+			expect(output.stdout + output.stderr).not.toMatch(LEAK);
+			const written = await everythingWritten();
+			expect(written).toContain(`"as_of":${NOW - 60}`);
+			expect(written).not.toMatch(LEAK);
+		} finally {
+			await rm(projects, { recursive: true, force: true });
+		}
 	});
 
 	it("says nothing from the input when it isn't valid JSON", async () => {

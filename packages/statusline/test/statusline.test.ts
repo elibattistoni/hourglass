@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeSnapshot } from "../src/snapshot.js";
 import {
 	formatStatusLine,
+	lastReplyTime,
 	runStatusLine,
 	statusLineMain,
 } from "../src/statusline.js";
@@ -318,6 +319,73 @@ describe("runStatusLine", () => {
 		});
 	});
 
+	describe("dated by each session's last reply (its transcript's time)", () => {
+		/** A session transcript last written at `time`. */
+		async function transcript(name: string, time: number): Promise<string> {
+			const path = join(root, `${name}.jsonl`);
+			await writeFile(path, "{}\n");
+			await utimes(path, time, time);
+			return path;
+		}
+
+		function sessionInput(path: string, rateLimits: unknown): string {
+			return JSON.stringify({
+				...JSON.parse(input(rateLimits)),
+				transcript_path: path,
+			});
+		}
+
+		const week = (used: number) => ({
+			seven_day: { used_percentage: used, resets_at: WEEKLY_RESET },
+		});
+
+		it("shows a free reset on claude.ai at the next reply", async () => {
+			const active = await transcript("active", NOW);
+			await runStatusLine(sessionInput(active, week(100)), dir, NOW);
+			// The reset keeps the week's reset time; the next reply reports 0%.
+			await utimes(active, NOW + 600, NOW + 600);
+			const result = await runStatusLine(
+				sessionInput(active, week(0)),
+				dir,
+				NOW + 600,
+			);
+			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
+			expect(await snapshot()).toEqual({
+				captured_at: NOW + 600,
+				rate_limits: {
+					seven_day: {
+						used_percentage: 0,
+						resets_at: WEEKLY_RESET,
+						as_of: NOW + 600,
+					},
+				},
+			});
+		});
+
+		it("an idle session's numbers from before the reset don't come back", async () => {
+			const active = await transcript("active", NOW + 600);
+			const idle = await transcript("idle", NOW - 3600);
+			await runStatusLine(sessionInput(active, week(3)), dir, NOW + 600);
+			const result = await runStatusLine(
+				sessionInput(idle, week(100)),
+				dir,
+				NOW + 700,
+			);
+			expect(result.line).toBe("Opus · 7d 3% used, resets Fri 09:00");
+		});
+
+		it("replaces an undated snapshot from before this change", async () => {
+			await runStatusLine(input(week(100)), dir, NOW);
+			const active = await transcript("active", NOW + 60);
+			const result = await runStatusLine(
+				sessionInput(active, week(0)),
+				dir,
+				NOW + 60,
+			);
+			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
+		});
+	});
+
 	it("replaces a symbolic link at the snapshot path instead of writing through it", async () => {
 		await mkdir(dir, { recursive: true });
 		const target = join(root, "target.txt");
@@ -432,6 +500,46 @@ describe("writeSnapshot", () => {
 				FILE,
 			].sort(),
 		);
+	});
+});
+
+describe("lastReplyTime", () => {
+	let root: string;
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "aum-transcript-"));
+	});
+	afterEach(async () => {
+		await rm(root, { recursive: true, force: true });
+	});
+
+	const withPath = (transcript_path: unknown) => ({ transcript_path });
+
+	it("is the transcript's last-modified time, in whole seconds", async () => {
+		const path = join(root, "s.jsonl");
+		await writeFile(path, "{}\n");
+		await utimes(path, NOW - 30.7, NOW - 30.7);
+		expect(await lastReplyTime(withPath(path), NOW)).toBe(NOW - 31);
+	});
+
+	it("is at most now, whatever the file's clock says", async () => {
+		const path = join(root, "s.jsonl");
+		await writeFile(path, "{}\n");
+		await utimes(path, NOW + 3600, NOW + 3600);
+		expect(await lastReplyTime(withPath(path), NOW)).toBe(NOW);
+	});
+
+	it.each([
+		["no transcript_path", {}],
+		["a path that is not a string", withPath(42)],
+		["a relative path", withPath("s.jsonl")],
+		["a missing file", withPath("/nonexistent/aum/s.jsonl")],
+		["no payload", null],
+	])("is unknown with %s", async (_, payload) => {
+		expect(await lastReplyTime(payload, NOW)).toBeNull();
+	});
+
+	it("is unknown for a folder", async () => {
+		expect(await lastReplyTime(withPath(root), NOW)).toBeNull();
 	});
 });
 

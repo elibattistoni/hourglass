@@ -202,22 +202,48 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
   saved. The rest stays out of the file: session id, paths, model, and the gateway `spend_limit`
   (dollars).
 - The snapshot keeps the R0.0 spike's format (`captured_at`, `rate_limits`), so `spike/glance.py`
-  still reads it and a snapshot the Python spike saved is still read.
-- **Numbers never go backwards** (`mergeClaudeReadings`). Each Claude Code session reports the
-  numbers from its own last reply, so an idle session's status line (rerun at a reset time or a mode
-  change) would otherwise overwrite an active session's newer numbers. Per window: the later reset
-  time wins (a new window); for the same reset time, the higher usage wins (usage within a window
-  only grows); a window missing from the JSON keeps the saved one if it has a reset time.
-- That last rule also covers resets: Claude Code **drops a window from the JSON once its reset time
-  passes**, so the saved window is kept and shows as reset (100% left) instead of unavailable.
-- **Capture time:** the payload's time is saved only if at least one merged window came from it
-  (equal numbers count, since percentages arrive as whole numbers and an active session often
-  repeats them). Otherwise the saved time is kept, so an idle session replaying older numbers
-  doesn't make them look fresh and they can still turn stale.
-- **After a plan change** (e.g. Pro to Max), usage within the current window can drop, but "higher
-  usage wins" keeps the old, higher number until the window resets (up to a week for the weekly
-  one). The error is on the safe side (less left than real). To fix it at once, delete
-  `~/.cache/ai-usage-monitor/claude-rate-limits.json`; the next reply saves a new one.
+  still reads it and a snapshot the Python spike saved is still read. Each window may also carry
+  `as_of`: when its numbers were current (see below).
+- **Older numbers never replace newer ones** (`mergeClaudeReadings`). Each Claude Code session
+  reports the numbers from its own last reply, so an idle session's status line (rerun at a reset
+  time or a mode change) would otherwise overwrite an active session's newer numbers. Each reading
+  is dated by its session's last reply: the last-modified time of the session's transcript
+  (`transcript_path`; only the time is read and saved, as `as_of`). Per window: the later reset time
+  wins (a new window); for the same reset time, the **fresher reading** wins, even with lower usage;
+  a window missing from the JSON keeps the saved one if it has a reset time.
+- Usage can drop within a window: a **free limit reset on claude.ai** sets it back to 0% but keeps
+  the reset time, and so can a plan change (e.g. Pro to Max). The fresher-reading rule shows the
+  drop at the next reply. Before readings were dated, "higher usage wins" kept the old number until
+  the window ended (up to a week).
+- The date keeps fractions of a second, so two replies in the same second still order. A reading
+  is **undated** when the transcript is missing or not a file, its date is more than 5 seconds
+  after now (a clock problem: clamped to now, every replay would look newer; kept, it would beat
+  genuinely newer replies once the clock is fixed), or the lookup takes over 250 ms. A saved date
+  more than 5 seconds after now also counts as undated. Nothing is looked up when the JSON has no
+  numbers to date.
+- The 250 ms limit bounds the wait, not the process: a lookup that never finishes (a file system
+  that stopped responding) still holds the process at exit. The snapshot write on the same disk
+  would hang the same way, so a separate process for the lookup wouldn't help.
+- **Mixed readings:** for the same reset time, a dated reading always wins over an undated one,
+  whatever the usage. An undated reading can't be ordered: it may be an idle session's replay from
+  before a reset. Between undated readings, the higher usage wins. If transcripts could never be
+  read (e.g. Claude Code stopped sending `transcript_path`), the numbers would stay at the last
+  dated reading until the window ends; the capture time doesn't advance, so the dashboard shows
+  them as stale.
+- Known gap: anything that writes to an idle session's transcript without a reply (e.g. a prompt a
+  hook blocks, a slash command) dates its old numbers as fresh. The next reply in any session puts
+  the current numbers back. Reading the last reply's time from the transcript's content would close
+  the gap but depend on its undocumented format (if that changed, readings would silently lose
+  their date and the reset bug would come back), so the file's date is used.
+- The rule for **windows missing from the JSON** also covers resets: Claude Code **drops a window
+  from the JSON once its reset time passes**, so the saved window is kept and shows as reset (100%
+  left) instead of unavailable.
+- **Capture time:** the payload's time is saved only if at least one merged window came from it.
+  Undated, equal numbers count, since percentages arrive as whole numbers and an active session
+  often repeats them; dated, a new reply has a later date, and a replay of the same reply (same
+  date, same numbers, e.g. at a mode change) keeps the saved time. Otherwise the saved time is
+  kept, so an idle session replaying older numbers doesn't make them look fresh and they can still
+  turn stale.
 - The status line prints the merged numbers, so it matches the snapshot. When every window in the
   JSON has expired (e.g. a session left open for over a week), it prints only the model and
   effort; the snapshot still shows the windows as reset.

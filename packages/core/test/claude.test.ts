@@ -14,6 +14,7 @@ import {
 	serializeClaudeSnapshot,
 	snapshotDirFrom,
 	toToolUsage,
+	withoutFutureDates,
 } from "../src/index.js";
 import { nodeFiles } from "../src/node.js";
 
@@ -69,6 +70,23 @@ describe("quotaFromStatusLine", () => {
 				weekly: { usedPercent: 41.2, resetsAt: WEEKLY_RESET },
 			},
 		});
+	});
+
+	it("dates every window with the session's last reply, if given", () => {
+		const asOf = T_12_00 - 30;
+		expect(quotaFromStatusLine(payload(BOTH), T_12_00, asOf)?.windows).toEqual({
+			fiveHour: { usedPercent: 23.5, resetsAt: FIVE_HOUR_RESET, asOf },
+			weekly: { usedPercent: 41.2, resetsAt: WEEKLY_RESET, asOf },
+		});
+	});
+
+	it("ignores an as_of in the payload itself", () => {
+		const limits = {
+			seven_day: { ...BOTH.seven_day, as_of: T_12_00 + 999 },
+		};
+		expect(
+			quotaFromStatusLine(payload(limits), T_12_00)?.windows.weekly,
+		).toEqual({ usedPercent: 41.2, resetsAt: WEEKLY_RESET });
 	});
 
 	it("keeps the window that is present when the other is absent", () => {
@@ -220,6 +238,109 @@ describe("mergeClaudeReadings", () => {
 		);
 	});
 
+	describe("dated readings (when each session last got a reply)", () => {
+		const at = (usedPercent: number, asOf: number) => ({
+			weekly: { usedPercent, resetsAt: WEEKLY_RESET, asOf },
+		});
+
+		it("takes a fresher reading with lower usage: a free reset on claude.ai", () => {
+			const next = reading(at(0, T_12_00 + 60));
+			expect(
+				mergeClaudeReadings(next, reading(at(100, T_12_00))).windows.weekly,
+			).toEqual({ usedPercent: 0, resetsAt: WEEKLY_RESET, asOf: T_12_00 + 60 });
+		});
+
+		it("keeps a fresher saved reading over an idle session's older, higher one", () => {
+			// After the reset, an idle session replays 100% from before it.
+			const idle = reading(at(100, T_12_00 - 3600), T_12_00 + 120);
+			const saved = reading(at(5, T_12_00 + 60), T_12_00 + 60);
+			expect(mergeClaudeReadings(idle, saved)).toEqual(saved);
+		});
+
+		it("keeps the higher usage when both are dated the same second", () => {
+			const next = reading(at(40, T_12_00));
+			expect(
+				mergeClaudeReadings(next, reading(at(41, T_12_00))).windows.weekly
+					?.usedPercent,
+			).toBe(41);
+		});
+
+		it("takes a dated reading over an undated saved one (an older snapshot)", () => {
+			const next = reading(at(0, T_12_00));
+			const undated = reading({
+				weekly: { usedPercent: 100, resetsAt: WEEKLY_RESET },
+			});
+			expect(mergeClaudeReadings(next, undated).windows.weekly).toEqual(
+				next.windows.weekly,
+			);
+		});
+
+		it("falls back to the higher usage for an undated reading", () => {
+			const undated = reading({
+				weekly: { usedPercent: 30, resetsAt: WEEKLY_RESET },
+			});
+			expect(
+				mergeClaudeReadings(undated, reading(at(41, T_12_00))).windows.weekly,
+			).toEqual({ usedPercent: 41, resetsAt: WEEKLY_RESET, asOf: T_12_00 });
+		});
+
+		it("keeps a dated saved reading over an undated one, even with higher usage", () => {
+			const saved = reading(at(50, T_12_00));
+			for (const used of [60, 50, 40]) {
+				const undated = reading(
+					{ weekly: { usedPercent: used, resetsAt: WEEKLY_RESET } },
+					T_12_00 + 60,
+				);
+				expect(mergeClaudeReadings(undated, saved)).toEqual(saved);
+			}
+		});
+
+		it("an undated replay from before a reset can't bring back 100% (Codex review, PR #30)", () => {
+			// A saves the post-reset 0%; idle B, whose transcript can't be read,
+			// replays 100%; A's own 0% replay must still hold.
+			let snapshot = reading(at(0, T_12_00));
+			const undatedReplay = reading({
+				weekly: { usedPercent: 100, resetsAt: WEEKLY_RESET },
+			});
+			snapshot = mergeClaudeReadings(undatedReplay, snapshot);
+			expect(snapshot.windows.weekly?.usedPercent).toBe(0);
+			snapshot = parseClaudeSnapshot(
+				serializeClaudeSnapshot(
+					mergeClaudeReadings(reading(at(0, T_12_00)), snapshot),
+				),
+			) as QuotaReading;
+			expect(snapshot.windows.weekly).toEqual(at(0, T_12_00).weekly);
+			const later = mergeClaudeReadings(reading(at(2, T_12_00 + 60)), snapshot);
+			expect(later.windows.weekly).toEqual(at(2, T_12_00 + 60).weekly);
+		});
+
+		it("a replay of the same reply keeps the saved capture time (Codex review, PR #30)", () => {
+			const saved = reading(at(41, T_12_00), T_12_00);
+			const replay = reading(at(41, T_12_00), T_12_00 + 7200);
+			expect(mergeClaudeReadings(replay, saved)).toEqual(saved);
+		});
+
+		it("a new reply with the same usage advances the capture time", () => {
+			const saved = reading(at(41, T_12_00), T_12_00);
+			const next = reading(at(41, T_12_00 + 60), T_12_00 + 60);
+			expect(mergeClaudeReadings(next, saved)).toEqual(next);
+		});
+
+		it("still lets a new window win over a fresher reading of the old one", () => {
+			const newWeek = {
+				weekly: {
+					usedPercent: 1,
+					resetsAt: WEEKLY_RESET + 604800,
+					asOf: T_12_00,
+				},
+			};
+			expect(
+				mergeClaudeReadings(reading(newWeek), reading(at(90, T_12_00 + 60)))
+					.windows.weekly,
+			).toEqual(newWeek.weekly);
+		});
+	});
+
 	it("takes the payload's window when either reset time is unknown", () => {
 		const unknownNext = reading({ weekly: { usedPercent: 5, resetsAt: null } });
 		expect(
@@ -300,6 +421,39 @@ describe("mergeClaudeReadings", () => {
 	});
 });
 
+describe("withoutFutureDates", () => {
+	const dated = (asOf: number) =>
+		reading({
+			fiveHour: { usedPercent: 10, resetsAt: FIVE_HOUR_RESET, asOf: T_12_00 },
+			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET, asOf },
+		});
+
+	it("keeps dates up to 5 seconds after now", () => {
+		expect(withoutFutureDates(dated(T_12_00 + 5), T_12_00)).toEqual(
+			dated(T_12_00 + 5),
+		);
+	});
+
+	it("drops a date further ahead, leaving the window undated (Codex review, PR #30)", () => {
+		expect(withoutFutureDates(dated(T_12_00 + 120), T_12_00)).toEqual(
+			reading({
+				fiveHour: { usedPercent: 10, resetsAt: FIVE_HOUR_RESET, asOf: T_12_00 },
+				weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+			}),
+		);
+	});
+
+	it("lets a dated reply win after the clock was set back", () => {
+		const saved = withoutFutureDates(dated(T_12_00 + 120), T_12_00);
+		const reply = reading({
+			weekly: { usedPercent: 0, resetsAt: WEEKLY_RESET, asOf: T_12_00 },
+		});
+		expect(mergeClaudeReadings(reply, saved).windows.weekly?.usedPercent).toBe(
+			0,
+		);
+	});
+});
+
 describe("snapshot file format", () => {
 	it("writes numbers only, in the spike's format", () => {
 		const limits = {
@@ -329,6 +483,30 @@ describe("snapshot file format", () => {
 			weekly: { usedPercent: 41.2, resetsAt: null },
 		});
 		expect(parseClaudeSnapshot(serializeClaudeSnapshot(quota))).toEqual(quota);
+	});
+
+	it("writes and reads back when each window's numbers were current", () => {
+		const quota = reading({
+			fiveHour: { usedPercent: 23.5, resetsAt: FIVE_HOUR_RESET },
+			weekly: { usedPercent: 41.2, resetsAt: WEEKLY_RESET, asOf: T_12_00 },
+		});
+		const text = serializeClaudeSnapshot(quota);
+		expect(text).toContain(
+			`"seven_day":{"used_percentage":41.2,"resets_at":${WEEKLY_RESET},"as_of":${T_12_00}}`,
+		);
+		expect(parseClaudeSnapshot(text)).toEqual(quota);
+	});
+
+	it.each([
+		["a string", `"${T_12_00}"`],
+		["far in the future", "1e20"],
+		["null", "null"],
+	])("ignores an as_of that is %s", (_, asOf) => {
+		const text = `{"captured_at":${T_12_00},"rate_limits":{"seven_day":{"used_percentage":7,"resets_at":${WEEKLY_RESET},"as_of":${asOf}}}}`;
+		expect(parseClaudeSnapshot(text)?.windows.weekly).toEqual({
+			usedPercent: 7,
+			resetsAt: WEEKLY_RESET,
+		});
 	});
 
 	it("reads a snapshot written by the Python spike", () => {

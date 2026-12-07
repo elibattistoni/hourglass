@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeSnapshot } from "../src/snapshot.js";
 import {
 	formatStatusLine,
+	lastReplyTime,
 	runStatusLine,
 	statusLineMain,
 } from "../src/statusline.js";
@@ -318,6 +319,107 @@ describe("runStatusLine", () => {
 		});
 	});
 
+	describe("dated by each session's last reply (its transcript's time)", () => {
+		/** A session transcript last written at `time`. */
+		async function transcript(name: string, time: number): Promise<string> {
+			const path = join(root, `${name}.jsonl`);
+			await writeFile(path, "{}\n");
+			await utimes(path, time, time);
+			return path;
+		}
+
+		function sessionInput(path: string, rateLimits: unknown): string {
+			return JSON.stringify({
+				...JSON.parse(input(rateLimits)),
+				transcript_path: path,
+			});
+		}
+
+		const week = (used: number) => ({
+			seven_day: { used_percentage: used, resets_at: WEEKLY_RESET },
+		});
+
+		it("shows a free reset on claude.ai at the next reply", async () => {
+			const active = await transcript("active", NOW);
+			await runStatusLine(sessionInput(active, week(100)), dir, NOW);
+			// The reset keeps the week's reset time; the next reply reports 0%.
+			await utimes(active, NOW + 600, NOW + 600);
+			const result = await runStatusLine(
+				sessionInput(active, week(0)),
+				dir,
+				NOW + 600,
+			);
+			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
+			expect(await snapshot()).toEqual({
+				captured_at: NOW + 600,
+				rate_limits: {
+					seven_day: {
+						used_percentage: 0,
+						resets_at: WEEKLY_RESET,
+						as_of: NOW + 600,
+					},
+				},
+			});
+		});
+
+		it("an idle session's numbers from before the reset don't come back", async () => {
+			const active = await transcript("active", NOW + 600);
+			const idle = await transcript("idle", NOW - 3600);
+			await runStatusLine(sessionInput(active, week(3)), dir, NOW + 600);
+			const result = await runStatusLine(
+				sessionInput(idle, week(100)),
+				dir,
+				NOW + 700,
+			);
+			expect(result.line).toBe("Opus · 7d 3% used, resets Fri 09:00");
+		});
+
+		it("replaces an undated snapshot from before this change", async () => {
+			await runStatusLine(input(week(100)), dir, NOW);
+			const active = await transcript("active", NOW + 60);
+			const result = await runStatusLine(
+				sessionInput(active, week(0)),
+				dir,
+				NOW + 60,
+			);
+			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
+		});
+
+		it("orders two replies within the same second (Codex review, PR #30)", async () => {
+			const active = await transcript("active", NOW + 0.2);
+			await runStatusLine(sessionInput(active, week(100)), dir, NOW + 1);
+			await utimes(active, NOW + 0.8, NOW + 0.8);
+			const result = await runStatusLine(
+				sessionInput(active, week(0)),
+				dir,
+				NOW + 1,
+			);
+			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
+		});
+
+		it("a reply wins over a saved date from before the clock was set back (Codex review, PR #30)", async () => {
+			// Saved while the clock ran 2 minutes fast.
+			const active = await transcript("active", NOW + 120);
+			await runStatusLine(sessionInput(active, week(100)), dir, NOW + 120);
+			// Clock corrected; the next reply, after a free reset, reports 0%.
+			await utimes(active, NOW + 10, NOW + 10);
+			const result = await runStatusLine(
+				sessionInput(active, week(0)),
+				dir,
+				NOW + 10,
+			);
+			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
+		});
+
+		it("an idle session's replay keeps the saved capture time (Codex review, PR #30)", async () => {
+			const idle = await transcript("idle", NOW);
+			await runStatusLine(sessionInput(idle, week(41)), dir, NOW);
+			// Rerun two hours later (e.g. a mode change) with no new reply.
+			await runStatusLine(sessionInput(idle, week(41)), dir, NOW + 7200);
+			expect(await snapshot()).toMatchObject({ captured_at: NOW });
+		});
+	});
+
 	it("replaces a symbolic link at the snapshot path instead of writing through it", async () => {
 		await mkdir(dir, { recursive: true });
 		const target = join(root, "target.txt");
@@ -432,6 +534,71 @@ describe("writeSnapshot", () => {
 				FILE,
 			].sort(),
 		);
+	});
+});
+
+describe("lastReplyTime", () => {
+	let root: string;
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "aum-transcript-"));
+	});
+	afterEach(async () => {
+		await rm(root, { recursive: true, force: true });
+	});
+
+	const withPath = (transcript_path: unknown) => ({ transcript_path });
+
+	async function transcriptAt(time: number): Promise<string> {
+		const path = join(root, "s.jsonl");
+		await writeFile(path, "{}\n");
+		await utimes(path, time, time);
+		return path;
+	}
+
+	it("is the transcript's last-modified time, with fractions of a second", async () => {
+		const path = await transcriptAt(NOW - 30.25);
+		expect(await lastReplyTime(withPath(path), NOW)).toBeCloseTo(
+			NOW - 30.25,
+			3,
+		);
+	});
+
+	it("keeps a time up to 5 seconds ahead of now as it is", async () => {
+		const path = await transcriptAt(NOW + 5);
+		expect(await lastReplyTime(withPath(path), NOW)).toBe(NOW + 5);
+	});
+
+	it("is unknown more than 5 seconds ahead of now (Codex review, PR #30)", async () => {
+		// Clamped to now, every replay of it would look newer than the last;
+		// kept, it would beat genuinely newer replies once the clock is fixed.
+		const path = await transcriptAt(NOW + 6);
+		expect(await lastReplyTime(withPath(path), NOW)).toBeNull();
+	});
+
+	it("is unknown when the lookup misses its deadline (Codex review, PR #30)", async () => {
+		const never = () => new Promise<never>(() => {});
+		const started = Date.now();
+		expect(
+			await lastReplyTime(withPath("/stuck/s.jsonl"), NOW, {
+				stat: never,
+				deadlineMs: 20,
+			}),
+		).toBeNull();
+		expect(Date.now() - started).toBeLessThan(1000);
+	});
+
+	it.each([
+		["no transcript_path", {}],
+		["a path that is not a string", withPath(42)],
+		["a relative path", withPath("s.jsonl")],
+		["a missing file", withPath("/nonexistent/aum/s.jsonl")],
+		["no payload", null],
+	])("is unknown with %s", async (_, payload) => {
+		expect(await lastReplyTime(payload, NOW)).toBeNull();
+	});
+
+	it("is unknown for a folder", async () => {
+		expect(await lastReplyTime(withPath(root), NOW)).toBeNull();
 	});
 });
 

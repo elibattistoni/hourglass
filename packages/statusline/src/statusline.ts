@@ -3,7 +3,10 @@
  * Claude Code pipes in, then prints a short status line. Replaced the R0.0
  * Python spike's status-line script and writes the same snapshot format.
  */
+import { stat } from "node:fs/promises";
+import { isAbsolute } from "node:path";
 import {
+	AS_OF_TOLERANCE_SECONDS,
 	mergeClaudeReadings,
 	type QuotaReading,
 	quotaFromStatusLine,
@@ -13,6 +16,7 @@ import {
 	shownUsedPercent,
 	toToolUsage,
 	type WindowKind,
+	withoutFutureDates,
 } from "@ai-usage-monitor/core";
 import { nodeFiles } from "@ai-usage-monitor/core/node";
 import { writeSnapshot } from "./snapshot.js";
@@ -113,6 +117,63 @@ export function formatStatusLine(
 	return parts.join(" · ");
 }
 
+/**
+ * How long the status line waits for the transcript lookup before going on
+ * with an undated reading. It bounds the wait, not the process: a lookup that
+ * never finishes (a file system that stopped responding) still holds the
+ * process at exit, as the snapshot write on the same disk would anyway.
+ */
+export const LOOKUP_DEADLINE_MS = 250;
+
+export interface LastReplyOptions {
+	/** Reads a file's metadata. Default: `fs.stat`; tests swap it. */
+	stat?: (path: string) => Promise<{ isFile(): boolean; mtimeMs: number }>;
+	/** Default: {@link LOOKUP_DEADLINE_MS}. */
+	deadlineMs?: number;
+}
+
+/**
+ * When the session last got a reply, i.e. when its quota numbers were
+ * current: the last-modified time of its transcript (`transcript_path`), in
+ * fractional seconds, so two writes in the same second still order. An idle
+ * session's transcript is old, so its replayed numbers lose to fresher ones.
+ *
+ * `null` when unknown: no usable path, not a file, dated more than
+ * {@link AS_OF_TOLERANCE_SECONDS} after `now` (a clock problem; clamping it to
+ * `now` would make every replay look newer), or no answer within
+ * {@link LOOKUP_DEADLINE_MS}. Never throws, and never reports the path (it
+ * holds the project's name).
+ */
+export async function lastReplyTime(
+	payload: unknown,
+	now: number,
+	options: LastReplyOptions = {},
+): Promise<number | null> {
+	const path = (payload as { transcript_path?: unknown } | null)
+		?.transcript_path;
+	if (typeof path !== "string" || !isAbsolute(path)) return null;
+	const lookup = (options.stat ?? stat)(path).then(
+		(info) => {
+			if (!info.isFile()) return null;
+			const time = info.mtimeMs / 1000;
+			return time > now + AS_OF_TOLERANCE_SECONDS ? null : time;
+		},
+		() => null,
+	);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const deadline = new Promise<null>((resolve) => {
+		timer = setTimeout(
+			() => resolve(null),
+			options.deadlineMs ?? LOOKUP_DEADLINE_MS,
+		);
+	});
+	try {
+		return await Promise.race([lookup, deadline]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 /** Handles one status-line update at time `now` (Unix seconds). */
 export async function runStatusLine(
 	input: string,
@@ -120,7 +181,13 @@ export async function runStatusLine(
 	now: number,
 ): Promise<StatusLineResult> {
 	const payload = parsePayload(input);
-	const quota = quotaFromStatusLine(payload, now);
+	// No numbers (e.g. before the first reply): nothing to date, so the
+	// transcript isn't looked up.
+	if (quotaFromStatusLine(payload, now) === null) {
+		return { line: formatStatusLine(payload, now, null), saveError: null };
+	}
+	const asOf = await lastReplyTime(payload, now);
+	const quota = quotaFromStatusLine(payload, now, asOf);
 	if (quota === null) {
 		return { line: formatStatusLine(payload, now, null), saveError: null };
 	}
@@ -130,9 +197,11 @@ export async function runStatusLine(
 	let shown = quota;
 	try {
 		const previous = await readClaudeQuota(nodeFiles, snapshotDir, now);
+		// A saved date ahead of the clock (e.g. set back since) can't order
+		// readings: those windows count as undated.
 		shown = mergeClaudeReadings(
 			quota,
-			typeof previous === "string" ? null : previous,
+			typeof previous === "string" ? null : withoutFutureDates(previous, now),
 		);
 		await writeSnapshot(snapshotDir, serializeClaudeSnapshot(shown));
 		return { line: formatStatusLine(payload, now, shown), saveError: null };

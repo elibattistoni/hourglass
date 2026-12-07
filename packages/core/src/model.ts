@@ -64,6 +64,12 @@ export type ToolUsage = AvailableUsage | UnavailableUsage;
 export interface RawWindow {
 	usedPercent: number;
 	resetsAt: number | null;
+	/**
+	 * When these numbers were current (Unix seconds), if known. Claude's
+	 * status line dates them by the session's last reply; only used to merge
+	 * two readings of the same window (`mergeClaudeReadings`).
+	 */
+	asOf?: number;
 }
 
 /** A provider-neutral quota reading, the input to {@link toToolUsage}. */

@@ -1,4 +1,5 @@
 export {
+	AS_OF_TOLERANCE_SECONDS,
 	CLAUDE_SNAPSHOT_FILE,
 	mergeClaudeReadings,
 	parseClaudeSnapshot,
@@ -7,6 +8,7 @@ export {
 	readClaudeUsage,
 	serializeClaudeSnapshot,
 	snapshotDirFrom,
+	withoutFutureDates,
 } from "./claude.js";
 export {
 	CodexQuotaReader,

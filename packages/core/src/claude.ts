@@ -106,10 +106,10 @@ export function quotaFromStatusLine(
  *   always older. The same date is the same reply replayed (e.g. at a mode
  *   change): the saved one stays unless usage is higher, so the capture time
  *   doesn't advance for nothing.
- * - only the payload dated: the payload (the snapshot was saved before
- *   readings were dated).
- * - only the snapshot dated: the higher usage, keeping the saved date, so an
- *   older dated replay can't win later just because the date was lost.
+ * - only one dated: the dated one, whatever the usage. An undated reading
+ *   can't be ordered: it may be an idle session's replay from before a reset
+ *   (Codex review, PR #30). It also covers a snapshot saved before readings
+ *   were dated.
  * - neither: the higher usage, since usage mostly only grows.
  */
 function sameWindow(next: RawWindow, previous: RawWindow): Merged {
@@ -121,11 +121,7 @@ function sameWindow(next: RawWindow, previous: RawWindow): Merged {
 		return next.usedPercent > previous.usedPercent ? take : keep;
 	}
 	if (next.asOf !== undefined) return take;
-	if (previous.asOf !== undefined) {
-		return next.usedPercent >= previous.usedPercent
-			? { window: { ...next, asOf: previous.asOf }, fromNext: true }
-			: keep;
-	}
+	if (previous.asOf !== undefined) return keep;
 	return next.usedPercent >= previous.usedPercent ? take : keep;
 }
 
@@ -195,6 +191,42 @@ export function mergeClaudeReadings(
 		capturedAt: fromNext ? next.capturedAt : previous.capturedAt,
 		windows,
 	};
+}
+
+/**
+ * How far after now a window's date (`as_of`) may be and still order
+ * readings. Small on purpose: a date ahead of the real clock (e.g. saved
+ * before the clock was set back) would otherwise beat every genuinely newer
+ * reply until the clock caught up (Codex review, PR #30).
+ */
+export const AS_OF_TOLERANCE_SECONDS = 5;
+
+/**
+ * `reading` with every window date more than {@link AS_OF_TOLERANCE_SECONDS}
+ * after `now` removed: such a window is treated as undated, so a dated reply
+ * wins over it.
+ */
+export function withoutFutureDates(
+	reading: QuotaReading,
+	now: number,
+): QuotaReading {
+	const windows: Partial<Record<WindowKind, RawWindow>> = {};
+	for (const [, kind] of WINDOW_KEYS) {
+		const window = reading.windows[kind];
+		if (window === undefined) continue;
+		if (
+			window.asOf !== undefined &&
+			window.asOf > now + AS_OF_TOLERANCE_SECONDS
+		) {
+			windows[kind] = {
+				usedPercent: window.usedPercent,
+				resetsAt: window.resetsAt,
+			};
+		} else {
+			windows[kind] = window;
+		}
+	}
+	return { ...reading, windows };
 }
 
 /** The snapshot file's content for a reading: numbers only. */

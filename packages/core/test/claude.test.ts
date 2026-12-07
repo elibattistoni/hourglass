@@ -14,6 +14,7 @@ import {
 	serializeClaudeSnapshot,
 	snapshotDirFrom,
 	toToolUsage,
+	withoutFutureDates,
 } from "../src/index.js";
 import { nodeFiles } from "../src/node.js";
 
@@ -283,30 +284,34 @@ describe("mergeClaudeReadings", () => {
 			).toEqual({ usedPercent: 41, resetsAt: WEEKLY_RESET, asOf: T_12_00 });
 		});
 
-		it("keeps the saved date when a higher or equal undated reading wins", () => {
+		it("keeps a dated saved reading over an undated one, even with higher usage", () => {
 			const saved = reading(at(50, T_12_00));
-			for (const used of [60, 50]) {
+			for (const used of [60, 50, 40]) {
 				const undated = reading(
 					{ weekly: { usedPercent: used, resetsAt: WEEKLY_RESET } },
 					T_12_00 + 60,
 				);
-				expect(mergeClaudeReadings(undated, saved)).toEqual({
-					capturedAt: T_12_00 + 60,
-					plan: null,
-					windows: at(used, T_12_00),
-				});
+				expect(mergeClaudeReadings(undated, saved)).toEqual(saved);
 			}
 		});
 
-		it("an older dated replay can't win after an undated reading (Codex review, PR #30)", () => {
-			const undated = reading({
-				weekly: { usedPercent: 60, resetsAt: WEEKLY_RESET },
+		it("an undated replay from before a reset can't bring back 100% (Codex review, PR #30)", () => {
+			// A saves the post-reset 0%; idle B, whose transcript can't be read,
+			// replays 100%; A's own 0% replay must still hold.
+			let snapshot = reading(at(0, T_12_00));
+			const undatedReplay = reading({
+				weekly: { usedPercent: 100, resetsAt: WEEKLY_RESET },
 			});
-			const merged = mergeClaudeReadings(undated, reading(at(50, T_12_00)));
-			const olderReplay = reading(at(100, T_12_00 - 3600));
-			expect(mergeClaudeReadings(olderReplay, merged).windows.weekly).toEqual(
-				at(60, T_12_00).weekly,
-			);
+			snapshot = mergeClaudeReadings(undatedReplay, snapshot);
+			expect(snapshot.windows.weekly?.usedPercent).toBe(0);
+			snapshot = parseClaudeSnapshot(
+				serializeClaudeSnapshot(
+					mergeClaudeReadings(reading(at(0, T_12_00)), snapshot),
+				),
+			) as QuotaReading;
+			expect(snapshot.windows.weekly).toEqual(at(0, T_12_00).weekly);
+			const later = mergeClaudeReadings(reading(at(2, T_12_00 + 60)), snapshot);
+			expect(later.windows.weekly).toEqual(at(2, T_12_00 + 60).weekly);
 		});
 
 		it("a replay of the same reply keeps the saved capture time (Codex review, PR #30)", () => {
@@ -412,6 +417,39 @@ describe("mergeClaudeReadings", () => {
 	it("returns the payload's reading unchanged without a saved one", () => {
 		expect(mergeClaudeReadings(reading(weekly41), null)).toEqual(
 			reading(weekly41),
+		);
+	});
+});
+
+describe("withoutFutureDates", () => {
+	const dated = (asOf: number) =>
+		reading({
+			fiveHour: { usedPercent: 10, resetsAt: FIVE_HOUR_RESET, asOf: T_12_00 },
+			weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET, asOf },
+		});
+
+	it("keeps dates up to 5 seconds after now", () => {
+		expect(withoutFutureDates(dated(T_12_00 + 5), T_12_00)).toEqual(
+			dated(T_12_00 + 5),
+		);
+	});
+
+	it("drops a date further ahead, leaving the window undated (Codex review, PR #30)", () => {
+		expect(withoutFutureDates(dated(T_12_00 + 120), T_12_00)).toEqual(
+			reading({
+				fiveHour: { usedPercent: 10, resetsAt: FIVE_HOUR_RESET, asOf: T_12_00 },
+				weekly: { usedPercent: 41, resetsAt: WEEKLY_RESET },
+			}),
+		);
+	});
+
+	it("lets a dated reply win after the clock was set back", () => {
+		const saved = withoutFutureDates(dated(T_12_00 + 120), T_12_00);
+		const reply = reading({
+			weekly: { usedPercent: 0, resetsAt: WEEKLY_RESET, asOf: T_12_00 },
+		});
+		expect(mergeClaudeReadings(reply, saved).windows.weekly?.usedPercent).toBe(
+			0,
 		);
 	});
 });

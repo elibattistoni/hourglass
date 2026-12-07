@@ -283,6 +283,44 @@ describe("mergeClaudeReadings", () => {
 			).toEqual({ usedPercent: 41, resetsAt: WEEKLY_RESET, asOf: T_12_00 });
 		});
 
+		it("keeps the saved date when a higher or equal undated reading wins", () => {
+			const saved = reading(at(50, T_12_00));
+			for (const used of [60, 50]) {
+				const undated = reading(
+					{ weekly: { usedPercent: used, resetsAt: WEEKLY_RESET } },
+					T_12_00 + 60,
+				);
+				expect(mergeClaudeReadings(undated, saved)).toEqual({
+					capturedAt: T_12_00 + 60,
+					plan: null,
+					windows: at(used, T_12_00),
+				});
+			}
+		});
+
+		it("an older dated replay can't win after an undated reading (Codex review, PR #30)", () => {
+			const undated = reading({
+				weekly: { usedPercent: 60, resetsAt: WEEKLY_RESET },
+			});
+			const merged = mergeClaudeReadings(undated, reading(at(50, T_12_00)));
+			const olderReplay = reading(at(100, T_12_00 - 3600));
+			expect(mergeClaudeReadings(olderReplay, merged).windows.weekly).toEqual(
+				at(60, T_12_00).weekly,
+			);
+		});
+
+		it("a replay of the same reply keeps the saved capture time (Codex review, PR #30)", () => {
+			const saved = reading(at(41, T_12_00), T_12_00);
+			const replay = reading(at(41, T_12_00), T_12_00 + 7200);
+			expect(mergeClaudeReadings(replay, saved)).toEqual(saved);
+		});
+
+		it("a new reply with the same usage advances the capture time", () => {
+			const saved = reading(at(41, T_12_00), T_12_00);
+			const next = reading(at(41, T_12_00 + 60), T_12_00 + 60);
+			expect(mergeClaudeReadings(next, saved)).toEqual(next);
+		});
+
 		it("still lets a new window win over a fresher reading of the old one", () => {
 			const newWeek = {
 				weekly: {

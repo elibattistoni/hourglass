@@ -100,20 +100,39 @@ export function quotaFromStatusLine(
 }
 
 /**
- * Of two readings of the same window (same reset time): the fresher one when
- * both are dated, since usage can drop within a window (a free reset on
- * claude.ai, a plan change) while an idle session's replay is always older;
- * a dated one over an undated one (a snapshot saved before readings were
- * dated); otherwise the higher usage, since usage mostly only grows.
+ * Of two readings of the same window (same reset time):
+ * - both dated: the fresher one, since usage can drop within a window (a free
+ *   reset on claude.ai, a plan change) while an idle session's replay is
+ *   always older. The same date is the same reply replayed (e.g. at a mode
+ *   change): the saved one stays unless usage is higher, so the capture time
+ *   doesn't advance for nothing.
+ * - only the payload dated: the payload (the snapshot was saved before
+ *   readings were dated).
+ * - only the snapshot dated: the higher usage, keeping the saved date, so an
+ *   older dated replay can't win later just because the date was lost.
+ * - neither: the higher usage, since usage mostly only grows.
  */
-function sameWindow(next: RawWindow, previous: RawWindow): RawWindow {
+function sameWindow(next: RawWindow, previous: RawWindow): Merged {
+	const keep: Merged = { window: previous, fromNext: false };
+	const take: Merged = { window: next, fromNext: true };
 	if (next.asOf !== undefined && previous.asOf !== undefined) {
-		if (next.asOf > previous.asOf) return next;
-		if (next.asOf < previous.asOf) return previous;
-	} else if (next.asOf !== undefined) {
-		return next;
+		if (next.asOf > previous.asOf) return take;
+		if (next.asOf < previous.asOf) return keep;
+		return next.usedPercent > previous.usedPercent ? take : keep;
 	}
-	return next.usedPercent >= previous.usedPercent ? next : previous;
+	if (next.asOf !== undefined) return take;
+	if (previous.asOf !== undefined) {
+		return next.usedPercent >= previous.usedPercent
+			? { window: { ...next, asOf: previous.asOf }, fromNext: true }
+			: keep;
+	}
+	return next.usedPercent >= previous.usedPercent ? take : keep;
+}
+
+/** A merged window, and whether its numbers came from the payload. */
+interface Merged {
+	window: RawWindow;
+	fromNext: boolean;
 }
 
 /**
@@ -124,15 +143,20 @@ function sameWindow(next: RawWindow, previous: RawWindow): RawWindow {
 function mergeWindow(
 	next: RawWindow | undefined,
 	previous: RawWindow | undefined,
-): RawWindow | undefined {
-	if (previous === undefined || previous.resetsAt === null) return next;
-	// Missing from the payload: Claude Code dropped it after its reset (then
-	// it shows as reset, 100% left), or this session's data is older than the
-	// snapshot's. Either way the saved window is the better answer.
-	if (next === undefined) return previous;
-	if (next.resetsAt === null) return next;
-	if (next.resetsAt > previous.resetsAt) return next; // a new window
-	if (next.resetsAt < previous.resetsAt) return previous; // an older window
+): Merged | undefined {
+	const keep = (window: RawWindow): Merged => ({ window, fromNext: false });
+	if (next === undefined) {
+		// Missing from the payload: Claude Code dropped it after its reset
+		// (then it shows as reset, 100% left), or this session's data is older
+		// than the snapshot's. Either way the saved window is the better
+		// answer, if it has a reset time.
+		return previous?.resetsAt == null ? undefined : keep(previous);
+	}
+	const take: Merged = { window: next, fromNext: true };
+	if (previous === undefined || previous.resetsAt === null) return take;
+	if (next.resetsAt === null) return take;
+	if (next.resetsAt > previous.resetsAt) return take; // a new window
+	if (next.resetsAt < previous.resetsAt) return keep(previous); // an older window
 	return sameWindow(next, previous);
 }
 
@@ -147,10 +171,11 @@ function mergeWindow(
  * has a reset time.
  *
  * The capture time is `next`'s only if at least one merged window came from
- * it (equal usage counts: percentages arrive as whole numbers, so an active
- * session often repeats them). Otherwise the payload added nothing, e.g. an
- * idle session replaying older numbers, and the saved capture time is kept
- * so the data can still turn stale.
+ * it (undated equal usage counts: percentages arrive as whole numbers, so an
+ * active session often repeats them; dated, a new reply has a later date).
+ * Otherwise the payload added nothing, e.g. an idle session replaying older
+ * numbers, and the saved capture time is kept so the data can still turn
+ * stale.
  */
 export function mergeClaudeReadings(
 	next: QuotaReading,
@@ -160,11 +185,10 @@ export function mergeClaudeReadings(
 	const windows: Partial<Record<WindowKind, RawWindow>> = {};
 	let fromNext = false;
 	for (const [, kind] of WINDOW_KEYS) {
-		const incoming = next.windows[kind];
-		const merged = mergeWindow(incoming, previous.windows[kind]);
+		const merged = mergeWindow(next.windows[kind], previous.windows[kind]);
 		if (merged === undefined) continue;
-		windows[kind] = merged;
-		if (merged === incoming) fromNext = true;
+		windows[kind] = merged.window;
+		if (merged.fromNext) fromNext = true;
 	}
 	return {
 		...next,

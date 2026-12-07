@@ -6,6 +6,7 @@
 import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import {
+	CLOCK_SKEW_TOLERANCE_SECONDS,
 	mergeClaudeReadings,
 	type QuotaReading,
 	quotaFromStatusLine,
@@ -115,26 +116,56 @@ export function formatStatusLine(
 	return parts.join(" · ");
 }
 
+/** How long the transcript lookup may take before the reading stays undated. */
+export const LOOKUP_DEADLINE_MS = 250;
+
+export interface LastReplyOptions {
+	/** Reads a file's metadata. Default: `fs.stat`; tests swap it. */
+	stat?: (path: string) => Promise<{ isFile(): boolean; mtimeMs: number }>;
+	/** Default: {@link LOOKUP_DEADLINE_MS}. */
+	deadlineMs?: number;
+}
+
 /**
  * When the session last got a reply, i.e. when its quota numbers were
- * current: the last-modified time of its transcript (`transcript_path`), at
- * most `now`. An idle session's transcript is old, so its replayed numbers
- * lose to fresher ones. `null` when unknown; never throws, and never reports
- * the path (it holds the project's name).
+ * current: the last-modified time of its transcript (`transcript_path`), in
+ * fractional seconds, so two writes in the same second still order. An idle
+ * session's transcript is old, so its replayed numbers lose to fresher ones.
+ *
+ * `null` when unknown: no usable path, not a file, dated more than
+ * {@link CLOCK_SKEW_TOLERANCE_SECONDS} after `now` (a clock problem; clamping
+ * it to `now` would make every replay look newer), or no answer within the
+ * deadline (e.g. a file system that stopped responding), so the line still
+ * prints. Never throws, and never reports the path (it holds the project's
+ * name).
  */
 export async function lastReplyTime(
 	payload: unknown,
 	now: number,
+	options: LastReplyOptions = {},
 ): Promise<number | null> {
 	const path = (payload as { transcript_path?: unknown } | null)
 		?.transcript_path;
 	if (typeof path !== "string" || !isAbsolute(path)) return null;
+	const lookup = (options.stat ?? stat)(path).then(
+		(info) => {
+			if (!info.isFile()) return null;
+			const time = info.mtimeMs / 1000;
+			return time > now + CLOCK_SKEW_TOLERANCE_SECONDS ? null : time;
+		},
+		() => null,
+	);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const deadline = new Promise<null>((resolve) => {
+		timer = setTimeout(
+			() => resolve(null),
+			options.deadlineMs ?? LOOKUP_DEADLINE_MS,
+		);
+	});
 	try {
-		const info = await stat(path);
-		if (!info.isFile()) return null;
-		return Math.min(Math.floor(info.mtimeMs / 1000), now);
-	} catch {
-		return null;
+		return await Promise.race([lookup, deadline]);
+	} finally {
+		clearTimeout(timer);
 	}
 }
 
@@ -145,11 +176,13 @@ export async function runStatusLine(
 	now: number,
 ): Promise<StatusLineResult> {
 	const payload = parsePayload(input);
-	const quota = quotaFromStatusLine(
-		payload,
-		now,
-		await lastReplyTime(payload, now),
-	);
+	// No numbers (e.g. before the first reply): nothing to date, so the
+	// transcript isn't looked up.
+	if (quotaFromStatusLine(payload, now) === null) {
+		return { line: formatStatusLine(payload, now, null), saveError: null };
+	}
+	const asOf = await lastReplyTime(payload, now);
+	const quota = quotaFromStatusLine(payload, now, asOf);
 	if (quota === null) {
 		return { line: formatStatusLine(payload, now, null), saveError: null };
 	}

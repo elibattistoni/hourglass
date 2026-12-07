@@ -384,6 +384,26 @@ describe("runStatusLine", () => {
 			);
 			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
 		});
+
+		it("orders two replies within the same second (Codex review, PR #30)", async () => {
+			const active = await transcript("active", NOW + 0.2);
+			await runStatusLine(sessionInput(active, week(100)), dir, NOW + 1);
+			await utimes(active, NOW + 0.8, NOW + 0.8);
+			const result = await runStatusLine(
+				sessionInput(active, week(0)),
+				dir,
+				NOW + 1,
+			);
+			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
+		});
+
+		it("an idle session's replay keeps the saved capture time (Codex review, PR #30)", async () => {
+			const idle = await transcript("idle", NOW);
+			await runStatusLine(sessionInput(idle, week(41)), dir, NOW);
+			// Rerun two hours later (e.g. a mode change) with no new reply.
+			await runStatusLine(sessionInput(idle, week(41)), dir, NOW + 7200);
+			expect(await snapshot()).toMatchObject({ captured_at: NOW });
+		});
 	});
 
 	it("replaces a symbolic link at the snapshot path instead of writing through it", async () => {
@@ -514,18 +534,42 @@ describe("lastReplyTime", () => {
 
 	const withPath = (transcript_path: unknown) => ({ transcript_path });
 
-	it("is the transcript's last-modified time, in whole seconds", async () => {
+	async function transcriptAt(time: number): Promise<string> {
 		const path = join(root, "s.jsonl");
 		await writeFile(path, "{}\n");
-		await utimes(path, NOW - 30.7, NOW - 30.7);
-		expect(await lastReplyTime(withPath(path), NOW)).toBe(NOW - 31);
+		await utimes(path, time, time);
+		return path;
+	}
+
+	it("is the transcript's last-modified time, with fractions of a second", async () => {
+		const path = await transcriptAt(NOW - 30.25);
+		expect(await lastReplyTime(withPath(path), NOW)).toBeCloseTo(
+			NOW - 30.25,
+			3,
+		);
 	});
 
-	it("is at most now, whatever the file's clock says", async () => {
-		const path = join(root, "s.jsonl");
-		await writeFile(path, "{}\n");
-		await utimes(path, NOW + 3600, NOW + 3600);
-		expect(await lastReplyTime(withPath(path), NOW)).toBe(NOW);
+	it("keeps a time a little ahead of now as it is (clock skew)", async () => {
+		const path = await transcriptAt(NOW + 60);
+		expect(await lastReplyTime(withPath(path), NOW)).toBe(NOW + 60);
+	});
+
+	it("is unknown more than 5 minutes ahead of now (Codex review, PR #30)", async () => {
+		// Clamped to now, every replay of it would look newer than the last.
+		const path = await transcriptAt(NOW + 301);
+		expect(await lastReplyTime(withPath(path), NOW)).toBeNull();
+	});
+
+	it("is unknown when the lookup misses its deadline (Codex review, PR #30)", async () => {
+		const never = () => new Promise<never>(() => {});
+		const started = Date.now();
+		expect(
+			await lastReplyTime(withPath("/stuck/s.jsonl"), NOW, {
+				stat: never,
+				deadlineMs: 20,
+			}),
+		).toBeNull();
+		expect(Date.now() - started).toBeLessThan(1000);
 	});
 
 	it.each([

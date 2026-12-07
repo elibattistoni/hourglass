@@ -397,6 +397,20 @@ describe("runStatusLine", () => {
 			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
 		});
 
+		it("a reply wins over a saved date from before the clock was set back (Codex review, PR #30)", async () => {
+			// Saved while the clock ran 2 minutes fast.
+			const active = await transcript("active", NOW + 120);
+			await runStatusLine(sessionInput(active, week(100)), dir, NOW + 120);
+			// Clock corrected; the next reply, after a free reset, reports 0%.
+			await utimes(active, NOW + 10, NOW + 10);
+			const result = await runStatusLine(
+				sessionInput(active, week(0)),
+				dir,
+				NOW + 10,
+			);
+			expect(result.line).toBe("Opus · 7d 0% used, resets Fri 09:00");
+		});
+
 		it("an idle session's replay keeps the saved capture time (Codex review, PR #30)", async () => {
 			const idle = await transcript("idle", NOW);
 			await runStatusLine(sessionInput(idle, week(41)), dir, NOW);
@@ -549,14 +563,15 @@ describe("lastReplyTime", () => {
 		);
 	});
 
-	it("keeps a time a little ahead of now as it is (clock skew)", async () => {
-		const path = await transcriptAt(NOW + 60);
-		expect(await lastReplyTime(withPath(path), NOW)).toBe(NOW + 60);
+	it("keeps a time up to 5 seconds ahead of now as it is", async () => {
+		const path = await transcriptAt(NOW + 5);
+		expect(await lastReplyTime(withPath(path), NOW)).toBe(NOW + 5);
 	});
 
-	it("is unknown more than 5 minutes ahead of now (Codex review, PR #30)", async () => {
-		// Clamped to now, every replay of it would look newer than the last.
-		const path = await transcriptAt(NOW + 301);
+	it("is unknown more than 5 seconds ahead of now (Codex review, PR #30)", async () => {
+		// Clamped to now, every replay of it would look newer than the last;
+		// kept, it would beat genuinely newer replies once the clock is fixed.
+		const path = await transcriptAt(NOW + 6);
 		expect(await lastReplyTime(withPath(path), NOW)).toBeNull();
 	});
 

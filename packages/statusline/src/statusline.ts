@@ -6,7 +6,7 @@
 import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import {
-	CLOCK_SKEW_TOLERANCE_SECONDS,
+	AS_OF_TOLERANCE_SECONDS,
 	mergeClaudeReadings,
 	type QuotaReading,
 	quotaFromStatusLine,
@@ -16,6 +16,7 @@ import {
 	shownUsedPercent,
 	toToolUsage,
 	type WindowKind,
+	withoutFutureDates,
 } from "@ai-usage-monitor/core";
 import { nodeFiles } from "@ai-usage-monitor/core/node";
 import { writeSnapshot } from "./snapshot.js";
@@ -116,7 +117,12 @@ export function formatStatusLine(
 	return parts.join(" · ");
 }
 
-/** How long the transcript lookup may take before the reading stays undated. */
+/**
+ * How long the status line waits for the transcript lookup before going on
+ * with an undated reading. It bounds the wait, not the process: a lookup that
+ * never finishes (a file system that stopped responding) still holds the
+ * process at exit, as the snapshot write on the same disk would anyway.
+ */
 export const LOOKUP_DEADLINE_MS = 250;
 
 export interface LastReplyOptions {
@@ -133,11 +139,10 @@ export interface LastReplyOptions {
  * session's transcript is old, so its replayed numbers lose to fresher ones.
  *
  * `null` when unknown: no usable path, not a file, dated more than
- * {@link CLOCK_SKEW_TOLERANCE_SECONDS} after `now` (a clock problem; clamping
- * it to `now` would make every replay look newer), or no answer within the
- * deadline (e.g. a file system that stopped responding), so the line still
- * prints. Never throws, and never reports the path (it holds the project's
- * name).
+ * {@link AS_OF_TOLERANCE_SECONDS} after `now` (a clock problem; clamping it to
+ * `now` would make every replay look newer), or no answer within
+ * {@link LOOKUP_DEADLINE_MS}. Never throws, and never reports the path (it
+ * holds the project's name).
  */
 export async function lastReplyTime(
 	payload: unknown,
@@ -151,7 +156,7 @@ export async function lastReplyTime(
 		(info) => {
 			if (!info.isFile()) return null;
 			const time = info.mtimeMs / 1000;
-			return time > now + CLOCK_SKEW_TOLERANCE_SECONDS ? null : time;
+			return time > now + AS_OF_TOLERANCE_SECONDS ? null : time;
 		},
 		() => null,
 	);
@@ -192,9 +197,11 @@ export async function runStatusLine(
 	let shown = quota;
 	try {
 		const previous = await readClaudeQuota(nodeFiles, snapshotDir, now);
+		// A saved date ahead of the clock (e.g. set back since) can't order
+		// readings: those windows count as undated.
 		shown = mergeClaudeReadings(
 			quota,
-			typeof previous === "string" ? null : previous,
+			typeof previous === "string" ? null : withoutFutureDates(previous, now),
 		);
 		await writeSnapshot(snapshotDir, serializeClaudeSnapshot(shown));
 		return { line: formatStatusLine(payload, now, shown), saveError: null };

@@ -10,7 +10,8 @@
  *
  * Snapshot format (same as the R0.0 spike wrote, so either can read the other):
  * `{"captured_at": <s>, "rate_limits": {"five_hour": {"used_percentage": <n>,
- * "resets_at": <s> | null}, "seven_day": {...}}}`, each window optional.
+ * "resets_at": <s> | null, "as_of": <s>}, "seven_day": {...}}}`, each window
+ * optional, `as_of` too (when the numbers were current; the spike ignores it).
  */
 import type { FileSource } from "./files.js";
 import {
@@ -45,19 +46,32 @@ const WINDOW_KEYS: readonly [string, WindowKind][] = [
 	["seven_day", "weekly"],
 ];
 
-function rawWindow(raw: unknown): RawWindow | null {
+/**
+ * When a window's numbers were current: a time for every window of a
+ * status-line payload (or `null`, unknown), or `"saved"` to read each
+ * window's own `as_of` from a snapshot.
+ */
+type AsOfSource = number | null | "saved";
+
+function rawWindow(raw: unknown, asOf: AsOfSource): RawWindow | null {
 	if (!isObject(raw) || !isFiniteNumber(raw.used_percentage)) return null;
-	return {
+	const window: RawWindow = {
 		usedPercent: raw.used_percentage,
 		resetsAt: isTimestamp(raw.resets_at) ? raw.resets_at : null,
 	};
+	const time = asOf === "saved" ? raw.as_of : asOf;
+	if (isTimestamp(time)) window.asOf = time;
+	return window;
 }
 
 /** The 5-hour and 7-day windows of a `rate_limits` object; other keys are ignored. */
-function windowsOf(rateLimits: Json): Partial<Record<WindowKind, RawWindow>> {
+function windowsOf(
+	rateLimits: Json,
+	asOf: AsOfSource,
+): Partial<Record<WindowKind, RawWindow>> {
 	const windows: Partial<Record<WindowKind, RawWindow>> = {};
 	for (const [key, kind] of WINDOW_KEYS) {
-		const value = rawWindow(rateLimits[key]);
+		const value = rawWindow(rateLimits[key], asOf);
 		if (value !== null) windows[kind] = value;
 	}
 	return windows;
@@ -70,22 +84,42 @@ function hasWindow(windows: Partial<Record<WindowKind, RawWindow>>): boolean {
 /**
  * The quota in a status-line payload, captured at `capturedAt` (Unix seconds).
  * `null` when the payload has no usable window: `rate_limits` is absent before
- * the first reply of a session and on plans without these limits.
+ * the first reply of a session and on plans without these limits. `asOf`:
+ * when the session last got a reply (its numbers come from that reply), if
+ * known; it dates every window for {@link mergeClaudeReadings}.
  */
 export function quotaFromStatusLine(
 	payload: unknown,
 	capturedAt: number,
+	asOf: number | null = null,
 ): QuotaReading | null {
 	if (!isObject(payload) || !isObject(payload.rate_limits)) return null;
-	const windows = windowsOf(payload.rate_limits);
+	const windows = windowsOf(payload.rate_limits, asOf);
 	// The status line doesn't report the plan.
 	return hasWindow(windows) ? { capturedAt, plan: null, windows } : null;
 }
 
 /**
+ * Of two readings of the same window (same reset time): the fresher one when
+ * both are dated, since usage can drop within a window (a free reset on
+ * claude.ai, a plan change) while an idle session's replay is always older;
+ * a dated one over an undated one (a snapshot saved before readings were
+ * dated); otherwise the higher usage, since usage mostly only grows.
+ */
+function sameWindow(next: RawWindow, previous: RawWindow): RawWindow {
+	if (next.asOf !== undefined && previous.asOf !== undefined) {
+		if (next.asOf > previous.asOf) return next;
+		if (next.asOf < previous.asOf) return previous;
+	} else if (next.asOf !== undefined) {
+		return next;
+	}
+	return next.usedPercent >= previous.usedPercent ? next : previous;
+}
+
+/**
  * One window of the merged reading. `next` comes from the current payload,
  * `previous` from the saved snapshot. A window is identified by its reset
- * time, and usage within a window only grows.
+ * time.
  */
 function mergeWindow(
 	next: RawWindow | undefined,
@@ -99,17 +133,18 @@ function mergeWindow(
 	if (next.resetsAt === null) return next;
 	if (next.resetsAt > previous.resetsAt) return next; // a new window
 	if (next.resetsAt < previous.resetsAt) return previous; // an older window
-	return next.usedPercent >= previous.usedPercent ? next : previous;
+	return sameWindow(next, previous);
 }
 
 /**
- * Merges a status-line payload's reading into the saved snapshot so the
- * numbers never go backwards. Each Claude Code session reports the numbers
- * from its own last reply, so an idle session's status line (rerun at a reset
- * time or a mode change) would otherwise overwrite newer numbers from an
- * active session. Per window: the later reset time wins; for the same reset
- * time, the higher usage wins; a window missing from the payload keeps the
- * saved one if it has a reset time.
+ * Merges a status-line payload's reading into the saved snapshot so older
+ * numbers never replace newer ones. Each Claude Code session reports the
+ * numbers from its own last reply, so an idle session's status line (rerun at
+ * a reset time or a mode change) would otherwise overwrite newer numbers from
+ * an active session. Per window: the later reset time wins; for the same
+ * reset time, the fresher reading wins (else the higher usage, see
+ * `sameWindow`); a window missing from the payload keeps the saved one if it
+ * has a reset time.
  *
  * The capture time is `next`'s only if at least one merged window came from
  * it (equal usage counts: percentages arrive as whole numbers, so an active
@@ -142,7 +177,7 @@ export function mergeClaudeReadings(
 export function serializeClaudeSnapshot(reading: QuotaReading): string {
 	const rateLimits: Record<
 		string,
-		{ used_percentage: number; resets_at: number | null }
+		{ used_percentage: number; resets_at: number | null; as_of?: number }
 	> = {};
 	for (const [key, kind] of WINDOW_KEYS) {
 		const window = reading.windows[kind];
@@ -150,6 +185,7 @@ export function serializeClaudeSnapshot(reading: QuotaReading): string {
 			rateLimits[key] = {
 				used_percentage: window.usedPercent,
 				resets_at: window.resetsAt,
+				...(window.asOf === undefined ? {} : { as_of: window.asOf }),
 			};
 		}
 	}
@@ -168,7 +204,7 @@ export function parseClaudeSnapshot(text: string): QuotaReading | null {
 	// refuses it, which would hide the other tool's numbers too.
 	if (!isObject(data) || !isTimestamp(data.captured_at)) return null;
 	if (!isObject(data.rate_limits)) return null;
-	const windows = windowsOf(data.rate_limits);
+	const windows = windowsOf(data.rate_limits, "saved");
 	return hasWindow(windows)
 		? { capturedAt: data.captured_at, plan: null, windows }
 		: null;

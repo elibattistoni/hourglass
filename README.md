@@ -215,17 +215,30 @@ Claude snapshot rules (the status-line JSON is documented, but still checked fie
   the reset time, and so can a plan change (e.g. Pro to Max). The fresher-reading rule shows the
   drop at the next reply. Before readings were dated, "higher usage wins" kept the old number until
   the window ended (up to a week).
-- When a reading has no date (transcript missing, or a snapshot saved before `as_of`), a dated one
-  wins over it; between undated readings, the higher usage wins.
-- Known gap: anything that writes to an idle session's transcript (e.g. typing a message, a slash
-  command) dates its old numbers as fresh until its reply brings current ones, or until an active
-  session's next reply wins again.
-- That last rule also covers resets: Claude Code **drops a window from the JSON once its reset time
-  passes**, so the saved window is kept and shows as reset (100% left) instead of unavailable.
-- **Capture time:** the payload's time is saved only if at least one merged window came from it
-  (equal numbers count, since percentages arrive as whole numbers and an active session often
-  repeats them). Otherwise the saved time is kept, so an idle session replaying older numbers
-  doesn't make them look fresh and they can still turn stale.
+- The date keeps fractions of a second, so two replies in the same second still order. A reading
+  is **undated** when the transcript is missing or not a file, its date is more than 5 minutes
+  after now (a clock problem: clamping it to now would make every replay look newer), or the
+  lookup takes over 250 ms (e.g. a file system that stopped responding; the command then exits as
+  soon as the line is printed). Nothing is looked up when the JSON has no numbers to date.
+- Mixed readings: a dated payload wins over an undated snapshot (e.g. one saved before `as_of`
+  existed). An undated payload wins over a dated snapshot only with higher or equal usage, and then
+  keeps the saved date, so an older dated replay can't win later just because the date was lost.
+  Between undated readings, the higher usage wins.
+- Known gap: anything that writes to an idle session's transcript without a reply (e.g. a prompt a
+  hook blocks, a slash command) dates its old numbers as fresh. Undated readings fall back to
+  "higher usage wins". Either way, the next reply in any session puts the current numbers back.
+  Reading the last reply's time from the transcript's content would close the gap but depend on its
+  undocumented format (if that changed, readings would silently lose their date and the reset bug
+  would come back), so the file's date is used.
+- The rule for **windows missing from the JSON** also covers resets: Claude Code **drops a window
+  from the JSON once its reset time passes**, so the saved window is kept and shows as reset (100%
+  left) instead of unavailable.
+- **Capture time:** the payload's time is saved only if at least one merged window came from it.
+  Undated, equal numbers count, since percentages arrive as whole numbers and an active session
+  often repeats them; dated, a new reply has a later date, and a replay of the same reply (same
+  date, same numbers, e.g. at a mode change) keeps the saved time. Otherwise the saved time is
+  kept, so an idle session replaying older numbers doesn't make them look fresh and they can still
+  turn stale.
 - The status line prints the merged numbers, so it matches the snapshot. When every window in the
   JSON has expired (e.g. a session left open for over a week), it prints only the model and
   effort; the snapshot still shows the windows as reset.
